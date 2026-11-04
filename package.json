@@ -1,9 +1,14 @@
 {
   "scripts": {
     "deploy": "node scripts/task7-release-command.cjs deploy",
-    "preview": "node scripts/task7-release-command.cjs preview"
+    "preview": "node scripts/task7-release-command.cjs preview",
+    "build:cloudflare:test": "node scripts/cloudflare-test-release.cjs build",
+    "deploy:cloudflare:test": "node scripts/cloudflare-test-release.cjs deploy"
   },
   "dependencies": {
     "chart.js": "^4.5.1"
+  },
+  "devDependencies": {
+    "wrangler": "4.154.0"
   }
 }
