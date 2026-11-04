@@ -1,0 +1,99 @@
+(function exposeCore(root) {
+  "use strict";
+  const NAV = Object.freeze([
+    ["overview", "Overview", "◈"], ["tenants", "Businesses", "▦"], ["onboarding", "Onboarding", "↗"],
+    ["plans", "Plans & pricing", "▤"], ["subscriptions", "Subscriptions", "◷"], ["domains", "Domains", "◎"],
+    ["usage", "Usage", "▥"], ["support", "Support access", "◇"], ["audit", "Audit history", "≡"]
+  ]);
+  const SENSITIVE = new Set(["lifecycle.transition", "owner.assign", "plans.create", "plans.retire", "subscriptions.assign", "subscriptions.change", "subscriptions.cancel", "trials.extend", "invoices.credit", "payments.record", "domains.verify", "support.grant", "support.revoke"]);
+  const STEPS = Object.freeze([
+    { id: "owner", name: "Owner identity" }, { id: "business", name: "Business details" },
+    { id: "plan", name: "Plan or trial" }, { id: "property", name: "Property details" },
+    { id: "outlets", name: "Food operations", food: true }, { id: "rooms", name: "Rooms & capacity", rooms: true },
+    { id: "menu", name: "Menu setup", food: true }, { id: "tax", name: "Tax & billing" },
+    { id: "staff", name: "Staff & roles" }, { id: "payments", name: "Payment readiness" },
+    { id: "notifications", name: "Notifications" }, { id: "domain", name: "Website & domain" },
+    { id: "preview", name: "Review configuration" }, { id: "readiness", name: "Readiness checks" },
+    { id: "activation", name: "Authorized private test" }
+  ]);
+  function stepsFor(type) {
+    if (!["hotel", "restaurant", "hotel_restaurant"].includes(type)) return [];
+    return STEPS.filter(step => !(step.food && type === "hotel") && !(step.rooms && type === "restaurant"));
+  }
+  function progressFor(type, saved = [], readiness = {}, lifecycle = "draft") {
+    const applicable = stepsFor(type), completed = new Set(saved.map(item => item.step));
+    if (readiness.ownerAssigned === true) completed.add("owner");
+    if (readiness.configurationReady === true) completed.add("readiness");
+    if (lifecycle === "approved_for_test") completed.add("activation");
+    const completedIds = applicable.filter(step => completed.has(step.id)).map(step => step.id);
+    return { total: applicable.length, done: completedIds.length, completedIds };
+  }
+  function unwrap(response) {
+    if (response && typeof response === "object" && !Array.isArray(response)) {
+      if (response.result && typeof response.result === "object") return response.result;
+      if (response.data && typeof response.data === "object") return response.data;
+    }
+    return response || {};
+  }
+  function rows(response, key) {
+    const value = unwrap(response);
+    return Array.isArray(value[key]) ? value[key] : [];
+  }
+  function statusTone(value) {
+    const state = String(value || "").toLowerCase();
+    if (["ready", "active", "verified", "approved_for_test", "pass", "complimentary"].includes(state)) return "green";
+    if (["blocked", "suspended", "failed", "expired", "revoked", "fail"].includes(state)) return "red";
+    return "amber";
+  }
+  function label(value) {
+    return String(value ?? "—").replace(/[_-]/g, " ").replace(/\b\w/g, character => character.toUpperCase());
+  }
+  function matches(tenant, search, state) {
+    const text = [tenant.displayName, tenant.tenantKey, tenant.propertyName, tenant.propertySlug].join(" ").toLocaleLowerCase();
+    return (!search || text.includes(search.toLocaleLowerCase())) && (!state || tenant.state === state);
+  }
+  function safeError(error) {
+    const code = String(error?.code || "");
+    if (error?.status === 503) return "The SaaS control plane is disabled or its local database is not ready. Existing hotel operations are unaffected.";
+    if (error?.status === 401) return "Your administrator session needs renewal. Open the existing admin workspace and sign in again.";
+    if (error?.status === 403) return "Your session is not authorized for this action. Review administrator access and any required security confirmation.";
+    if (error?.status === 409 || /revision|conflict|stale/i.test(code)) return "This record changed or the request conflicts with an existing action. Refresh the record before trying again.";
+    if (error?.status === 400 || error?.status === 422) return "The configuration could not be accepted. Check the required fields and the saved business scope.";
+    return "The request could not be completed. Refresh to review the latest saved state before retrying.";
+  }
+  function normalizedHost(value) {
+    const host = String(value || "").trim().toLowerCase();
+    if (!host || host.length > 253 || !/^[a-z0-9.-]+$/.test(host) || !host.includes(".") || host.split(".").some(part => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part))) throw new Error("Enter a hostname such as hotel.example.com, without a path or protocol.");
+    return host;
+  }
+  function integer(value, name, minimum = 0, maximum = Number.MAX_SAFE_INTEGER) {
+    const raw = String(value ?? "");
+    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw)) || Number(raw) < minimum || Number(raw) > maximum) throw new Error(`${name} must be a whole number between ${minimum} and ${maximum}.`);
+    return Number(raw);
+  }
+  function identity(value) {
+    const id = String(value || "").trim();
+    if (!/^[1-9]\d*$/.test(id)) throw new Error("Choose an existing property or owner identity.");
+    return id; // BIGINT stays a string; never round large database identities.
+  }
+  function resourceValues(kind, entered) {
+    if (!["rooms", "menu"].includes(kind) || !Array.isArray(entered) || entered.length < 1 || entered.length > 100) throw new Error("Enter between one and one hundred resource records.");
+    const keys = new Set(), entries = entered.map(row => {
+      const key = String(kind === "rooms" ? row.roomNumber : row.itemId).trim();
+      if (!key || keys.has(key.toLowerCase())) throw new Error("Every resource needs a unique room number or menu item identifier.");
+      keys.add(key.toLowerCase());
+      if (kind === "rooms") return { roomNumber: key, title: String(row.title || "").trim(), roomTypeName: String(row.roomTypeName || "").trim(), capacity: integer(row.capacity, "Capacity", 1, 100), basePriceMinor: integer(row.basePriceMinor, "Room price", 0, 9999999999) };
+      if (!/^[a-z0-9][a-z0-9_-]{0,59}$/.test(key) || !/^[a-z0-9][a-z0-9_-]{0,59}$/.test(String(row.category || ""))) throw new Error("Menu identifiers and categories use lowercase letters, numbers, hyphens and underscores.");
+      return { itemId: key, name: String(row.name || "").trim(), category: String(row.category).trim(), priceMinor: integer(row.priceMinor, "Menu price", 0, 9999999999) };
+    });
+    if (entries.some(row => kind === "rooms" ? row.roomNumber.length > 40 || row.title.length < 2 || row.title.length > 120 || row.roomTypeName.length < 2 || row.roomTypeName.length > 80 : row.name.length < 2 || row.name.length > 120)) throw new Error("Use descriptive resource names (2–120 characters) and a room type (2–80 characters).");
+    return kind === "rooms" ? { roomCount: entries.length, capacity: Math.max(...entries.map(row => row.capacity)), rooms: entries } : { itemCount: entries.length, reviewed: true, items: entries };
+  }
+  function currency(amountMinor, currencyCode = "INR") {
+    if (!Number.isSafeInteger(Number(amountMinor))) return "Amount unavailable";
+    try { return new Intl.NumberFormat("en-IN", { style: "currency", currency: currencyCode }).format(Number(amountMinor) / 100); } catch { return `${amountMinor} minor units`; }
+  }
+  const api = Object.freeze({ NAV, SENSITIVE, STEPS, stepsFor, progressFor, unwrap, rows, statusTone, label, matches, safeError, normalizedHost, integer, identity, currency, resourceValues });
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.ServeSaas = api;
+}(typeof window !== "undefined" ? window : globalThis));

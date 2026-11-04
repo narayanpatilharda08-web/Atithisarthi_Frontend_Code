@@ -2,10 +2,10 @@
 // Local artifact construction only. Never loads dotenv, starts the app, contacts
 // a provider, deploys, or changes the checked-in HTML/runtime policy.
 const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto"),{isIP}=require("node:net");
-const PROJECT_ROOT=path.resolve(__dirname,"../.."),SCHEMA="TASK7_FRONTEND_RELEASE_CONFIG_V1",MANIFEST="_release-manifest.json";
+const OWN_SOURCE=path.resolve(__dirname,".."),PROJECT_ROOT=fs.existsSync(path.join(OWN_SOURCE,"../backend"))?path.dirname(OWN_SOURCE):OWN_SOURCE,SCHEMA="TASK7_FRONTEND_RELEASE_CONFIG_V1",PAGE_SCHEMA="TASK7_FRONTEND_RELEASE_CONFIG_V2",MANIFEST="_release-manifest.json";
 const PAGES=["admin.html","index.html","kitchen-display.html","menu.html","order-tracking.html","qr-order-status.html","rooms.html","staff-orders.html"];
 const POLICY_PAGES=new Set(["index.html","menu.html","admin.html","staff-orders.html","order-tracking.html"]);
-const ASSET_DIRS=["css","data","img","js","vendor"];
+const ASSET_DIRS=["css","data","img","js","vendor","saas"];
 const POLICY_KEYS=["allowOrderWhatsAppFallbackOnSaveFailure","openWhatsAppAfterVerifiedOnlinePayment","roomCombinedCheckoutFrontendEnabled"];
 const POLICY_META=["app-allow-order-whatsapp-fallback-on-save-failure","app-open-whatsapp-after-verified-online-payment","app-room-combined-checkout-frontend-enabled"];
 const fail=code=>Object.assign(new Error(code),{code});
@@ -21,7 +21,11 @@ function noLinks(base,target){
   }
 }
 function validateConfig(input){
-  if(!exactKeys(input,["schema","environment","backendBaseUrl","apiBaseUrl","contactSheetUrl","policies"])||input.schema!==SCHEMA||!["synthetic","test","production"].includes(input.environment)||!exactKeys(input.policies,POLICY_KEYS)||POLICY_KEYS.some(key=>typeof input.policies[key]!=="boolean"&&input.policies[key]!=="preserve"))throw fail("TASK7_RELEASE_CONFIG_INVALID");
+  const perPage=input?.schema===PAGE_SCHEMA;
+  if(!exactKeys(input,["schema","environment","backendBaseUrl","apiBaseUrl","contactSheetUrl",perPage?"policiesByPage":"policies"])||![SCHEMA,PAGE_SCHEMA].includes(input.schema)||!["synthetic","test","production"].includes(input.environment))throw fail("TASK7_RELEASE_CONFIG_INVALID");
+  if(perPage){
+    if(!exactKeys(input.policiesByPage,PAGES)||PAGES.some(page=>!exactKeys(input.policiesByPage[page],POLICY_KEYS)||POLICY_KEYS.some(key=>typeof input.policiesByPage[page][key]!=="boolean"&&input.policiesByPage[page][key]!==""&&input.policiesByPage[page][key]!==null)))throw fail("TASK7_RELEASE_CONFIG_INVALID");
+  }else if(!exactKeys(input.policies,POLICY_KEYS)||POLICY_KEYS.some(key=>typeof input.policies[key]!=="boolean"&&input.policies[key]!=="preserve"))throw fail("TASK7_RELEASE_CONFIG_INVALID");
   function url(value,{originOnly=false,empty=false}={}){
     if(empty&&value==="")return null;
     if(typeof value!=="string"||!value||value!==value.trim())throw fail("TASK7_RELEASE_URL_INVALID");
@@ -36,8 +40,8 @@ function validateConfig(input){
   url(input.apiBaseUrl);
   if(input.apiBaseUrl!==input.backendBaseUrl+"/api")throw fail("TASK7_RELEASE_MIXED_API_TARGET");
   url(input.contactSheetUrl,{empty:true});
-  return{schema:SCHEMA,environment:input.environment,backendBaseUrl:input.backendBaseUrl,apiBaseUrl:input.apiBaseUrl,contactSheetUrl:input.contactSheetUrl,
-    policies:Object.fromEntries(POLICY_KEYS.map(key=>[key,input.policies[key]]))};
+  return{schema:input.schema,environment:input.environment,backendBaseUrl:input.backendBaseUrl,apiBaseUrl:input.apiBaseUrl,contactSheetUrl:input.contactSheetUrl,
+    ...(perPage?{policiesByPage:Object.fromEntries(PAGES.map(page=>[page,Object.fromEntries(POLICY_KEYS.map(key=>[key,input.policiesByPage[page][key]]))]))}:{policies:Object.fromEntries(POLICY_KEYS.map(key=>[key,input.policies[key]]))})};
 }
 function replaceMeta(source,name,value,required,preserve=false){
   const pattern=new RegExp(`(<meta\\s+name="${name}"\\s+content=")([^"]*)("\\s*\\/?>)`,"ig");
@@ -53,16 +57,30 @@ function stamp(source,page,config){
   result=replaceMeta(result,"app-contact-sheet-url",config.contactSheetUrl,page==="index.html");
   // A preserve policy still requires the reviewed tag contract, then retains
   // each page's exact value/markup. Blank values must not become false/defaults.
-  POLICY_KEYS.forEach((key,index)=>{result=replaceMeta(result,POLICY_META[index],String(config.policies[key]),POLICY_PAGES.has(page),config.policies[key]==="preserve");});
+  POLICY_KEYS.forEach((key,index)=>{
+    if(config.schema===PAGE_SCHEMA){
+      const value=config.policiesByPage[page][key];
+      if(value===null){if(new RegExp(`<meta\\s+name="${POLICY_META[index]}"\\s`,"i").test(result))throw fail("TASK7_RELEASE_ABSENT_POLICY_CHANGED");}
+      else result=replaceMeta(result,POLICY_META[index],String(value),true);
+    }else result=replaceMeta(result,POLICY_META[index],String(config.policies[key]),POLICY_PAGES.has(page),config.policies[key]==="preserve");
+  });
   return result;
 }
 const privateName=name=>name.startsWith(".")||/^(?:node_modules|scripts|tests|dist|coverage|credentials.*|package(?:-lock)?\.json|Thumbs\.db)$/i.test(name)||/\.(?:map|log|key|pem|pfx|p12|dump|backup|bak)$/i.test(name);
 const publicExtension=name=>/\.(?:css|js|json|png|jpg|jpeg|jfif|webp|svg|gif|ico|avif|woff2?|ttf|eot|mp4|webm|pdf)$/i.test(name)||/\.LICENSE\.md$/i.test(name);
+function sourceRoot(root){return fs.existsSync(path.join(root,"frontend"))?path.join(root,"frontend"):root;}
 function sourceFiles(root){
-  const source=path.join(root,"frontend");noLinks(root,source);
+  const source=sourceRoot(root);noLinks(root,source);
   const rootHtml=fs.readdirSync(source).filter(name=>name.endsWith(".html")).sort();
   if(rootHtml.join("\0")!==PAGES.join("\0"))throw fail("TASK7_RELEASE_PAGE_SCOPE_CHANGED");
   const files=[...PAGES,"_headers"];
+  // One reviewed nested control-plane page shares admin.html's runtime metadata.
+  // Keep the eight original root page/runtime-policy contracts unchanged.
+  if(fs.existsSync(path.join(source,"saas"))){
+    const page=path.join(source,"saas/index.html");noLinks(source,page);
+    if(!fs.existsSync(page)||!fs.statSync(page).isFile())throw fail("TASK7_RELEASE_SAAS_PAGE_MISSING");
+    files.push("saas/index.html");
+  }
   function visit(directory){for(const entry of fs.readdirSync(path.join(source,directory),{withFileTypes:true})){
     const relative=path.join(directory,entry.name),absolute=path.join(source,relative);
     if(fs.lstatSync(absolute).isSymbolicLink())throw fail("TASK7_RELEASE_SYMLINK_DENIED");
@@ -90,7 +108,7 @@ function buildRelease({configPath,outputPath},{projectRoot=PROJECT_ROOT}={}){
   const inputPath=path.resolve(root,configPath||"");
   if(!configPath||!inputPath.endsWith(".json")||!fs.lstatSync(inputPath).isFile()||fs.lstatSync(inputPath).isSymbolicLink()||fs.statSync(inputPath).size>65536)throw fail("TASK7_RELEASE_CONFIG_FILE_INVALID");
   const inputBytes=fs.readFileSync(inputPath);let input;try{input=JSON.parse(inputBytes.toString("utf8").replace(/^\uFEFF/,""));}catch{throw fail("TASK7_RELEASE_CONFIG_JSON_INVALID");}
-  const config=validateConfig(input),files=sourceFiles(root),source=path.join(root,"frontend");
+  const config=validateConfig(input),files=sourceFiles(root),source=sourceRoot(root);
   fs.mkdirSync(allowed,{recursive:true});noLinks(root,allowed);fs.mkdirSync(path.dirname(target),{recursive:true});noLinks(root,path.dirname(target));
   const lock=target+".lock";let lockFd,staging;
   try{
@@ -121,7 +139,7 @@ function verifyRelease(outputPath,{projectRoot=PROJECT_ROOT}={}){
   if(names.join("\0")!==expected.join("\0")||walkOutput(target).join("\0")!==[...expected,MANIFEST].sort().join("\0")||manifest.configSha256!==hash(JSON.stringify(config)))throw fail("TASK7_RELEASE_MANIFEST_SCOPE_INVALID");
   for(const entry of manifest.files){
     if(!exactKeys(entry,["path","sourceBytes","sourceSha256","outputBytes","outputSha256"]))throw fail("TASK7_RELEASE_MANIFEST_INVALID");
-    const original=fs.readFileSync(path.join(root,"frontend",entry.path)),output=fs.readFileSync(path.join(target,entry.path));
+    const original=fs.readFileSync(path.join(sourceRoot(root),entry.path)),output=fs.readFileSync(path.join(target,entry.path));
     const expectedOutput=PAGES.includes(entry.path)?Buffer.from(stamp(original.toString("utf8"),entry.path,config)):original;
     if(entry.sourceBytes!==original.length||entry.sourceSha256!==hash(original)||entry.outputBytes!==output.length||entry.outputSha256!==hash(output)||!output.equals(expectedOutput))throw fail("TASK7_RELEASE_BYTES_MISMATCH");
   }
@@ -135,4 +153,4 @@ function main(args=process.argv.slice(2)){
   console.log(JSON.stringify(result));return result;
 }
 if(require.main===module){try{main();}catch(error){console.error(/^TASK7_RELEASE_[A-Z_]+$/.test(error?.code||"")?error.code:"TASK7_RELEASE_FAILED");process.exitCode=1;}}
-module.exports={validateConfig,stamp,buildRelease,verifyRelease,main};
+module.exports={validateConfig,stamp,buildRelease,verifyRelease,main,sourceRoot,PROJECT_ROOT};

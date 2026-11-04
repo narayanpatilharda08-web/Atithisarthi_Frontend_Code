@@ -1,0 +1,379 @@
+"use strict";
+(function startWorkspace() {
+  const C = window.ServeSaas;
+  const API = String(window.APP_RUNTIME_CONFIG?.API_BASE_URL || "").replace(/\/+$/, "");
+  const TOKEN_KEY = "hotel_platform_admin_token";
+  const state = { view: "overview", tenants: [], plans: [], selected: null, step: "owner", loading: false, search: "", filter: "", pending: new Map(), refresh: null };
+  const content = document.getElementById("content"), notice = document.getElementById("notice"), dialog = document.getElementById("action-dialog");
+  function el(tag, text, className) {
+    const node = document.createElement(tag);
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    if (className) node.className = className;
+    return node;
+  }
+  function button(text, action, style = "secondary") {
+    const node = el("button", text, `button ${style}`);
+    node.type = "button"; node.addEventListener("click", action); return node;
+  }
+  function message(text, error = false) { notice.textContent = text; notice.className = error ? "notice error" : "notice"; notice.hidden = false; }
+  function badge(value) { return el("span", C.label(value || "Pending"), `badge ${C.statusTone(value)}`); }
+  function empty(title, description) { const box = el("div", null, "empty-state"); box.append(el("strong", title), el("span", description)); return box; }
+  function panel(title, description, action) {
+    const node = el("section", null, "panel"), header = el("div", null, "panel-head"), copy = el("div");
+    copy.append(el("h2", title)); if (description) copy.append(el("p", description)); header.append(copy); if (action) header.append(action);
+    node.append(header); const body = el("div", null, "panel-body"); node.append(body); return { node, body };
+  }
+  function errorBox(form, text) {
+    let node = form.querySelector(".field-error"); if (!node) { node = el("p", null, "field-error"); node.setAttribute("role", "alert"); form.append(node); }
+    node.textContent = text; node.tabIndex = -1; node.focus();
+  }
+  async function refreshToken() {
+    if (state.refresh) return state.refresh;
+    state.refresh = (async () => {
+      const response = await fetch(`${API}/auth/refresh`, { method: "POST", credentials: "include", headers: { "X-Auth-Intent": "session-refresh" } });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || typeof data.token !== "string") return false;
+      localStorage.setItem(TOKEN_KEY, data.token); return true;
+    })().catch(() => false).finally(() => { state.refresh = null; });
+    return state.refresh;
+  }
+  async function request(path, body, retry = true) {
+    const token = localStorage.getItem(TOKEN_KEY) || "";
+    const response = await fetch(`${API}/admin/saas${path}`, {
+      method: body ? "POST" : "GET", credentials: "include", cache: "no-store",
+      headers: { "Accept": "application/json", ...(body ? { "Content-Type": "application/json" } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {})
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 401 && retry && await refreshToken()) return request(path, body, false);
+    if (!response.ok || data.success === false) { const error = new Error("Workspace request failed"); error.status = response.status; error.code = data.code; throw error; }
+    return C.unwrap(data);
+  }
+  function commandKey(operation, payload) {
+    const signature = JSON.stringify([operation, payload]);
+    if (!state.pending.has(signature)) state.pending.set(signature, crypto.randomUUID());
+    return { signature, key: state.pending.get(signature) };
+  }
+  async function command(operation, payload = {}, stepupToken) {
+    const pending = commandKey(operation, payload);
+    const response = await request("/command", { operation, payload, idempotencyKey: pending.key, ...(stepupToken ? { stepupToken } : {}) });
+    state.pending.delete(pending.signature); return response;
+  }
+  function openDialog(title, node) { document.getElementById("dialog-title").textContent = title; document.getElementById("dialog-body").replaceChildren(node); if (!dialog.open) dialog.showModal(); }
+  document.getElementById("dialog-close").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => { for (const input of dialog.querySelectorAll('input[type="password"]')) input.value = ""; document.getElementById("dialog-body").replaceChildren(); });
+  async function mutation(operation, payload, title) {
+    if (!C.SENSITIVE.has(operation)) return command(operation, payload);
+    return new Promise(resolve => {
+      const form = el("form"), note = el("p", "This action changes saved platform configuration. Confirm the business and reason, then reauthenticate with your existing administrator password.", "section-copy");
+      form.append(note, el("p", `${title} · ${payload.reason || payload.displayName || payload.code || state.selected?.tenant?.displayName || "Platform configuration"}`, "scope-strip"));
+      const password = field(form, { name: "password", label: "Administrator password", type: "password", required: true, hint: "Used only for this action. Never saved by this workspace." }); password.autocomplete = "current-password";
+      const actions = el("div", null, "button-row"), submit = el("button", "Confirm action", "button"); submit.type = "submit";
+      actions.append(submit, button("Cancel", () => { dialog.close(); resolve(null); })); form.append(actions);
+      form.addEventListener("submit", async event => {
+        event.preventDefault(); if (!form.reportValidity()) return; submit.disabled = true;
+        let secret = password.value; password.value = "";
+        try {
+          const proof = await request("/step-up", { operation, payload, password: secret }); secret = "";
+          const result = await command(operation, payload, proof.token || proof.stepupToken); resolve(result); dialog.close();
+        } catch (error) { secret = ""; errorBox(form, C.safeError(error)); submit.disabled = false; }
+      });
+      openDialog(title, form);
+      dialog.addEventListener("cancel", () => resolve(null), { once: true });
+      dialog.addEventListener("close", () => resolve(null), { once: true });
+    });
+  }
+  function field(container, spec, value) {
+    const wrap = el("label", null, `field${spec.wide ? " wide" : ""}`), title = el("span", `${spec.label}${spec.required ? " *" : ""}`, "field-label");
+    let input;
+    if (spec.options) { input = el("select"); for (const item of spec.options) { const [key, text] = Array.isArray(item) ? item : [item, C.label(item)]; const option = el("option", text); option.value = key; input.append(option); } }
+    else if (spec.type === "textarea") input = el("textarea");
+    else { input = el("input"); input.type = spec.type || "text"; }
+    input.name = spec.name; input.required = !!spec.required; input.id = `field-${crypto.randomUUID()}`;
+    title.id = `${input.id}-label`; input.setAttribute("aria-labelledby", title.id); wrap.htmlFor = input.id;
+    if (spec.type === "checkbox") input.checked = value === true || spec.default === true; else input.value = value ?? spec.default ?? "";
+    if (spec.type === "number") { input.min = String(spec.min ?? 0); input.max = String(spec.max ?? 100000000); input.step = "1"; }
+    if (spec.type !== "checkbox" && spec.type !== "number") input.maxLength = spec.maxLength || 500;
+    if (spec.placeholder) input.placeholder = spec.placeholder;
+    wrap.append(title, input);
+    if (spec.hint) { const hint = el("span", spec.hint, "field-hint"); hint.id = `${input.id}-hint`; input.setAttribute("aria-describedby", hint.id); wrap.append(hint); }
+    container.append(wrap); return input;
+  }
+  function formValues(form, fields) {
+    const result = {};
+    for (const spec of fields) {
+      const input = form.elements.namedItem(spec.name);
+      if (spec.type === "checkbox") result[spec.name] = input.checked;
+      else if (spec.type === "number") result[spec.name] = C.integer(input.value, spec.label, spec.min ?? 0, spec.max ?? 100000000);
+      else { const value = String(input.value).trim(); if (value || spec.required) result[spec.name] = value; }
+    }
+    return result;
+  }
+  function actionForm(title, fields, onSubmit, options = {}) {
+    const form = el("form"), grid = el("div", null, "form-grid");
+    for (const spec of fields) field(grid, spec, options.values?.[spec.name]); form.append(grid);
+    if (options.note) form.append(el("p", options.note, "gate-note"));
+    const actions = el("div", null, "button-row"), submit = el("button", options.submit || "Save configuration", "button"); submit.type = "submit"; actions.append(submit); form.append(actions);
+    form.addEventListener("submit", async event => {
+      event.preventDefault(); if (!form.reportValidity()) return; submit.disabled = true;
+      try { await onSubmit(formValues(form, fields), form); } catch (error) { errorBox(form, error.status ? C.safeError(error) : error.message); } finally { if (submit.isConnected) submit.disabled = false; }
+    });
+    if (options.dialog !== false) openDialog(title, form);
+    return form;
+  }
+  function tenantFields() { return [{ name: "tenantId", label: "Business", required: true, options: [["", "Choose a business"], ...state.tenants.map(tenant => [tenant.tenantId, `${tenant.displayName} · ${tenant.tenantKey}`])] }]; }
+  function propertyFields() { return [{ name: "propertyId", label: "Property", required: true, options: [["", "Choose a property"], ...state.tenants.filter(item => item.propertyId).map(item => [String(item.propertyId), `${item.propertyName || item.displayName} · ${item.propertySlug}`])] }]; }
+  const reason = { name: "reason", label: "Reason", required: true, type: "textarea", maxLength: 500, wide: true };
+  function table(columns, rows, cells) {
+    if (!rows.length) return empty("Nothing here yet", "Saved records will appear here when this area is configured.");
+    const wrap = el("div", null, "table-wrap"), node = el("table"), header = el("tr");
+    for (const title of columns) { const th = el("th", title); th.scope = "col"; header.append(th); }
+    const head = el("thead"); head.append(header); const body = el("tbody");
+    for (const row of rows) { const tr = el("tr"); for (const cell of cells(row)) { const td = el("td"); td.append(cell instanceof Node ? cell : document.createTextNode(String(cell ?? "—"))); tr.append(td); } body.append(tr); }
+    node.append(head, body); wrap.append(node); return wrap;
+  }
+  function nameCell(name, detail) { const node = el("div"); node.append(el("strong", name || "Untitled")); if (detail) node.append(el("small", detail)); return node; }
+  function setHeading(title, description) { document.getElementById("page-title").textContent = title; document.getElementById("page-description").textContent = description; document.getElementById("page-eyebrow").textContent = C.label(state.view).toUpperCase(); }
+  function selectTenant(tenantId, view = "onboarding") { state.selected = null; state.view = view; state.selectedId = tenantId; state.step = "owner"; return navigate(view); }
+  async function loadTenants() { state.tenants = C.rows(await command("tenants.list"), "tenants"); }
+  async function loadPlans() { state.plans = C.rows(await command("plans.list"), "plans"); }
+  async function loadSelected() {
+    if (!state.selectedId && state.tenants.length) state.selectedId = state.tenants[0].tenantId;
+    if (state.selectedId) state.selected = await command("tenants.get", { tenantId: state.selectedId });
+  }
+  function scopeSelector(onChange) {
+    const box = el("div", null, "filters"); const select = field(box, { name: "scope", label: "Current business", options: [["", "Choose a business"], ...state.tenants.map(item => [item.tenantId, item.displayName])] }, state.selectedId || "");
+    select.addEventListener("change", () => { state.selectedId = select.value; state.selected = null; onChange(); }); return box;
+  }
+  function preservedBusiness() {
+    const section = panel("Existing business preserved", "This business has not been enrolled in the new control plane.");
+    section.body.append(el("p", "Its current tenant ownership, hotel settings, commercial access and operational workflows remain intact. New onboarding or commercial mutations require a separately reviewed enrollment policy.", "gate-note"), button("Open existing admin workspace", () => { window.location.href = "../admin.html"; }));
+    content.replaceChildren(scopeSelector(() => navigate(state.view)), section.node);
+  }
+  async function overview() {
+    setHeading("A clear view of every business.", "Onboarding, commercial access and readiness, brought together.");
+    const data = await request("/overview");
+    if (Array.isArray(data.tenants)) state.tenants = data.tenants;
+    else await loadTenants();
+    const cards = el("div", null, "cards");
+    const values = [["Businesses", state.tenants.length, "Canonical tenant records"], ["In onboarding", state.tenants.filter(item => ["draft", "configuring"].includes(item.state)).length, "Drafts can be resumed"], ["Ready for review", state.tenants.filter(item => item.state === "ready_for_review").length, "Configuration review pending"], ["Needs attention", state.tenants.filter(item => ["blocked", "suspended"].includes(item.state)).length, "Review configuration and policy"]];
+    for (const [title, value, note] of values) { const metric = el("article", null, "metric"); metric.append(el("p", title, "metric-label"), el("div", value, "metric-value"), el("p", note, "metric-note")); cards.append(metric); }
+    const businesses = panel("Your businesses", "A saved draft is the beginning. Production approval is a separate checkpoint.", button("+ Add business", createTenant, "")); businesses.body.replaceWith(tenantTable(state.tenants.slice(0, 8)));
+    const split = el("div", null, "grid-two"), safety = panel("Activation stays controlled", "Review configuration before private testing."), getting = panel("A considered path to launch", "One saved step at a time.");
+    safety.body.append(el("p", "Public activation, live charging, DNS changes and notification senders remain disabled by this workspace.", "gate-note"));
+    getting.body.append(el("p", "Create a business draft, assign its existing owner identity, select reviewed commercial terms and work through the relevant configuration steps.", "section-copy"), button("Continue onboarding →", () => navigate("onboarding")));
+    split.append(safety.node, getting.node); content.replaceChildren(cards, businesses.node, split);
+  }
+  function tenantTable(rows) { return table(["Business", "Model", "Onboarding", "Subscription", ""], rows, item => [nameCell(item.displayName, item.propertySlug || item.tenantKey), C.label(item.businessType), badge(item.state), badge(item.subscriptionStatus || "unassigned"), button("Open →", () => selectTenant(item.tenantId), "secondary small")]); }
+  function createTenant() {
+    const fields = [{ name: "tenantKey", label: "Business key", required: true, placeholder: "river-house", hint: "A stable internal identifier; lowercase letters, numbers and hyphens." }, { name: "displayName", label: "Business name", required: true }, { name: "businessType", label: "Business model", options: [["hotel", "Hotel only"], ["restaurant", "Restaurant only"], ["hotel_restaurant", "Hotel with restaurant"]], required: true }, { name: "slug", label: "Property URL slug", required: true, placeholder: "river-house", hint: "Must be unique. Preserve existing slugs." }, { name: "name", label: "Property name", required: true, wide: true }];
+    actionForm("Create a business draft", fields, async values => {
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(values.slug) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(values.tenantKey)) throw new Error("Use lowercase letters, numbers and single hyphens for the key and URL slug.");
+      const result = await command("tenants.create", { tenantKey: values.tenantKey, displayName: values.displayName, businessType: values.businessType, property: { slug: values.slug, name: values.name } });
+      dialog.close(); message("Business draft saved. Public access remains off."); await selectTenant(result.tenantId);
+    }, { submit: "Create draft", note: "This creates an inactive property draft. It does not send an invitation, enable payment or activate public access." });
+  }
+  async function tenants() {
+    setHeading("Every business, thoughtfully managed.", "Search saved tenants, review progress and resume configuration."); await loadTenants();
+    const section = panel("Businesses", `${state.tenants.length} saved business records`, button("+ Add business", createTenant, ""));
+    const filters = el("div", null, "filters"), search = el("input", null, "search"); search.type = "search"; search.placeholder = "Search business, property or slug"; search.setAttribute("aria-label", "Search businesses"); search.value = state.search;
+    const status = el("select"); status.setAttribute("aria-label", "Filter onboarding state"); for (const item of ["", "draft", "configuring", "ready_for_review", "approved_for_test", "blocked", "suspended", "archived"]) { const option = el("option", item ? C.label(item) : "All states"); option.value = item; status.append(option); } status.value = state.filter;
+    const result = el("div"); function render() { result.replaceChildren(tenantTable(state.tenants.filter(item => C.matches(item, state.search, state.filter)))); }
+    search.addEventListener("input", () => { state.search = search.value; render(); }); status.addEventListener("change", () => { state.filter = status.value; render(); }); filters.append(search, status); section.body.replaceWith(filters, result); render(); content.replaceChildren(section.node);
+  }
+  function readinessView(value) {
+    const data = value || {}, node = el("div");
+    node.append(el("p", data.configurationReady === true ? "Configuration ready for review." : "Configuration review is incomplete.", "gate-note"));
+    const list = el("ul", null, "readiness-list"), checks = Array.isArray(data.checks) ? data.checks : [];
+    for (const check of checks) { const item = el("li"), copy = el("div"); item.append(el("span", check.ready === true || check.pass === true ? "✓" : "○", "check-icon")); copy.append(el("strong", C.label(check.label || check.name || check.code || check.key))); if (check.message || check.detail) copy.append(el("small", check.message || check.detail)); item.append(copy); list.append(item); }
+    if (!checks.length && Array.isArray(data.missingSteps)) {
+      const required = C.stepsFor(state.selected?.tenant?.businessType).filter(item => !["owner", "readiness", "activation"].includes(item.id));
+      for (const step of required) { const item = el("li"); item.append(el("span", data.missingSteps.includes(step.id) ? "○" : "✓", "check-icon"), el("span", `${step.name}: ${data.missingSteps.includes(step.id) ? "not saved" : "saved"}`)); list.append(item); }
+      const owner = el("li"); owner.append(el("span", data.ownerAssigned ? "✓" : "○", "check-icon"), el("span", `Property owner: ${data.ownerAssigned ? "assigned" : "required"}`)); list.append(owner);
+      const resources = el("li"); resources.append(el("span", data.configurationReady ? "✓" : "○", "check-icon"), el("span", "Actual room/menu resources and subscription are checked by the server.")); list.append(resources);
+    }
+    if (!list.children.length) node.append(empty("Readiness evidence is unavailable", "Run the server checks after saving the required configuration.")); else node.append(list);
+    if (Array.isArray(data.platformGates)) { const gates = el("ul", null, "readiness-list"); for (const gate of data.platformGates) { const item = el("li"); item.append(el("span", "○", "check-icon"), el("span", C.label(gate))); gates.append(item); } node.append(el("h3", "Independent production gates"), gates); }
+    node.append(el("p", "Production activation approval: not granted. Task 1/5/7 and provider gates remain independent.", "section-copy")); return node;
+  }
+  function stepFields(id) {
+    const checkbox = (name, title) => ({ name, label: title, type: "checkbox", required: true });
+    const paymentModes = [["offline", "Approved offline payment"], ["cod", "Cash on delivery"], ["byog_test", "Property-specific online payment · TEST only"]];
+    const map = {
+      business: [{ name: "legalName", label: "Legal business name", required: true, maxLength: 150 }, { name: "businessType", label: "Business model", options: [[state.selected?.tenant?.businessType, C.label(state.selected?.tenant?.businessType)]], required: true }],
+      plan: [{ name: "planVersionId", label: "Reviewed plan version", options: [["", "Choose a plan"], ...state.plans.filter(item => !item.retiredAt).map(item => [item.planVersionId, `${item.name || item.code} · ${C.currency(item.amountMinor, item.currency)}`])], required: true }, { name: "mode", label: "Access mode", options: ["trial", "paid", "complimentary"] }],
+      property: [{ name: "name", label: "Property name", required: true, maxLength: 150 }, { name: "address", label: "Property address", required: true, maxLength: 300, type: "textarea" }, { name: "city", label: "City", required: true, maxLength: 100 }, { name: "country", label: "Country", options: [["IN", "India"]], required: true }],
+      outlets: [{ name: "name", label: "Property restaurant name", required: true, maxLength: 120 }, checkbox("enabled", "Food operations configuration reviewed")],
+      rooms: [{ name: "roomCount", label: "Configured room count", type: "number", min: 1, max: 99999, required: true }, { name: "capacity", label: "Configured guest capacity", type: "number", min: 1, max: 99999, required: true }],
+      menu: [{ name: "itemCount", label: "Configured menu item count", type: "number", min: 1, max: 99999, required: true }, checkbox("reviewed", "Existing menu and restaurant settings reviewed")],
+      tax: [checkbox("reviewed", "Property tax and billing configuration reviewed"), { name: "paymentMode", label: "Reviewed payment mode", options: paymentModes }],
+      staff: [checkbox("rolesReviewed", "Existing staff roles and permissions reviewed")],
+      payments: [{ name: "mode", label: "Guest payment mode", options: paymentModes }, checkbox("reviewed", "Payment policy and property ownership reviewed")],
+      notifications: [checkbox("reviewed", "Operational notification settings reviewed"), checkbox("sendersOff", "Live notification senders remain off")],
+      domain: [{ name: "mode", label: "Website routing mode", options: [["slug", "Existing hotel slug"], ["preview", "Private preview"], ["custom", "Custom domain · manual checkpoint"]] }, { name: "hostname", label: "Requested hostname", placeholder: "hotel.example.com", maxLength: 253, hint: "Leave blank for an existing slug. A requested name is not ownership verification." }],
+      preview: [checkbox("reviewed", "I reviewed this business configuration and its remaining gaps")]
+    };
+    return map[id] || [];
+  }
+  async function onboarding() {
+    setHeading("A confident start for every business.", "A resumable setup shaped around the way this property operates.");
+    await loadTenants(); await loadPlans(); await loadSelected();
+    if (!state.selected?.tenant) { const section = panel("Start onboarding", "Create an inactive business draft to begin.", button("+ Add business", createTenant, "")); section.body.append(empty("No business selected", "Create a business or choose a saved draft.")); content.replaceChildren(section.node); return; }
+    if (state.selected.tenant.managed === false) { preservedBusiness(); return; }
+    const detail = state.selected, tenant = detail.tenant, steps = C.stepsFor(tenant.businessType), saved = Array.isArray(detail.steps) ? detail.steps : [];
+    if (!steps.some(item => item.id === state.step)) state.step = steps[0]?.id || "owner";
+    const active = steps.find(item => item.id === state.step), section = panel(tenant.displayName, `${C.label(tenant.businessType)} · ${tenant.propertySlug || "Property draft"} · Revision ${tenant.revision}`, badge(tenant.state));
+    const navigation = el("div", null, "step-list");
+    const completion = C.progressFor(tenant.businessType, saved, detail.readiness, tenant.state);
+    for (const [index, step] of steps.entries()) { const done = completion.completedIds.includes(step.id); const item = el("button", `${done ? "✓" : index + 1} ${step.name}`, `step-button${done ? " completed" : ""}`); item.type = "button"; if (step.id === state.step) item.setAttribute("aria-current", "step"); item.addEventListener("click", () => { state.step = step.id; renderOnboardingStep(); }); navigation.append(item); }
+    const progress = el("div", null, "progress-track"), fill = el("div", null, "progress-fill"); fill.style.width = `${Math.round(completion.done / completion.total * 100)}%`; progress.setAttribute("role", "progressbar"); progress.setAttribute("aria-label", "Saved configuration steps"); progress.setAttribute("aria-valuemin", "0"); progress.setAttribute("aria-valuemax", String(completion.total)); progress.setAttribute("aria-valuenow", String(completion.done)); progress.append(fill);
+    const body = el("div");
+    function renderOnboardingStep() {
+      const current = steps.find(item => item.id === state.step); for (const [index, buttonNode] of [...navigation.children].entries()) { if (steps[index].id === state.step) buttonNode.setAttribute("aria-current", "step"); else buttonNode.removeAttribute("aria-current"); }
+      body.replaceChildren(el("h3", current.name));
+      if (current.id === "owner") { renderOwner(body, tenant); return; }
+      if (current.id === "readiness") { body.append(readinessView(detail.readiness), button("Run readiness checks", async () => { try { detail.readiness = await command("readiness.get", { tenantId: tenant.tenantId }); renderOnboardingStep(); } catch (error) { message(C.safeError(error), true); } })); return; }
+      if (current.id === "activation") { renderLifecycle(body, tenant); return; }
+      const existing = saved.find(item => item.step === current.id)?.values || {};
+      if (["rooms", "menu"].includes(current.id)) { body.append(resourceEditor(current.id, existing, tenant, async () => { const index = steps.findIndex(item => item.id === current.id); state.step = steps[Math.min(index + 1, steps.length - 1)].id; await navigate("onboarding"); })); return; }
+      const fields = stepFields(current.id), form = actionForm(current.name, fields, async values => {
+        if (current.id === "domain") values.hostname = values.hostname || "";
+        await command("onboarding.save", { tenantId: tenant.tenantId, step: current.id, revision: tenant.revision, values });
+        message(`${current.name} saved. Your draft can be resumed.`); const index = steps.findIndex(item => item.id === current.id); state.step = steps[Math.min(index + 1, steps.length - 1)].id; await navigate("onboarding");
+      }, { dialog: false, values: existing, submit: "Save & continue", note: ["rooms", "menu", "staff", "tax"].includes(current.id) ? "These checks review existing property configuration. Use the existing hotel workspace to manage operational records; a checkmark cannot override server readiness evidence." : undefined });
+      body.append(form);
+      if (current.id === "plan") body.append(el("p", "Saving a plan selection does not accept a subscription contract. Assign reviewed terms in Subscriptions before readiness review.", "section-copy"), button("Review subscription →", () => navigate("subscriptions")));
+    }
+    section.body.append(navigation, progress, body); content.replaceChildren(scopeSelector(() => navigate("onboarding")), section.node); renderOnboardingStep();
+  }
+  function resourceEditor(kind, existing, tenant, afterSave) {
+    const form = el("form"), list = el("div"), entries = [], records = kind === "rooms" ? existing.rooms : existing.items;
+    const specs = kind === "rooms" ? [{ name: "roomNumber", label: "Room number", required: true, maxLength: 40 }, { name: "title", label: "Room name", required: true, maxLength: 120 }, { name: "roomTypeName", label: "Room type", required: true, maxLength: 80, placeholder: "Standard" }, { name: "capacity", label: "Guest capacity", type: "number", min: 1, max: 100, required: true }, { name: "basePriceMinor", label: "Base price in paise", type: "number", max: 9999999999, required: true }] : [{ name: "itemId", label: "Menu item identifier", required: true, maxLength: 60, placeholder: "masala-tea" }, { name: "name", label: "Item name", required: true, maxLength: 120 }, { name: "category", label: "Category identifier", required: true, maxLength: 60, placeholder: "beverages" }, { name: "priceMinor", label: "Item price in paise", type: "number", max: 9999999999, required: true }];
+    form.append(el("p", "Enter each real resource explicitly. Saving creates these property-scoped records atomically while public access remains off. Existing realized records can be replayed unchanged; later operational changes use the existing hotel tools.", "gate-note"));
+    function add(values = {}) {
+      if (entries.length >= 100) { errorBox(form, "A setup step supports at most one hundred explicit records."); return; }
+      const row = el("section", null, "resource-row"), grid = el("div", null, "form-grid"), inputs = {};
+      for (const spec of specs) inputs[spec.name] = field(grid, { ...spec, name: `${spec.name}-${crypto.randomUUID()}` }, values[spec.name]);
+      const entry = { row, inputs }; entries.push(entry);
+      row.append(el("h3", kind === "rooms" ? "Room details" : "Menu item details"), grid, button("Remove record", () => { if (entries.length === 1) { errorBox(form, "Keep at least one actual resource record."); return; } entries.splice(entries.indexOf(entry), 1); row.remove(); }, "secondary small")); list.append(row);
+    }
+    for (const values of Array.isArray(records) && records.length ? records : [{}]) add(values);
+    form.append(list, button(kind === "rooms" ? "+ Add another room" : "+ Add another menu item", () => add(), "secondary small"));
+    let reviewed;
+    if (kind === "menu") reviewed = field(form, { name: "reviewed", label: "I reviewed these actual menu records and their prices", type: "checkbox", required: true }, existing.reviewed);
+    const actions = el("div", null, "button-row"), submit = el("button", "Save resources & continue", "button"); submit.type = "submit"; actions.append(submit); form.append(actions);
+    form.addEventListener("submit", async event => {
+      event.preventDefault(); if (!form.reportValidity()) return; submit.disabled = true;
+      try {
+        if (reviewed && !reviewed.checked) throw new Error("Review the actual menu records before saving.");
+        const values = C.resourceValues(kind, entries.map(entry => Object.fromEntries(specs.map(spec => [spec.name, entry.inputs[spec.name].value]))));
+        await command("onboarding.save", { tenantId: tenant.tenantId, step: kind, revision: tenant.revision, values }); message("Property resources saved atomically. Public access remains off."); await afterSave();
+      } catch (error) { errorBox(form, error.status ? C.safeError(error) : error.message); } finally { if (submit.isConnected) submit.disabled = false; }
+    });
+    return form;
+  }
+  function renderOwner(body, tenant) {
+    body.append(el("p", "Assign an active owner identity from this same property, or create an owner using the existing staff PIN identity. This does not grant platform administrator access.", "section-copy"));
+    const form = actionForm("Assign owner", [{ name: "ownerId", label: "Existing owner identity", required: true, hint: "The owner must already belong to this property's canonical tenant and property." }, reason], async values => {
+      const result = await mutation("owner.assign", { tenantId: tenant.tenantId, propertyId: C.identity(tenant.propertyId), ownerId: C.identity(values.ownerId), reason: values.reason }, "Assign property owner"); if (result) { message("Owner assignment saved."); await navigate("onboarding"); }
+    }, { dialog: false, submit: "Assign existing owner" });
+    body.append(form, button("Create owner identity", () => {
+      const fields = [{ name: "displayName", label: "Owner display name", required: true }, { name: "newPin", label: "New owner PIN", type: "password", required: true, hint: "Uses the existing staff sign-in rules. Share through your approved secure process." }, { name: "password", label: "Administrator password", type: "password", required: true, hint: "Reauthenticate this exact owner-creation action." }];
+      const pendingKey = crypto.randomUUID();
+      actionForm("Create property owner", fields, async (values, ownerForm) => {
+        try { await request("/owners", { tenantId: tenant.tenantId, propertyId: C.identity(tenant.propertyId), displayName: values.displayName, newPin: values.newPin, password: values.password, idempotencyKey: pendingKey }); }
+        finally { values.newPin = ""; values.password = ""; for (const input of ownerForm.querySelectorAll('input[type="password"]')) input.value = ""; }
+        message("Owner identity created through the existing property staff system."); dialog.close(); await navigate("onboarding");
+      }, { submit: "Create owner", note: "The PIN and administrator password are used only for this request and are cleared after the response. No notification is sent." });
+    }, "secondary small"));
+  }
+  function renderLifecycle(body, tenant) {
+    body.append(el("p", "Configuration review can authorize a private test simulation. Public activation is unavailable until the separate platform, staging, provider and recovery checkpoints are approved.", "gate-note"));
+    const fields = [{ name: "state", label: "Requested review state", required: true, options: [["configuring", "Continue configuration"], ["ready_for_review", "Submit for review"], ["approved_for_test", "Approve private test simulation"], ["blocked", "Block pending review"], ["suspended", "Suspend safely"], ["archived", "Archive and retain history"]] }, reason];
+    body.append(actionForm("Lifecycle review", fields, async values => {
+      const result = await mutation("lifecycle.transition", { tenantId: tenant.tenantId, revision: tenant.revision, state: values.state, reason: values.reason }, "Confirm lifecycle transition"); if (result) { message("Lifecycle review saved. Public activation remains off."); await navigate("onboarding"); }
+    }, { dialog: false, submit: "Review transition" }));
+  }
+  async function plans() {
+    setHeading("Commercial terms with a clear history.", "Versioned prices and access terms preserve every accepted contract."); await loadPlans();
+    const section = panel("Plan versions", "Retiring a plan preserves existing subscriptions and invoice history.", button("+ Create plan version", createPlan, ""));
+    section.body.replaceWith(table(["Plan", "Price", "Trial", "State", ""], state.plans, plan => [nameCell(plan.name || plan.code, plan.planVersionId), `${C.currency(plan.amountMinor, plan.currency)} / ${C.label(plan.interval || "month")}`, `${plan.trialDays || 0} days`, badge(plan.retiredAt ? "retired" : "available"), button("Retire", () => actionForm("Retire plan", [reason], async values => { const result = await mutation("plans.retire", { planVersionId: plan.planVersionId, reason: values.reason }, "Retire plan version"); if (result) await navigate("plans"); }), "secondary small")])); content.replaceChildren(section.node);
+  }
+  function createPlan() {
+    const fields = [{ name: "code", label: "Stable plan code", required: true }, { name: "name", label: "Plan name", required: true }, { name: "amountMinor", label: "Price in paise", type: "number", max: 1000000000000, required: true, hint: "100 paise = ₹1. Commercial prices need separate approval." }, { name: "interval", label: "Billing interval", options: [["month", "Monthly"], ["year", "Annual"]] }, { name: "trialDays", label: "Trial days", type: "number", default: 0, max: 366 }, { name: "graceDays", label: "Grace days", type: "number", default: 0, max: 90 }, { name: "taxBps", label: "SaaS tax in basis points", type: "number", default: 0, max: 10000, hint: "100 basis points = 1%. This is separate from hotel guest GST." }, { name: "taxReviewed", label: "SaaS tax policy reviewed", type: "checkbox" }, ...["pms", "pos", "qr_ordering", "reporting", "website"].map(name => ({ name, label: C.label(name), type: "checkbox" })), ...["properties", "rooms", "outlets", "staff"].map(name => ({ name, label: `${C.label(name)} limit`, type: "number", min: ["properties", "staff"].includes(name) ? 1 : 0, default: ["properties", "staff"].includes(name) ? 1 : 0, max: name === "outlets" ? 1 : 100000 }))];
+    actionForm("Create immutable plan version", fields, async values => {
+      const capabilities = {}, limits = {}; for (const key of ["pms", "pos", "qr_ordering", "reporting", "website"]) { capabilities[key] = values[key]; delete values[key]; } for (const key of ["properties", "rooms", "outlets", "staff"]) { limits[key] = values[key]; delete values[key]; }
+      const result = await mutation("plans.create", { ...values, currency: "INR", capabilities, limits }, "Create plan version"); if (result) { message("Plan version saved. Collection remains disabled."); await navigate("plans"); }
+    }, { submit: "Review plan version", note: "The plan records commercial access for supported product features. It does not enable billing collection, engineering rollouts or operational modules." });
+  }
+  async function subscriptions() {
+    setHeading("Subscriptions, with every decision preserved.", "Review accepted terms, trial boundaries and independent SaaS invoices."); await loadTenants(); await loadPlans(); await loadSelected();
+    const tenant = state.selected?.tenant, section = panel("Subscription contract", "SaaS company billing is separate from hotel guest payments.");
+    content.replaceChildren(scopeSelector(() => navigate("subscriptions")), section.node);
+    if (!tenant) { section.body.append(empty("Choose a business", "Select a business to review its commercial contract.")); return; }
+    if (tenant.managed === false) { preservedBusiness(); return; }
+    const subscription = state.selected.subscription;
+    if (subscription) { const dl = el("dl"), contract = subscription.contract || {}, projection = { status: subscription.status, contractId: subscription.contractId, plan: contract.name || contract.code, price: C.currency(contract.amountMinor, contract.currency), trialEndsAt: subscription.trialEndsAt, periodEndsAt: subscription.periodEndsAt, graceEndsAt: subscription.graceEndsAt }; for (const [key, value] of Object.entries(projection)) if (value !== undefined && value !== null) { const row = el("div", null, "key-value"); row.append(el("dt", C.label(key)), el("dd", value)); dl.append(row); } section.body.append(dl); }
+    else section.body.append(empty("No contract assigned", "Assign a reviewed plan or configurable trial to this business."));
+    const actions = el("div", null, "button-row");
+    actions.append(button(subscription ? "Change plan" : "Assign plan", () => {
+      actionForm("Review subscription terms", [{ name: "planVersionId", label: "Plan version", required: true, options: [["", "Choose a plan"], ...state.plans.map(plan => [plan.planVersionId, `${plan.name || plan.code} · ${C.currency(plan.amountMinor, plan.currency)}`])] }, { name: "mode", label: "Access mode", options: ["trial", "paid", "complimentary"] }, reason], async values => { const result = await mutation(subscription ? "subscriptions.change" : "subscriptions.assign", { tenantId: tenant.tenantId, ...values }, "Confirm subscription terms"); if (result) await navigate("subscriptions"); });
+    }, ""), button("Extend trial", () => actionForm("Audited trial extension", [{ name: "until", label: "New trial end (UTC)", required: true, placeholder: "2026-12-03T00:00:00Z", hint: "Must extend the current trial; server time and configured limits apply." }, reason], async values => { const result = await mutation("trials.extend", { tenantId: tenant.tenantId, ...values }, "Extend trial"); if (result) await navigate("subscriptions"); })), button("Create SaaS invoice", () => actionForm("Create SaaS invoice", [], async () => { await command("invoices.create", { tenantId: tenant.tenantId, periodKey: "initial" }); dialog.close(); message("Independent SaaS invoice recorded. No payment was charged."); await navigate("subscriptions"); }, { note: "The server invoices the accepted contract's immutable initial period. Repeated requests reuse the same invoice; no client amount or arbitrary invoice period is accepted." })), button("Record invoice credit", () => actionForm("Credit finalized SaaS invoice", [{ name: "invoiceId", label: "SaaS invoice identity", required: true }, { name: "amountMinor", label: "Credit amount in paise", type: "number", min: 1, required: true }, reason], async values => { const result = await mutation("invoices.credit", { tenantId: tenant.tenantId, ...values }, "Record invoice credit"); if (result) { message("Credit recorded without rewriting the original invoice."); await navigate("subscriptions"); } })));
+    if (subscription) actions.append(button("Cancel renewal", () => actionForm("Cancel subscription renewal", [reason], async values => { const result = await mutation("subscriptions.cancel", { tenantId: tenant.tenantId, ...values }, "Cancel renewal"); if (result) await navigate("subscriptions"); }, { note: "Cancellation preserves accepted financial records and ongoing hotel completion obligations." })));
+    section.body.append(actions, el("p", "Paid renewal, provider reconciliation and recurring mandate acceptance require independent TEST provider evidence. This workspace never initiates a charge.", "gate-note"));
+    const invoices = panel("SaaS invoice history", "Independent immutable invoice identities; credits preserve the original record."); invoices.body.replaceWith(table(["Invoice", "Created", "Net", "Tax", "Total"], state.selected.invoices || [], invoice => [nameCell(invoice.number, invoice.invoiceId), invoice.createdAt, C.currency(invoice.amountMinor, invoice.currency), C.currency(invoice.taxMinor, invoice.currency), C.currency(invoice.totalMinor, invoice.currency)])); content.append(invoices.node);
+  }
+  async function domains() {
+    setHeading("The right address for the right property.", "Unique domain claims, ownership evidence and safe routing review."); await loadTenants(); await loadSelected(); const tenant = state.selected?.tenant;
+    if (tenant?.managed === false) { preservedBusiness(); return; }
+    const section = panel("Domain claims", "A claim never changes public DNS or grants public activation.", tenant ? button("+ Reserve hostname", () => actionForm("Reserve property hostname", [{ name: "hostname", label: "Hostname", required: true, placeholder: "hotel.example.com" }, { name: "kind", label: "Domain type", options: ["custom", "platform"] }], async values => {
+      const response = await command("domains.claim", { tenantId: tenant.tenantId, propertyId: C.identity(tenant.propertyId), ...values, hostname: C.normalizedHost(values.hostname) });
+      dialog.close(); await navigate("domains");
+      if (response.dnsChallenge) { const review = el("div"); review.append(el("p", "Claim saved. Retain this ownership challenge in your approved operator records. External DNS changes require a separate manual checkpoint.", "section-copy"), el("p", response.dnsChallenge, "scope-strip"), button("Done", () => dialog.close())); openDialog("Domain claim challenge", review); }
+      message("Domain claim saved. Public routing remains off.");
+    }), "") : null);
+    section.body.replaceWith(table(["Hostname", "State", "Ownership", "TLS", ""], state.selected?.domains || [], domain => [domain.hostname, badge(domain.state || domain.status), badge("not_verified"), badge("not_verified"), button("Simulate review", () => actionForm("Simulate domain evidence review", [{ name: "evidenceRef", label: "Local test evidence reference", required: true, hint: "A descriptive reference to the disposable test evidence. This is not a live ownership verification." }], async values => {
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(values.evidenceRef));
+      const evidenceDigest = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+      const result = await mutation("domains.verify", { tenantId: tenant.tenantId, domainId: domain.domainId || domain.id, evidenceDigest, simulation: true }, "Simulate domain review"); if (result) await navigate("domains");
+    }, { note: "This local simulation records a test review only. Ownership, DNS and TLS remain NOT VERIFIED. No public traffic is activated." }), "secondary small")])); content.replaceChildren(scopeSelector(() => navigate("domains")), section.node);
+  }
+  async function usage() {
+    setHeading("Resource usage, grounded in real records.", "Tenant-scoped counts, with no write on every page view."); await loadTenants(); await loadSelected();
+    if (state.selected?.tenant?.managed === false) { preservedBusiness(); return; }
+    const section = panel("Resource usage", "These counts support reviewed resource limits; historical records remain intact.");
+    if (state.selected?.tenant) { const data = await command("usage.get", { tenantId: state.selected.tenant.tenantId }); const resources = Array.isArray(data.resources) ? data.resources : ["properties", "rooms", "outlets", "staff"].filter(key => data[key] !== undefined).map(key => ({ resource: key, used: typeof data[key] === "object" ? data[key].used : data[key], limit: data[key]?.limit })); section.body.replaceWith(table(["Resource", "Used", "Contract limit"], resources, item => [C.label(item.resource || item.name), item.used ?? item.count, item.limit ?? "Not assigned"])); }
+    else section.body.append(empty("Choose a business", "Select a business to see its resource counts."));
+    content.replaceChildren(scopeSelector(() => navigate("usage")), section.node);
+  }
+  async function support() {
+    setHeading("Support access with clear boundaries.", "Explicit scope, an expiry and an accountable reason for every grant."); await loadTenants(); await loadSelected(); const tenant = state.selected?.tenant;
+    if (tenant?.managed === false) { preservedBusiness(); return; }
+    const section = panel("Support grants", "A recorded grant does not create hidden operational access.", tenant ? button("+ Review grant", () => actionForm("Create a time-limited metadata grant", [{ name: "adminUserId", label: "Platform principal identity", required: true }, { name: "capability", label: "Narrow metadata scope", options: ["configuration.read", "usage.read", "readiness.read"] }, { name: "expiresAt", label: "Expires at (UTC)", required: true, placeholder: "2026-11-03T13:00:00Z", hint: "Must be in the future and within eight hours of server time." }, reason], async values => {
+      const { capability, ...payload } = values;
+      const result = await mutation("support.grant", { tenantId: tenant.tenantId, propertyId: C.identity(tenant.propertyId), ...payload, adminUserId: C.identity(payload.adminUserId), capabilities: [capability] }, "Review metadata grant"); if (result) await navigate("support");
+    }, { note: "These grants cover control-plane metadata only and do not grant hotel operational access. Any future customer-data support access requires independent owner authorization and an approved scoped adapter." }), "") : null);
+    const grants = state.selected?.supportGrants || [];
+    section.body.replaceWith(table(["Scope", "Principal", "Expires", "State", ""], grants, grant => [Array.isArray(grant.capabilities) ? grant.capabilities.join(", ") : "Metadata", grant.adminUserId, grant.expiresAt, badge(grant.revokedAt ? "revoked" : "recorded"), button("Revoke", () => actionForm("Revoke support grant", [reason], async values => { const result = await mutation("support.revoke", { tenantId: tenant.tenantId, grantId: grant.grantId || grant.id, ...values }, "Revoke support grant"); if (result) await navigate("support"); }), "secondary small")])); content.replaceChildren(scopeSelector(() => navigate("support")), section.node);
+  }
+  async function audit() {
+    setHeading("A durable record of platform decisions.", "Safe action evidence, scoped to the selected business."); await loadTenants(); await loadSelected();
+    if (state.selected?.tenant?.managed === false) { preservedBusiness(); return; }
+    const section = panel("Audit history", "Audit records preserve actor, scope, operation and timestamp without secrets.");
+    const data = await command("audit.list", state.selectedId ? { tenantId: state.selectedId } : {}), rows = Array.isArray(data.events) ? data.events : data.audit || [];
+    section.body.replaceWith(table(["When", "Operation", "Actor", "Scope", "Outcome"], rows, event => [event.createdAt || event.timestamp, C.label(event.operation), event.actorId || event.actor || "Recorded actor", event.tenantId || "Platform", badge(event.outcome || "recorded")])); content.replaceChildren(scopeSelector(() => navigate("audit")), section.node);
+  }
+  async function navigate(view) {
+    state.view = view; state.loading = true; content.setAttribute("aria-busy", "true");
+    for (const item of document.querySelectorAll(".nav-item")) { item.disabled = true; if (item.dataset.view === view) item.setAttribute("aria-current", "page"); else item.removeAttribute("aria-current"); }
+    document.getElementById("refresh").disabled = true;
+    try { await ({ overview, tenants, onboarding, plans, subscriptions, domains, usage, support, audit }[view] || overview)(); if (notice.textContent === "Loading platform workspace…") message("Local configuration workspace. All live activation paths remain off."); }
+    catch (error) { message(C.safeError(error), true); const box = empty(error.status === 503 ? "Control plane is safely disabled" : "Workspace unavailable", C.safeError(error)); box.append(el("p", "Existing hotel and restaurant workflows remain available in their normal workspace."), button("Open existing admin", () => { window.location.href = "../admin.html"; }, "secondary")); content.replaceChildren(box); }
+    finally { state.loading = false; content.setAttribute("aria-busy", "false"); document.getElementById("refresh").disabled = false; for (const item of document.querySelectorAll(".nav-item")) item.disabled = false; }
+  }
+  const nav = document.getElementById("navigation");
+  for (const [id, title, symbol] of C.NAV) { const item = el("button", null, "nav-item"); item.type = "button"; item.dataset.view = id; item.append(el("span", symbol, "nav-symbol"), el("span", title)); item.addEventListener("click", () => { navigate(id); document.getElementById("main").focus(); }); nav.append(item); }
+  document.getElementById("refresh").addEventListener("click", () => navigate(state.view));
+  if (!API || API.includes("__runtime_config_missing__")) { message("The existing administrator API configuration needs review.", true); content.replaceChildren(empty("Runtime configuration required", "Open the existing administrator workspace to review its configured API address.")); content.setAttribute("aria-busy", "false"); return; }
+  navigate("overview");
+}());

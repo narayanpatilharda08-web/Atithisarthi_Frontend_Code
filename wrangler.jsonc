@@ -1,0 +1,24 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "atithisarthi-frontend-code",
+  "compatibility_date": "2026-07-30",
+ "observability": {
+  "logs": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "invocation_logs": true,
+    "persist": true
+  },
+  "traces": {
+    "enabled": false,
+    "head_sampling_rate": 1,
+    "persist": true
+  }
+},
+  "assets": {
+    "directory": "./.cache/task7e/frontend/EXPLICIT_VERIFIED_RELEASE_REQUIRED"
+  },
+  "compatibility_flags": [
+    "nodejs_compat"
+  ]
+}

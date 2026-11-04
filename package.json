@@ -1,4 +1,8 @@
 {
+  "scripts": {
+    "deploy": "node scripts/task7-release-command.cjs deploy",
+    "preview": "node scripts/task7-release-command.cjs preview"
+  },
   "dependencies": {
     "chart.js": "^4.5.1"
   }
