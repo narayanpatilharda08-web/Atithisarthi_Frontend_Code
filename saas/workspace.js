@@ -3,7 +3,9 @@
   const C = window.ServeSaas;
   const API = String(window.APP_RUNTIME_CONFIG?.API_BASE_URL || "").replace(/\/+$/, "");
   const TOKEN_KEY = "hotel_platform_admin_token";
-  const state = { view: "overview", tenants: [], plans: [], selected: null, step: "owner", loading: false, search: "", filter: "", pending: new Map(), refresh: null };
+  const DOMAIN_OBSERVATION_ENABLED = window.APP_RUNTIME_CONFIG?.TASK8_DOMAIN_OBSERVATION_ENABLED === true;
+  const state = { view: "overview", tenants: [], plans: [], selected: null, step: "owner", loading: false, search: "", filter: "", pending: new Map(), refresh: null, navigationGeneration: 0, sessionGeneration: 0 };
+  let activeDomainObservation = null;
   const content = document.getElementById("content"), notice = document.getElementById("notice"), dialog = document.getElementById("action-dialog");
   function el(tag, text, className) {
     const node = document.createElement(tag);
@@ -29,15 +31,29 @@
   }
   async function refreshToken() {
     if (state.refresh) return state.refresh;
+    const generation = state.sessionGeneration;
     state.refresh = (async () => {
       const response = await fetch(`${API}/auth/refresh`, { method: "POST", credentials: "include", headers: { "X-Auth-Intent": "session-refresh" } });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok || typeof data.token !== "string") return false;
+      if (!response.ok || typeof data.token !== "string" || generation !== state.sessionGeneration) return false;
       localStorage.setItem(TOKEN_KEY, data.token); return true;
     })().catch(() => false).finally(() => { state.refresh = null; });
     return state.refresh;
   }
-  async function request(path, body, retry = true) {
+  function disposeDomainObservation(closeDialog = false) {
+    const active = activeDomainObservation;
+    activeDomainObservation = null;
+    if (!active) return;
+    active.disposed = true;
+    try { active.handle?.dispose(); } catch { /* The scope guard is already invalidated. */ }
+    active.container.replaceChildren();
+    if (closeDialog && dialog.open) dialog.close();
+  }
+  async function request(path, body, retry = true, isCurrent) {
+    const assertCurrent = () => {
+      if (isCurrent && isCurrent() !== true) throw Object.assign(new Error("Domain view changed"), {status:409,code:"TASK8_DOMAIN_VIEW_CHANGED"});
+    };
+    assertCurrent();
     const token = localStorage.getItem(TOKEN_KEY) || "";
     const response = await fetch(`${API}/admin/saas${path}`, {
       method: body ? "POST" : "GET", credentials: "include", cache: "no-store",
@@ -45,7 +61,17 @@
       ...(body ? { body: JSON.stringify(body) } : {})
     });
     const data = await response.json().catch(() => ({}));
-    if (response.status === 401 && retry && await refreshToken()) return request(path, body, false);
+    assertCurrent();
+    if (response.status === 401 && retry) {
+      const refreshed = await refreshToken();
+      assertCurrent();
+      if (refreshed) return request(path, body, false, isCurrent);
+    }
+    if (response.status === 401) {
+      const hadObservation = activeDomainObservation !== null;
+      disposeDomainObservation(true);
+      if (hadObservation) message("Sign in again through the existing administrator workspace.",true);
+    }
     if (!response.ok || data.success === false) { const error = new Error("Workspace request failed"); error.status = response.status; error.code = data.code; throw error; }
     return C.unwrap(data);
   }
@@ -59,9 +85,10 @@
     const response = await request("/command", { operation, payload, idempotencyKey: pending.key, ...(stepupToken ? { stepupToken } : {}) });
     state.pending.delete(pending.signature); return response;
   }
-  function openDialog(title, node) { document.getElementById("dialog-title").textContent = title; document.getElementById("dialog-body").replaceChildren(node); if (!dialog.open) dialog.showModal(); }
-  document.getElementById("dialog-close").addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", () => { for (const input of dialog.querySelectorAll('input[type="password"]')) input.value = ""; document.getElementById("dialog-body").replaceChildren(); });
+  function openDialog(title, node) { disposeDomainObservation(); document.getElementById("dialog-title").textContent = title; document.getElementById("dialog-body").replaceChildren(node); if (!dialog.open) dialog.showModal(); }
+  document.getElementById("dialog-close").addEventListener("click", () => { disposeDomainObservation(); dialog.close(); });
+  dialog.addEventListener("cancel", () => disposeDomainObservation());
+  dialog.addEventListener("close", () => { disposeDomainObservation(); for (const input of dialog.querySelectorAll('input[type="password"]')) input.value = ""; document.getElementById("dialog-body").replaceChildren(); });
   async function mutation(operation, payload, title) {
     if (!C.SENSITIVE.has(operation)) return command(operation, payload);
     return new Promise(resolve => {
@@ -323,8 +350,30 @@
     section.body.append(actions, el("p", "Paid renewal, provider reconciliation and recurring mandate acceptance require independent TEST provider evidence. This workspace never initiates a charge.", "gate-note"));
     const invoices = panel("SaaS invoice history", "Independent immutable invoice identities; credits preserve the original record."); invoices.body.replaceWith(table(["Invoice", "Created", "Net", "Tax", "Total"], state.selected.invoices || [], invoice => [nameCell(invoice.number, invoice.invoiceId), invoice.createdAt, C.currency(invoice.amountMinor, invoice.currency), C.currency(invoice.taxMinor, invoice.currency), C.currency(invoice.totalMinor, invoice.currency)])); content.append(invoices.node);
   }
+  function openDomainObservation(tenant, domain, generation) {
+    if (!DOMAIN_OBSERVATION_ENABLED || generation !== state.navigationGeneration || state.view !== "domains"
+      || String(state.selectedId).toLowerCase() !== String(tenant.tenantId).toLowerCase()
+      || typeof window.ServeSaasDomainObservation?.mount !== "function") return;
+    const container = el("div", null, "domain-observation-container");
+    openDialog("Domain checks", container);
+    const active = {container,handle:null,disposed:false};
+    activeDomainObservation = active;
+    const isCurrent = () => activeDomainObservation === active && !active.disposed && dialog.open === true && state.view === "domains"
+      && generation === state.navigationGeneration && String(state.selectedId).toLowerCase() === String(tenant.tenantId).toLowerCase();
+    try {
+      active.handle = window.ServeSaasDomainObservation.mount({container,tenantId:tenant.tenantId,
+        domainId:domain.domainId || domain.id,hostname:domain.hostname,enabled:true,
+        request:(path,body) => request(path,body,true,isCurrent),
+        onError:error => { if (error?.status === 401 && isCurrent()) { disposeDomainObservation(true); message("Sign in again through the existing administrator workspace.",true); } }});
+      if (!active.handle || typeof active.handle.dispose !== "function") throw new Error("Domain checks unavailable");
+    } catch { disposeDomainObservation(true); message("Domain checks are unavailable. Refresh the workspace before trying again.",true); }
+  }
   async function domains() {
-    setHeading("The right address for the right property.", "Unique domain claims, ownership evidence and safe routing review."); await loadTenants(); await loadSelected(); const tenant = state.selected?.tenant;
+    const generation = state.navigationGeneration;
+    setHeading("The right address for the right property.", "Unique domain claims, ownership evidence and safe routing review.");
+    await loadTenants(); if (generation !== state.navigationGeneration || state.view !== "domains") return;
+    await loadSelected(); if (generation !== state.navigationGeneration || state.view !== "domains") return;
+    const tenant = state.selected?.tenant;
     if (tenant?.managed === false) { preservedBusiness(); return; }
     const section = panel("Domain claims", "A claim never changes public DNS or grants public activation.", tenant ? button("+ Reserve hostname", () => actionForm("Reserve property hostname", [{ name: "hostname", label: "Hostname", required: true, placeholder: "hotel.example.com" }, { name: "kind", label: "Domain type", options: ["custom", "platform"] }], async values => {
       const response = await command("domains.claim", { tenantId: tenant.tenantId, propertyId: C.identity(tenant.propertyId), ...values, hostname: C.normalizedHost(values.hostname) });
@@ -332,11 +381,17 @@
       if (response.dnsChallenge) { const review = el("div"); review.append(el("p", "Claim saved. Retain this ownership challenge in your approved operator records. External DNS changes require a separate manual checkpoint.", "section-copy"), el("p", response.dnsChallenge, "scope-strip"), button("Done", () => dialog.close())); openDialog("Domain claim challenge", review); }
       message("Domain claim saved. Public routing remains off.");
     }), "") : null);
-    section.body.replaceWith(table(["Hostname", "State", "Ownership", "TLS", ""], state.selected?.domains || [], domain => [domain.hostname, badge(domain.state || domain.status), badge("not_verified"), badge("not_verified"), button("Simulate review", () => actionForm("Simulate domain evidence review", [{ name: "evidenceRef", label: "Local test evidence reference", required: true, hint: "A descriptive reference to the disposable test evidence. This is not a live ownership verification." }], async values => {
+    section.body.replaceWith(table(["Hostname", "State", "Ownership", "TLS", ""], state.selected?.domains || [], domain => [domain.hostname, badge(domain.state || domain.status), badge("not_verified"), badge("not_verified"), (() => {
+      const actions = el("div",null,"button-row");
+      actions.append(button("Simulate review", () => actionForm("Simulate domain evidence review", [{ name: "evidenceRef", label: "Local test evidence reference", required: true, hint: "A descriptive reference to the disposable test evidence. This is not a live ownership verification." }], async values => {
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(values.evidenceRef));
       const evidenceDigest = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
       const result = await mutation("domains.verify", { tenantId: tenant.tenantId, domainId: domain.domainId || domain.id, evidenceDigest, simulation: true }, "Simulate domain review"); if (result) await navigate("domains");
-    }, { note: "This local simulation records a test review only. Ownership, DNS and TLS remain NOT VERIFIED. No public traffic is activated." }), "secondary small")])); content.replaceChildren(scopeSelector(() => navigate("domains")), section.node);
+    }, { note: "This local simulation records a test review only. Ownership, DNS and TLS remain NOT VERIFIED. No public traffic is activated." }), "secondary small"));
+      if (tenant && DOMAIN_OBSERVATION_ENABLED && typeof window.ServeSaasDomainObservation?.mount === "function")
+        actions.append(button("DNS checks", () => openDomainObservation(tenant,domain,generation),"secondary small"));
+      return actions;
+    })()])); content.replaceChildren(scopeSelector(() => navigate("domains")), section.node);
   }
   async function usage() {
     setHeading("Resource usage, grounded in real records.", "Tenant-scoped counts, with no write on every page view."); await loadTenants(); await loadSelected();
@@ -364,6 +419,8 @@
     section.body.replaceWith(table(["When", "Operation", "Actor", "Scope", "Outcome"], rows, event => [event.createdAt || event.timestamp, C.label(event.operation), event.actorId || event.actor || "Recorded actor", event.tenantId || "Platform", badge(event.outcome || "recorded")])); content.replaceChildren(scopeSelector(() => navigate("audit")), section.node);
   }
   async function navigate(view) {
+    state.navigationGeneration++;
+    disposeDomainObservation(true);
     state.view = view; state.loading = true; content.setAttribute("aria-busy", "true");
     for (const item of document.querySelectorAll(".nav-item")) { item.disabled = true; if (item.dataset.view === view) item.setAttribute("aria-current", "page"); else item.removeAttribute("aria-current"); }
     document.getElementById("refresh").disabled = true;
@@ -374,6 +431,14 @@
   const nav = document.getElementById("navigation");
   for (const [id, title, symbol] of C.NAV) { const item = el("button", null, "nav-item"); item.type = "button"; item.dataset.view = id; item.append(el("span", symbol, "nav-symbol"), el("span", title)); item.addEventListener("click", () => { navigate(id); document.getElementById("main").focus(); }); nav.append(item); }
   document.getElementById("refresh").addEventListener("click", () => navigate(state.view));
+  const invalidateDomainView = () => { state.sessionGeneration++; state.navigationGeneration++; disposeDomainObservation(true); };
+  window.addEventListener?.("pagehide", invalidateDomainView);
+  window.addEventListener?.("storage", event => {
+    if ((event.key === TOKEN_KEY || event.key === null) && (!event.storageArea || event.storageArea === localStorage)) {
+      invalidateDomainView();
+      if (state.view === "domains") message("Administrator session changed. Refresh the workspace before continuing.",true);
+    }
+  });
   if (!API || API.includes("__runtime_config_missing__")) { message("The existing administrator API configuration needs review.", true); content.replaceChildren(empty("Runtime configuration required", "Open the existing administrator workspace to review its configured API address.")); content.setAttribute("aria-busy", "false"); return; }
   navigate("overview");
 }());

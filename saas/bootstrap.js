@@ -31,6 +31,10 @@
     document.querySelector('meta[name="app-api-base-url"]').content = api;
     await loadScript("../js/app-config.js");
     if (window.APP_RUNTIME_CONFIG?.RUNTIME_CONFIG_DIAGNOSTICS?.hasMissingExplicitRuntimeConfig) throw new Error("The existing administrator API configuration needs review.");
+    // Reviewed page availability only. Server sessions, grants and SQL gates
+    // remain authoritative; a client-side flag cannot activate a domain.
+    window.APP_RUNTIME_CONFIG.TASK8_DOMAIN_OBSERVATION_ENABLED =
+      document.querySelector('meta[name="app-task8-domain-observation-enabled"]')?.content === "true";
     await loadScript("./workspace.js");
   } catch (error) {
     notice.className = "notice error";

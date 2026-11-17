@@ -68,16 +68,20 @@ class Element {
   setAttribute(name, value) { this.attributes[name] = String(value); }
   removeAttribute(name) { delete this.attributes[name]; }
   addEventListener(name, callback) { this.listeners[name] = callback; }
+  showModal() { this.open = true; }
+  close() { const wasOpen=this.open;this.open=false;if(wasOpen)this.listeners.close?.(); }
+  querySelectorAll() { return []; }
   focus() {}
 }
-async function runWorkspace(respond) {
+async function runWorkspace(respond, options={}) {
   const ids = Object.fromEntries(["content", "notice", "action-dialog", "dialog-close", "dialog-title", "dialog-body", "page-title", "page-description", "page-eyebrow", "refresh", "navigation", "main"].map(id => [id, new Element()]));
   ids.notice.textContent = "Loading platform workspace…";
   const requests = [], writes = [], document = { getElementById: id => ids[id], createElement: name => new Element(name), createTextNode: value => ({ textContent: String(value) }), querySelectorAll: selector => selector === ".nav-item" ? ids.navigation.children : [] };
-  const sandbox = { window: { ServeSaas: C, APP_RUNTIME_CONFIG: { API_BASE_URL: "https://api.example.invalid/api" }, location: {} }, document, localStorage: { getItem: () => "existing-admin-token", setItem: (key, value) => writes.push([key, value]) }, crypto, TextEncoder, Node: Element, fetch: async (url, options) => { requests.push({ url, options }); const answer = respond(url, options, requests.length); return { ok: answer.status >= 200 && answer.status < 300, status: answer.status, json: async () => answer.body }; } };
+  const windowEvents={};let token="existing-admin-token";
+  const sandbox = { window: { ServeSaas: C, ServeSaasDomainObservation: options.module, APP_RUNTIME_CONFIG: { API_BASE_URL: "https://api.example.invalid/api", TASK8_DOMAIN_OBSERVATION_ENABLED:options.flag }, location: {},addEventListener:(type,callback)=>windowEvents[type]=callback }, document, localStorage: { getItem: () => token, setItem: (key, value) => {token=value;writes.push([key,value]);} }, crypto, TextEncoder, Node: Element, fetch: async (url, options) => { requests.push({ url, options }); const answer = await respond(url, options, requests.length); return { ok: answer.status >= 200 && answer.status < 300, status: answer.status, json: async () => answer.body }; } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "workspace.js"), "utf8"), sandbox, { filename: "workspace.js" });
   for (let round = 0; round < 30 && ids.content.attributes["aria-busy"] !== "false"; round++) await new Promise(resolve => setImmediate(resolve));
-  return { ids, requests, writes };
+  return { ids, requests, writes,emitWindow:(type,event)=>windowEvents[type]?.(event),window:sandbox.window };
 }
 test("default-off UI fails closed after one read and exposes no credential or payment form", async () => {
   const result = await runWorkspace(() => ({ status: 503, body: { code: "TASK8_DISABLED", message: "private database diagnostics" } }));
@@ -103,23 +107,24 @@ test("release package contains the reviewed nested workspace byte-exact and reje
   const markup = '<meta name="app-backend-base-url" content="" /><meta name="app-api-base-url" content="" /><meta name="app-contact-sheet-url" content="" /><meta name="app-allow-order-whatsapp-fallback-on-save-failure" content="" /><meta name="app-open-whatsapp-after-verified-online-payment" content="" /><meta name="app-room-combined-checkout-frontend-enabled" content="false" />';
   for (const page of pages) write("frontend/" + page, markup);
   write("frontend/_headers", "/*\n X-Content-Type-Options: nosniff\n");
-  for (const name of ["index.html", "workspace.css", "resources.css", "bootstrap.js", "core.js", "workspace.js"]) write("frontend/saas/" + name, fs.readFileSync(path.join(__dirname, name)));
+  const assets=["index.html", "workspace.css", "resources.css", "bootstrap.js", "core.js", "workspace.js","domain-observation.js","domain-observation.css"];
+  for (const name of assets) write("frontend/saas/" + name, fs.readFileSync(path.join(__dirname, name)));
   write("frontend/saas/workspace.test.cjs", "throw new Error('Never publish tests');");
   const config = { schema: "TASK7_FRONTEND_RELEASE_CONFIG_V1", environment: "synthetic", backendBaseUrl: "https://backend.example.invalid", apiBaseUrl: "https://backend.example.invalid/api", contactSheetUrl: "", policies: { allowOrderWhatsAppFallbackOnSaveFailure: false, openWhatsAppAfterVerifiedOnlinePayment: false, roomCombinedCheckoutFrontendEnabled: false } };
   write("config.json", JSON.stringify(config));
   const outputPath = ".cache/task7e/frontend/saas", result = builder.buildRelease({ configPath: path.join(root, "config.json"), outputPath }, { projectRoot: root });
   assert.equal(result.sourceUnchanged, true);
-  for (const name of ["index.html", "workspace.css", "resources.css", "bootstrap.js", "core.js", "workspace.js"]) assert(fs.readFileSync(path.join(root, outputPath, "saas", name)).equals(fs.readFileSync(path.join(__dirname, name))), name);
+  for (const name of assets) assert(fs.readFileSync(path.join(root, outputPath, "saas", name)).equals(fs.readFileSync(path.join(__dirname, name))), name);
   assert(!fs.existsSync(path.join(root, outputPath, "saas/workspace.test.cjs")));
   write("frontend/unreviewed.html", "Unknown page"); assert.throws(() => builder.buildRelease({ configPath: path.join(root, "config.json"), outputPath: ".cache/task7e/frontend/rejected" }, { projectRoot: root }), { code: "TASK7_RELEASE_PAGE_SCOPE_CHANGED" });
 });
 
 async function runBootstrap(values) {
-  const nodes = { notice: new Element(), content: new Element() }, metas = {}, scripts = [], requests = [];
+  const nodes = { notice: new Element(), content: new Element() }, metas = {'meta[name="app-task8-domain-observation-enabled"]':{content:values.observation||""}}, scripts = [], requests = [];
   const document = { getElementById: key => nodes[key], querySelector: key => metas[key] ||= { content: "" }, createElement: () => ({}), head: { append: script => { scripts.push(script.src); script.onload(); } } };
   const sandbox = { URL, window: { location: { href: "https://frontend.example.invalid/saas/index.html" }, APP_RUNTIME_CONFIG: { RUNTIME_CONFIG_DIAGNOSTICS: { hasMissingExplicitRuntimeConfig: false } } }, document, DOMParser: class { parseFromString() { return { querySelector: selector => ({ content: selector.includes("backend") ? values.backend : values.api }) }; } }, fetch: async (url, options) => { requests.push({ url: String(url), options }); return { ok: true, text: async () => "Existing public admin page" }; } };
   await vm.runInNewContext(fs.readFileSync(path.join(__dirname, "bootstrap.js"), "utf8"), sandbox);
-  return { nodes, metas, scripts, requests };
+  return { nodes, metas, scripts, requests,runtime:sandbox.window.APP_RUNTIME_CONFIG };
 }
 test("nested workspace inherits only validated public deployment metadata without sending credentials", async () => {
   const result = await runBootstrap({ backend: "https://api.example.invalid", api: "https://api.example.invalid/api" });
@@ -130,4 +135,86 @@ test("bootstrap rejects insecure, credential-bearing and mixed-origin deployment
   for (const values of [{ backend: "http://public.example.com", api: "http://public.example.com/api" }, { backend: "https://user:password@api.example.com", api: "https://api.example.com/api" }, { backend: "https://api.example.com", api: "https://other.example.com/api" }, { backend: "https://api.example.com/path", api: "https://api.example.com/api" }]) {
     const result = await runBootstrap(values); assert.equal(result.scripts.length, 0); assert.equal(result.nodes.notice.className, "notice error"); assert(!result.nodes.notice.textContent.includes("password@"));
   }
+});
+
+const UI_TENANT="11111111-1111-4111-8111-111111111111",UI_OTHER="22222222-2222-4222-8222-222222222222";
+const UI_DOMAIN="33333333-3333-4333-8333-333333333333",UI_OTHER_DOMAIN="44444444-4444-4444-8444-444444444444";
+const uiTenant=id=>({tenantId:id,displayName:id===UI_TENANT?"Garden House":"River House",tenantKey:id===UI_TENANT?"garden":"river",propertyId:"101",propertySlug:"garden",businessType:"hotel",state:"draft",managed:true});
+const uiData=value=>({status:200,body:{success:true,data:value}});
+function uiResponse(url,options) {
+  if(url.endsWith("/overview"))return uiData({tenants:[uiTenant(UI_TENANT),uiTenant(UI_OTHER)]});
+  if(url.endsWith("/command")){
+    const command=JSON.parse(options.body);
+    if(command.operation==="tenants.list")return uiData({tenants:[uiTenant(UI_TENANT),uiTenant(UI_OTHER)]});
+    if(command.operation==="tenants.get")return uiData({tenant:uiTenant(command.payload.tenantId),domains:[{domainId:command.payload.tenantId===UI_TENANT?UI_DOMAIN:UI_OTHER_DOMAIN,hostname:command.payload.tenantId===UI_TENANT?"garden.example.invalid":"river.example.invalid",state:"pending"}]});
+    if(command.operation==="usage.get")return uiData({resources:[]});
+  }
+  if(url.includes("/domain-observations/"))return uiData({jobId:"55555555-5555-4555-8555-555555555555",mode:"test"});
+  throw new Error("Unexpected synthetic workspace route");
+}
+function uiModule(){const mounts=[];return{mounts,module:{mount(input){const record={input,disposed:0};mounts.push(record);input.container.textContent="temporary public TXT proof";return{dispose(){record.disposed++;},refresh(){return input.request("/domain-observations/status?tenantId="+input.tenantId+"&domainId="+input.domainId);}};}}};}
+function uiWalk(node){return[node,...(node.children||[]).flatMap(uiWalk),...(node.replacement||[]).flatMap(uiWalk)];}
+async function uiFlush(){for(let round=0;round<25;round++)await new Promise(resolve=>setImmediate(resolve));}
+async function uiNavigate(result,view){const item=result.ids.navigation.children.find(node=>node.dataset.view===view);assert.ok(item);item.listeners.click();await uiFlush();}
+function uiOpen(result){const button=uiWalk(result.ids.content).find(node=>node.tagName==="button"&&node.textContent==="DNS checks");assert.ok(button);button.listeners.click();}
+function uiBody(){return{payload:{tenantId:UI_TENANT,domainId:UI_DOMAIN,reason:"Synthetic reviewed DNS request"},idempotencyKey:"same-domain-request-123"};}
+
+test("domain observation UI stays unavailable for absent false or nonboolean flags",async()=>{
+  for(const flag of [undefined,false,"true"]){const spy=uiModule(),result=await runWorkspace(uiResponse,{flag,module:spy.module});await uiNavigate(result,"domains");
+    assert.equal(uiWalk(result.ids.content).some(node=>node.textContent==="DNS checks"),false);assert.equal(spy.mounts.length,0);assert.equal(result.requests.some(r=>r.url.includes("/domain-observations/")),false);}
+});
+
+test("domain dialog binds exact business claim and existing authenticated request transport",async()=>{
+  const spy=uiModule(),result=await runWorkspace(uiResponse,{flag:true,module:spy.module});await uiNavigate(result,"domains");uiOpen(result);
+  const mounted=spy.mounts[0];assert.equal(mounted.input.tenantId,UI_TENANT);assert.equal(mounted.input.domainId,UI_DOMAIN);assert.equal(mounted.input.hostname,"garden.example.invalid");assert.equal(mounted.input.enabled,true);
+  assert.equal(result.requests.some(r=>r.url.includes("/domain-observations/")),false);
+  await mounted.input.request("/domain-observations/requests",uiBody());const req=result.requests.at(-1);assert.equal(req.url,"https://api.example.invalid/api/admin/saas/domain-observations/requests");assert.equal(req.options.headers.Authorization,"Bearer existing-admin-token");assert.equal(req.options.cache,"no-store");assert.equal(req.options.credentials,"include");
+  result.ids["dialog-close"].listeners.click();assert.equal(mounted.disposed,1);assert.equal(mounted.input.container.textContent,"");
+});
+
+test("navigation disposes TXT proof and prevents requests from the previous domain view",async()=>{
+  const spy=uiModule(),result=await runWorkspace(uiResponse,{flag:true,module:spy.module});await uiNavigate(result,"domains");uiOpen(result);const old=spy.mounts[0];await uiNavigate(result,"usage");assert.equal(old.disposed,1);assert.equal(old.input.container.textContent,"");const count=result.requests.length;
+  await assert.rejects(old.input.request("/domain-observations/requests",uiBody()),error=>error.code==="TASK8_DOMAIN_VIEW_CHANGED");assert.equal(result.requests.length,count);
+});
+
+test("changing business disposes the prior dialog and mounts only the new domain scope",async()=>{
+  const spy=uiModule(),result=await runWorkspace(uiResponse,{flag:true,module:spy.module});await uiNavigate(result,"domains");uiOpen(result);const old=spy.mounts[0];const select=uiWalk(result.ids.content).find(node=>node.tagName==="select"&&node.name==="scope");assert.ok(select);select.value=UI_OTHER;select.listeners.change();await uiFlush();assert.equal(old.disposed,1);uiOpen(result);const current=spy.mounts[1];assert.equal(current.input.tenantId,UI_OTHER);assert.equal(current.input.domainId,UI_OTHER_DOMAIN);assert.equal(current.input.hostname,"river.example.invalid");result.ids["dialog-close"].listeners.click();
+});
+
+test("pagehide storage-clear and dialog cancellation clear proof and invalidate its transport",async()=>{
+  for(const action of [r=>r.emitWindow("pagehide",{}),r=>r.emitWindow("storage",{key:null}),r=>r.ids["action-dialog"].listeners.cancel()]){
+    const spy=uiModule(),result=await runWorkspace(uiResponse,{flag:true,module:spy.module});await uiNavigate(result,"domains");uiOpen(result);const active=spy.mounts[0];action(result);assert.equal(active.disposed,1);assert.equal(active.input.container.textContent,"");await assert.rejects(active.input.request("/domain-observations/requests",uiBody()),error=>error.code==="TASK8_DOMAIN_VIEW_CHANGED");
+  }
+});
+
+test("normal auth refresh retries the same domain body and idempotency key exactly once",async()=>{
+  let posts=0;const spy=uiModule(),result=await runWorkspace((url,options)=>{
+    if(url.endsWith("/auth/refresh"))return{status:200,body:{token:"renewed-domain-token"}};
+    if(url.endsWith("/domain-observations/requests")&&++posts===1)return{status:401,body:{code:"AUTH_SESSION_INVALID"}};return uiResponse(url,options);
+  },{flag:true,module:spy.module});await uiNavigate(result,"domains");uiOpen(result);await spy.mounts[0].input.request("/domain-observations/requests",uiBody());const calls=result.requests.filter(r=>r.url.endsWith("/domain-observations/requests"));assert.equal(calls.length,2);assert.equal(calls[0].options.body,calls[1].options.body);assert.equal(calls[1].options.headers.Authorization,"Bearer renewed-domain-token");assert.equal(result.requests.filter(r=>r.url.endsWith("/auth/refresh")).length,1);result.ids["dialog-close"].listeners.click();
+});
+
+test("late unauthorized response after navigation cannot start refresh or replay a domain mutation",async()=>{
+  let resolve;const gate=new Promise(done=>resolve=done),spy=uiModule();const result=await runWorkspace((url,options)=>url.endsWith("/domain-observations/requests")?gate:uiResponse(url,options),{flag:true,module:spy.module});await uiNavigate(result,"domains");uiOpen(result);const pending=spy.mounts[0].input.request("/domain-observations/requests",uiBody());await uiNavigate(result,"usage");resolve({status:401,body:{}});await assert.rejects(pending,error=>error.code==="TASK8_DOMAIN_VIEW_CHANGED");assert.equal(result.requests.filter(r=>r.url.endsWith("/domain-observations/requests")).length,1);assert.equal(result.requests.some(r=>r.url.endsWith("/auth/refresh")),false);
+});
+
+test("queued dialog close invalidates a late response before the close event runs",async()=>{
+  let resolve;const gate=new Promise(done=>resolve=done),spy=uiModule();const result=await runWorkspace((url,options)=>url.endsWith("/domain-observations/requests")?gate:uiResponse(url,options),{flag:true,module:spy.module});await uiNavigate(result,"domains");uiOpen(result);const pending=spy.mounts[0].input.request("/domain-observations/requests",uiBody());result.ids["action-dialog"].open=false;resolve({status:401,body:{}});await assert.rejects(pending,error=>error.code==="TASK8_DOMAIN_VIEW_CHANGED");assert.equal(result.requests.some(r=>r.url.endsWith("/auth/refresh")),false);result.ids["action-dialog"].listeners.close();assert.equal(spy.mounts[0].disposed,1);
+});
+
+test("logout during refresh prevents token resurrection and a second domain POST",async()=>{
+  let resolve;const gate=new Promise(done=>resolve=done),spy=uiModule();const result=await runWorkspace((url,options)=>url.endsWith("/auth/refresh")?gate:url.endsWith("/domain-observations/requests")?{status:401,body:{}}:uiResponse(url,options),{flag:true,module:spy.module});await uiNavigate(result,"domains");uiOpen(result);const pending=spy.mounts[0].input.request("/domain-observations/requests",uiBody());await uiFlush();assert.equal(result.requests.filter(r=>r.url.endsWith("/auth/refresh")).length,1);result.emitWindow("storage",{key:"hotel_platform_admin_token"});resolve({status:200,body:{token:"must-not-be-stored"}});await assert.rejects(pending,error=>error.code==="TASK8_DOMAIN_VIEW_CHANGED");assert.equal(result.writes.length,0);assert.equal(result.requests.filter(r=>r.url.endsWith("/domain-observations/requests")).length,1);assert.equal(spy.mounts[0].disposed,1);
+});
+
+test("metadata resolving after session invalidation cannot create a new domain dialog",async()=>{
+  let resolve;const gate=new Promise(done=>resolve=done),spy=uiModule();const result=await runWorkspace((url,options)=>url.endsWith("/command")&&JSON.parse(options.body).operation==="tenants.get"?gate:uiResponse(url,options),{flag:true,module:spy.module});result.ids.navigation.children.find(node=>node.dataset.view==="domains").listeners.click();await uiFlush();result.emitWindow("storage",{key:null});resolve(uiData({tenant:uiTenant(UI_TENANT),domains:[{domainId:UI_DOMAIN,hostname:"garden.example.invalid"}]}));await uiFlush();assert.equal(spy.mounts.length,0);assert.equal(uiWalk(result.ids.content).some(node=>node.textContent==="DNS checks"),false);
+});
+
+test("terminal domain authentication failure clears the dialog and gives a safe sign-in notice",async()=>{
+  const spy=uiModule(),result=await runWorkspace((url,options)=>url.endsWith("/auth/refresh")||url.includes("/domain-observations/")?{status:401,body:{message:"private SQL auth detail"}}:uiResponse(url,options),{flag:true,module:spy.module});await uiNavigate(result,"domains");uiOpen(result);await assert.rejects(spy.mounts[0].input.request("/domain-observations/requests",uiBody()),error=>error.status===401);assert.equal(spy.mounts[0].disposed,1);assert.match(result.ids.notice.textContent,/Sign in again/);assert.equal(result.ids.notice.textContent.includes("SQL"),false);
+});
+
+test("reviewed page metadata maps exact true to a boolean and ships observation controls OFF",async()=>{
+  for(const value of [undefined,"false","TRUE","true"]){const result=await runBootstrap({backend:"https://api.example.invalid",api:"https://api.example.invalid/api",observation:value});assert.equal(result.runtime.TASK8_DOMAIN_OBSERVATION_ENABLED,value==="true");}
+  const html=fs.readFileSync(path.join(__dirname,"index.html"),"utf8");assert.match(html,/name="app-task8-domain-observation-enabled" content="false"/);assert.ok(html.indexOf('src="./domain-observation.js"')<html.indexOf('src="./bootstrap.js"'));
 });
