@@ -241,8 +241,7 @@ function normalizeHotelPrimaryDomainInput(value = "") {
     .trim()
     .toLowerCase()
     .replace(/^https?:\/\//, "")
-    .replace(/\/.*$/, "")
-    .replace(/^www\./, "");
+    .replace(/\/.*$/, "");
 }
 
 function normalizeHotelSubdomainInput(value = "") {

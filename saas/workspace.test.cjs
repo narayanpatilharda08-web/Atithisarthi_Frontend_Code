@@ -78,7 +78,9 @@ async function runWorkspace(respond, options={}) {
   ids.notice.textContent = "Loading platform workspace…";
   const requests = [], writes = [], document = { getElementById: id => ids[id], createElement: name => new Element(name), createTextNode: value => ({ textContent: String(value) }), querySelectorAll: selector => selector === ".nav-item" ? ids.navigation.children : [] };
   const windowEvents={};let token="existing-admin-token";
-  const sandbox = { window: { ServeSaas: C, ServeSaasDomainObservation: options.module, APP_RUNTIME_CONFIG: { API_BASE_URL: "https://api.example.invalid/api", TASK8_DOMAIN_OBSERVATION_ENABLED:options.flag }, location: {},addEventListener:(type,callback)=>windowEvents[type]=callback }, document, localStorage: { getItem: () => token, setItem: (key, value) => {token=value;writes.push([key,value]);} }, crypto, TextEncoder, Node: Element, fetch: async (url, options) => { requests.push({ url, options }); const answer = await respond(url, options, requests.length); return { ok: answer.status >= 200 && answer.status < 300, status: answer.status, json: async () => answer.body }; } };
+  const sandbox = { window: { ServeSaas: C, ServeSaasDomainObservation: options.module, ServeSaasProviderBilling: options.providerModule,
+    APP_RUNTIME_CONFIG: { API_BASE_URL: "https://api.example.invalid/api", TASK8_DOMAIN_OBSERVATION_ENABLED:options.flag, TASK8_PROVIDER_BILLING_ENABLED:options.providerFlag === true },
+    location: {},addEventListener:(type,callback)=>windowEvents[type]=callback }, document, localStorage: { getItem: () => token, setItem: (key, value) => {token=value;writes.push([key,value]);} }, crypto, TextEncoder, Node: Element, fetch: async (url, options) => { requests.push({ url, options }); const answer = await respond(url, options, requests.length); return { ok: answer.status >= 200 && answer.status < 300, status: answer.status, json: async () => answer.body }; } };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, "workspace.js"), "utf8"), sandbox, { filename: "workspace.js" });
   for (let round = 0; round < 30 && ids.content.attributes["aria-busy"] !== "false"; round++) await new Promise(resolve => setImmediate(resolve));
   return { ids, requests, writes,emitWindow:(type,event)=>windowEvents[type]?.(event),window:sandbox.window };
@@ -107,7 +109,7 @@ test("release package contains the reviewed nested workspace byte-exact and reje
   const markup = '<meta name="app-backend-base-url" content="" /><meta name="app-api-base-url" content="" /><meta name="app-contact-sheet-url" content="" /><meta name="app-allow-order-whatsapp-fallback-on-save-failure" content="" /><meta name="app-open-whatsapp-after-verified-online-payment" content="" /><meta name="app-room-combined-checkout-frontend-enabled" content="false" />';
   for (const page of pages) write("frontend/" + page, markup);
   write("frontend/_headers", "/*\n X-Content-Type-Options: nosniff\n");
-  const assets=["index.html", "workspace.css", "resources.css", "bootstrap.js", "core.js", "workspace.js","domain-observation.js","domain-observation.css"];
+  const assets=["index.html", "workspace.css", "resources.css", "bootstrap.js", "core.js", "workspace.js","domain-observation.js","domain-observation.css","provider-billing.js"];
   for (const name of assets) write("frontend/saas/" + name, fs.readFileSync(path.join(__dirname, name)));
   write("frontend/saas/workspace.test.cjs", "throw new Error('Never publish tests');");
   const config = { schema: "TASK7_FRONTEND_RELEASE_CONFIG_V1", environment: "synthetic", backendBaseUrl: "https://backend.example.invalid", apiBaseUrl: "https://backend.example.invalid/api", contactSheetUrl: "", policies: { allowOrderWhatsAppFallbackOnSaveFailure: false, openWhatsAppAfterVerifiedOnlinePayment: false, roomCombinedCheckoutFrontendEnabled: false } };
@@ -146,13 +148,16 @@ function uiResponse(url,options) {
   if(url.endsWith("/command")){
     const command=JSON.parse(options.body);
     if(command.operation==="tenants.list")return uiData({tenants:[uiTenant(UI_TENANT),uiTenant(UI_OTHER)]});
-    if(command.operation==="tenants.get")return uiData({tenant:uiTenant(command.payload.tenantId),domains:[{domainId:command.payload.tenantId===UI_TENANT?UI_DOMAIN:UI_OTHER_DOMAIN,hostname:command.payload.tenantId===UI_TENANT?"garden.example.invalid":"river.example.invalid",state:"pending"}]});
+    if(command.operation==="tenants.get")return uiData({tenant:uiTenant(command.payload.tenantId),domains:[{domainId:command.payload.tenantId===UI_TENANT?UI_DOMAIN:UI_OTHER_DOMAIN,hostname:command.payload.tenantId===UI_TENANT?"garden.example.invalid":"river.example.invalid",state:"pending"}],subscription:{contractId:"55555555-5555-4555-8555-555555555555",status:"active",contract:{name:"Synthetic TEST",amountMinor:10000,currency:"INR"}}});
+    if(command.operation==="plans.list")return uiData({plans:[{planVersionId:"66666666-6666-4666-8666-666666666666",name:"Synthetic TEST",amountMinor:10000,currency:"INR"}]});
     if(command.operation==="usage.get")return uiData({resources:[]});
   }
+  if(url.includes("/admin/saas/provider-review/"))return uiData({tenantId:UI_TENANT,kind:"intents",items:[],nextCursor:null,mode:"test",productionActivationApproved:false});
   if(url.includes("/domain-observations/"))return uiData({jobId:"55555555-5555-4555-8555-555555555555",mode:"test"});
   throw new Error("Unexpected synthetic workspace route");
 }
 function uiModule(){const mounts=[];return{mounts,module:{mount(input){const record={input,disposed:0};mounts.push(record);input.container.textContent="temporary public TXT proof";return{dispose(){record.disposed++;},refresh(){return input.request("/domain-observations/status?tenantId="+input.tenantId+"&domainId="+input.domainId);}};}}};}
+function providerUiModule(){const mounts=[];return{mounts,module:{mount(input){const record={input,disposed:0};mounts.push(record);input.container.textContent="TEST provider view";return{dispose(){record.disposed++;input.container.replaceChildren();}};}}};}
 function uiWalk(node){return[node,...(node.children||[]).flatMap(uiWalk),...(node.replacement||[]).flatMap(uiWalk)];}
 async function uiFlush(){for(let round=0;round<25;round++)await new Promise(resolve=>setImmediate(resolve));}
 async function uiNavigate(result,view){const item=result.ids.navigation.children.find(node=>node.dataset.view===view);assert.ok(item);item.listeners.click();await uiFlush();}
@@ -162,6 +167,28 @@ function uiBody(){return{payload:{tenantId:UI_TENANT,domainId:UI_DOMAIN,reason:"
 test("domain observation UI stays unavailable for absent false or nonboolean flags",async()=>{
   for(const flag of [undefined,false,"true"]){const spy=uiModule(),result=await runWorkspace(uiResponse,{flag,module:spy.module});await uiNavigate(result,"domains");
     assert.equal(uiWalk(result.ids.content).some(node=>node.textContent==="DNS checks"),false);assert.equal(spy.mounts.length,0);assert.equal(result.requests.some(r=>r.url.includes("/domain-observations/")),false);}
+});
+
+test("provider billing UI is gated by the exact TEST flag and uses the existing scoped workspace session",async()=>{
+  const spy=providerUiModule(),off=await runWorkspace(uiResponse,{providerModule:spy.module});await uiNavigate(off,"subscriptions");
+  assert.equal(uiWalk(off.ids.content).some(node=>node.textContent==="TEST provider billing"),false);assert.equal(spy.mounts.length,0);
+  const result=await runWorkspace(uiResponse,{providerFlag:true,providerModule:spy.module});await uiNavigate(result,"subscriptions");
+  const launch=uiWalk(result.ids.content).find(node=>node.tagName==="button"&&node.textContent==="TEST provider billing");assert.ok(launch);launch.listeners.click();
+  const mounted=spy.mounts.at(-1);assert.equal(mounted.input.enabled,true);assert.equal(mounted.input.tenantId,UI_TENANT);assert.equal(mounted.input.contractId,"55555555-5555-4555-8555-555555555555");
+  assert.equal(mounted.input.planVersions.length,1);assert.equal(typeof mounted.input.request,"function");await mounted.input.request("/provider-review/page?tenantId="+UI_TENANT);
+  assert.equal(result.requests.at(-1).options.method,"GET");assert.equal(result.requests.at(-1).options.headers.Authorization,"Bearer existing-admin-token");
+});
+
+test("provider checkout controls dispose on navigation, tenant change and session invalidation",async()=>{
+  for(const invalidation of["navigation","tenant","session"]){
+    const spy=providerUiModule(),result=await runWorkspace(uiResponse,{providerFlag:true,providerModule:spy.module});await uiNavigate(result,"subscriptions");
+    uiWalk(result.ids.content).find(node=>node.textContent==="TEST provider billing").listeners.click();const active=spy.mounts.at(-1);
+    if(invalidation==="navigation")await uiNavigate(result,"usage");
+    else if(invalidation==="tenant"){
+      const select=uiWalk(result.ids.content).find(node=>node.tagName==="select"&&node.name==="scope");assert.ok(select);select.value=UI_OTHER;select.listeners.change();await uiFlush();
+    }else result.emitWindow("storage",{key:"hotel_platform_admin_token"});
+    assert.equal(active.disposed,1,invalidation);assert.equal(active.input.container.textContent,"",invalidation);
+  }
 });
 
 test("domain dialog binds exact business claim and existing authenticated request transport",async()=>{
@@ -216,5 +243,5 @@ test("terminal domain authentication failure clears the dialog and gives a safe 
 
 test("reviewed page metadata maps exact true to a boolean and ships observation controls OFF",async()=>{
   for(const value of [undefined,"false","TRUE","true"]){const result=await runBootstrap({backend:"https://api.example.invalid",api:"https://api.example.invalid/api",observation:value});assert.equal(result.runtime.TASK8_DOMAIN_OBSERVATION_ENABLED,value==="true");}
-  const html=fs.readFileSync(path.join(__dirname,"index.html"),"utf8");assert.match(html,/name="app-task8-domain-observation-enabled" content="false"/);assert.ok(html.indexOf('src="./domain-observation.js"')<html.indexOf('src="./bootstrap.js"'));
+  const html=fs.readFileSync(path.join(__dirname,"index.html"),"utf8");assert.match(html,/name="app-task8-domain-observation-enabled" content="false"/);assert.match(html,/name="app-task8-provider-billing-enabled" content="false"/);assert.ok(html.indexOf('src="./domain-observation.js"')<html.indexOf('src="./bootstrap.js"'));assert.ok(html.indexOf('src="./provider-billing.js"')<html.indexOf('src="./bootstrap.js"'));
 });

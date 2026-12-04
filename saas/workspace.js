@@ -4,8 +4,10 @@
   const API = String(window.APP_RUNTIME_CONFIG?.API_BASE_URL || "").replace(/\/+$/, "");
   const TOKEN_KEY = "hotel_platform_admin_token";
   const DOMAIN_OBSERVATION_ENABLED = window.APP_RUNTIME_CONFIG?.TASK8_DOMAIN_OBSERVATION_ENABLED === true;
+  const PROVIDER_BILLING_ENABLED = window.APP_RUNTIME_CONFIG?.TASK8_PROVIDER_BILLING_ENABLED === true;
   const state = { view: "overview", tenants: [], plans: [], selected: null, step: "owner", loading: false, search: "", filter: "", pending: new Map(), refresh: null, navigationGeneration: 0, sessionGeneration: 0 };
   let activeDomainObservation = null;
+  let activeProviderBilling = null;
   const content = document.getElementById("content"), notice = document.getElementById("notice"), dialog = document.getElementById("action-dialog");
   function el(tag, text, className) {
     const node = document.createElement(tag);
@@ -41,6 +43,7 @@
     return state.refresh;
   }
   function disposeDomainObservation(closeDialog = false) {
+    disposeProviderBilling(closeDialog);
     const active = activeDomainObservation;
     activeDomainObservation = null;
     if (!active) return;
@@ -68,7 +71,7 @@
       if (refreshed) return request(path, body, false, isCurrent);
     }
     if (response.status === 401) {
-      const hadObservation = activeDomainObservation !== null;
+      const hadObservation = activeDomainObservation !== null || activeProviderBilling !== null;
       disposeDomainObservation(true);
       if (hadObservation) message("Sign in again through the existing administrator workspace.",true);
     }
@@ -346,9 +349,31 @@
     actions.append(button(subscription ? "Change plan" : "Assign plan", () => {
       actionForm("Review subscription terms", [{ name: "planVersionId", label: "Plan version", required: true, options: [["", "Choose a plan"], ...state.plans.map(plan => [plan.planVersionId, `${plan.name || plan.code} · ${C.currency(plan.amountMinor, plan.currency)}`])] }, { name: "mode", label: "Access mode", options: ["trial", "paid", "complimentary"] }, reason], async values => { const result = await mutation(subscription ? "subscriptions.change" : "subscriptions.assign", { tenantId: tenant.tenantId, ...values }, "Confirm subscription terms"); if (result) await navigate("subscriptions"); });
     }, ""), button("Extend trial", () => actionForm("Audited trial extension", [{ name: "until", label: "New trial end (UTC)", required: true, placeholder: "2026-12-03T00:00:00Z", hint: "Must extend the current trial; server time and configured limits apply." }, reason], async values => { const result = await mutation("trials.extend", { tenantId: tenant.tenantId, ...values }, "Extend trial"); if (result) await navigate("subscriptions"); })), button("Create SaaS invoice", () => actionForm("Create SaaS invoice", [], async () => { await command("invoices.create", { tenantId: tenant.tenantId, periodKey: "initial" }); dialog.close(); message("Independent SaaS invoice recorded. No payment was charged."); await navigate("subscriptions"); }, { note: "The server invoices the accepted contract's immutable initial period. Repeated requests reuse the same invoice; no client amount or arbitrary invoice period is accepted." })), button("Record invoice credit", () => actionForm("Credit finalized SaaS invoice", [{ name: "invoiceId", label: "SaaS invoice identity", required: true }, { name: "amountMinor", label: "Credit amount in paise", type: "number", min: 1, required: true }, reason], async values => { const result = await mutation("invoices.credit", { tenantId: tenant.tenantId, ...values }, "Record invoice credit"); if (result) { message("Credit recorded without rewriting the original invoice."); await navigate("subscriptions"); } })));
-    if (subscription) actions.append(button("Cancel renewal", () => actionForm("Cancel subscription renewal", [reason], async values => { const result = await mutation("subscriptions.cancel", { tenantId: tenant.tenantId, ...values }, "Cancel renewal"); if (result) await navigate("subscriptions"); }, { note: "Cancellation preserves accepted financial records and ongoing hotel completion obligations." })));
+    if (subscription && !PROVIDER_BILLING_ENABLED) actions.append(button("Cancel renewal", () => actionForm("Cancel subscription renewal", [reason], async values => { const result = await mutation("subscriptions.cancel", { tenantId: tenant.tenantId, ...values }, "Cancel renewal"); if (result) await navigate("subscriptions"); }, { note: "Cancellation preserves accepted financial records and ongoing hotel completion obligations." })));
+    if (PROVIDER_BILLING_ENABLED && typeof window.ServeSaasProviderBilling?.mount === "function") actions.append(button("TEST provider billing", () => openProviderBilling(tenant, subscription?.contractId, state.navigationGeneration)));
     section.body.append(actions, el("p", "Paid renewal, provider reconciliation and recurring mandate acceptance require independent TEST provider evidence. This workspace never initiates a charge.", "gate-note"));
     const invoices = panel("SaaS invoice history", "Independent immutable invoice identities; credits preserve the original record."); invoices.body.replaceWith(table(["Invoice", "Created", "Net", "Tax", "Total"], state.selected.invoices || [], invoice => [nameCell(invoice.number, invoice.invoiceId), invoice.createdAt, C.currency(invoice.amountMinor, invoice.currency), C.currency(invoice.taxMinor, invoice.currency), C.currency(invoice.totalMinor, invoice.currency)])); content.append(invoices.node);
+  }
+  function disposeProviderBilling(closeDialog = false) {
+    const active = activeProviderBilling; activeProviderBilling = null;
+    if (!active) return; active.disposed = true;
+    try { active.handle?.dispose(); } catch { /* Scope fence is already closed. */ }
+    active.container.replaceChildren(); if (closeDialog && dialog.open) dialog.close();
+  }
+  function openProviderBilling(tenant, contractId, generation) {
+    if (!PROVIDER_BILLING_ENABLED || state.view !== "subscriptions" || generation !== state.navigationGeneration
+      || String(state.selectedId).toLowerCase() !== String(tenant.tenantId).toLowerCase()
+      || typeof window.ServeSaasProviderBilling?.mount !== "function") return;
+    const container = el("div", null, "domain-observation-container"); openDialog("Platform TEST billing", container);
+    const active = {container,handle:null,disposed:false}; activeProviderBilling = active;
+    const isCurrent = () => activeProviderBilling === active && !active.disposed && dialog.open === true && state.view === "subscriptions"
+      && generation === state.navigationGeneration && String(state.selectedId).toLowerCase() === String(tenant.tenantId).toLowerCase();
+    try {
+      active.handle = window.ServeSaasProviderBilling.mount({enabled:true,container,tenantId:tenant.tenantId,contractId,
+        planVersions:state.plans,isCurrent,request:(path,body) => request(path,body,false,isCurrent),
+        onError:error => { if (error?.status === 401 && isCurrent()) { disposeProviderBilling(true); message("Sign in again through the existing administrator workspace.",true); } }});
+      if (!active.handle || typeof active.handle.dispose !== "function") throw new Error("Provider view unavailable");
+    } catch { disposeProviderBilling(true); message("Provider billing is unavailable. Refresh the workspace.",true); }
   }
   function openDomainObservation(tenant, domain, generation) {
     if (!DOMAIN_OBSERVATION_ENABLED || generation !== state.navigationGeneration || state.view !== "domains"

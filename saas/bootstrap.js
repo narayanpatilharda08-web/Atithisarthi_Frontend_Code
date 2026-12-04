@@ -35,6 +35,8 @@
     // remain authoritative; a client-side flag cannot activate a domain.
     window.APP_RUNTIME_CONFIG.TASK8_DOMAIN_OBSERVATION_ENABLED =
       document.querySelector('meta[name="app-task8-domain-observation-enabled"]')?.content === "true";
+    window.APP_RUNTIME_CONFIG.TASK8_PROVIDER_BILLING_ENABLED =
+      document.querySelector('meta[name="app-task8-provider-billing-enabled"]')?.content === "true";
     await loadScript("./workspace.js");
   } catch (error) {
     notice.className = "notice error";
