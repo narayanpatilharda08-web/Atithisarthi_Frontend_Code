@@ -1204,8 +1204,6 @@ if (aboutTitleEl) {
 
   renderAboutParagraphs(hotel.about?.paragraphs || []);
   renderAboutFeatures(hotel.about?.features || []);
-  renderGallerySection();
-  GalleryLightbox.init();
   renderEventsSection();
   renderReservationSection();
   renderContactSection();
@@ -1455,12 +1453,9 @@ function renderGallerySection() {
 
   if (!galleryGrid) return;
 
-  if (!galleryGrid.dataset.staticMarkup) {
-    galleryGrid.dataset.staticMarkup = galleryGrid.innerHTML;
-  }
-
   if (!galleryItems.length) {
-    galleryGrid.innerHTML = galleryGrid.dataset.staticMarkup;
+    const fallback = document.getElementById("galleryFallback");
+    if (fallback) galleryGrid.replaceChildren(fallback.content.cloneNode(true));
     return;
   }
 
@@ -1640,7 +1635,7 @@ const HotelPopupNotificationModal = (() => {
       return "";
     }
 
-    return `hotel_popup_dismissed_${notificationKey}`;
+    return popupStorageKeys(notificationKey).dismissed;
   }
 
   function getDayOptOutStorageKey(notification = {}) {
@@ -1650,7 +1645,7 @@ const HotelPopupNotificationModal = (() => {
       return "";
     }
 
-    return `hotel_popup_dismissed_today_${notificationKey}`;
+    return popupStorageKeys(notificationKey).today;
   }
 
   function getTodayStorageStamp() {

@@ -1404,6 +1404,32 @@ async function loadAppData({
   return window.APP_STATE;
 }
 
+function popupStorageKeys(key) {
+  return { dismissed: `hotel_popup_dismissed_${key}`, today: `hotel_popup_dismissed_today_${key}` };
+}
+
+// Speculate only on the first public image for this resolved hotel. Any saved
+// preference leaves the decision entirely to the normal popup eligibility check.
+function preloadHotelNotice(slug, first) {
+  if (!first?.imageUrl || !first.id || !document.body.classList.contains("public-home-page")) return;
+  try {
+    const url = new URL(first.imageUrl);
+    if (url.protocol !== "https:" || !/^[a-z0-9-]+\.supabase\.co$/.test(url.host) ||
+        url.username || url.password || url.search ||
+        !url.pathname.startsWith(`/storage/v1/object/public/hotel-assets/${slug}/`)) return;
+    const keys = popupStorageKeys(String(first.id).trim());
+    if (localStorage.getItem(keys.today) || localStorage.getItem(keys.dismissed) ||
+        sessionStorage.getItem(keys.dismissed)) return;
+    const link = document.createElement("link");
+    link.rel = "preload";
+    link.as = "image";
+    link.href = url.href;
+    document.head.append(link);
+  } catch {
+    // A malformed URL or unavailable storage must never interrupt hotel startup.
+  }
+}
+
 function loadPublicNotifications(hotelSlug) {
   return fetchJson(`${PUBLIC_API_BASE}/popup-notification/${hotelSlug}`)
     .then((notificationResult) =>
@@ -1440,6 +1466,10 @@ if (typeof document !== "undefined" &&
   const content = lookup.then(loadHotelAndMenu);
   content.catch(() => {}); // loadAppData reports failures when the UI is ready.
   // Do not start any hotel-specific request until the hostname is authorized.
-  const promotions = lookup.then(loadPublicNotifications, () => []);
+  const promotions = lookup.then(async slug => {
+    const items = await loadPublicNotifications(slug);
+    preloadHotelNotice(slug, items[0]);
+    return items;
+  }, () => []);
   initialPublicData = {lookup, content, promotions};
 }

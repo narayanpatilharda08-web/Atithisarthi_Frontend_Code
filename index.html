@@ -21,6 +21,9 @@
     body {margin:0}
     body.app-booting #eventsCards {display:none}
     body.app-booting #pageShell {visibility:hidden}
+    body.app-booting #pageShell img[loading="lazy"] {display:none!important}
+    /* Reserve space for the offer until the browser knows its real proportions. */
+    @media (min-width:861px) { #hotelPopupImage {aspect-ratio:auto 1} }
     #platformHome {display:none}
     .platform-home body {margin:0;background:#1a1a1a;color:#fbf8f3;font:16px/1.5 system-ui,sans-serif}
     .platform-home body > :not(#platformHome) {display:none!important}
@@ -713,7 +716,8 @@
         <p class="section-eyebrow reveal-text">Visual Story</p>
         <h2 class="section-title reveal-text">A Feast for <em>the Eyes</em></h2>
       </div>
-      <div class="gallery-grid" role="list">
+      <div class="gallery-grid" role="list"></div>
+      <template id="galleryFallback">
         <div class="gallery-item gallery-item--large" role="listitem">
           <img src="img/1.webp" alt="Exquisite plated dish" width="1376" height="768" loading="lazy" decoding="async" />
           <div class="gallery-overlay"><i class="fas fa-expand" aria-hidden="true"></i></div>
@@ -746,7 +750,7 @@
           <img src="img/7.webp" alt="Gourmet burger and fries" width="1376" height="768" loading="lazy" decoding="async" />
           <div class="gallery-overlay"><i class="fas fa-expand" aria-hidden="true"></i></div>
         </div>
-      </div>
+      </template>
     </div>
     <!-- Lightbox -->
     <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Image viewer" hidden>
