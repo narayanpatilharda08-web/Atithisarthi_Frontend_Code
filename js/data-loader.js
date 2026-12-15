@@ -1302,6 +1302,36 @@ async function loadAppData({
   const configuredDefaultHotelSlug = getConfiguredDefaultHotelSlug();
   const storedHotelSlug = getStoredHotelSlug();
 
+  let hotelResult;
+  let menuResult;
+
+  try {
+    [hotelResult, menuResult] = await Promise.all([
+      fetchJsonWithRetry(`${PUBLIC_API_BASE}/hotel/${hotelSlug}`, STARTUP_FETCH_OPTIONS),
+      fetchJsonWithRetry(`${PUBLIC_API_BASE}/menu/${hotelSlug}`, STARTUP_FETCH_OPTIONS)
+    ]);
+  } catch (error) {
+    const shouldClearRememberedLocalSlug =
+      localRuntime &&
+      Number(error?.status || 0) === 404 &&
+      !queryHotelSlug &&
+      !configuredDefaultHotelSlug &&
+      storedHotelSlug &&
+      storedHotelSlug === hotelSlug;
+
+    if (shouldClearRememberedLocalSlug) {
+      clearStoredHotelSlug();
+      const staleSlugError = new Error(
+        `Local hotel slug "${hotelSlug}" was remembered from an earlier session, but your backend returned 404 for it. The saved local slug has been cleared. Reload with ?hotel=your-real-hotel-slug.`
+      );
+      staleSlugError.status = error.status;
+      staleSlugError.url = error.url;
+      staleSlugError.code = "STALE_LOCAL_HOTEL_SLUG";
+      throw staleSlugError;
+    }
+
+    throw error;
+  }
   const galleryPromise = includeGallery
     ? fetchJson(`${PUBLIC_API_BASE}/gallery/${hotelSlug}`)
         .then((galleryResult) => normalizeGallery(galleryResult.gallery))
@@ -1341,36 +1371,6 @@ async function loadAppData({
       return [];
     });
 
-  let hotelResult;
-  let menuResult;
-
-  try {
-    [hotelResult, menuResult] = await Promise.all([
-      fetchJsonWithRetry(`${PUBLIC_API_BASE}/hotel/${hotelSlug}`, STARTUP_FETCH_OPTIONS),
-      fetchJsonWithRetry(`${PUBLIC_API_BASE}/menu/${hotelSlug}`, STARTUP_FETCH_OPTIONS)
-    ]);
-  } catch (error) {
-    const shouldClearRememberedLocalSlug =
-      localRuntime &&
-      Number(error?.status || 0) === 404 &&
-      !queryHotelSlug &&
-      !configuredDefaultHotelSlug &&
-      storedHotelSlug &&
-      storedHotelSlug === hotelSlug;
-
-    if (shouldClearRememberedLocalSlug) {
-      clearStoredHotelSlug();
-      const staleSlugError = new Error(
-        `Local hotel slug "${hotelSlug}" was remembered from an earlier session, but your backend returned 404 for it. The saved local slug has been cleared. Reload with ?hotel=your-real-hotel-slug.`
-      );
-      staleSlugError.status = error.status;
-      staleSlugError.url = error.url;
-      staleSlugError.code = "STALE_LOCAL_HOTEL_SLUG";
-      throw staleSlugError;
-    }
-
-    throw error;
-  }
   const secondaryDataPromise = Promise.all([
     galleryPromise,
     testimonialsPromise,

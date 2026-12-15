@@ -88,6 +88,11 @@ body.app-booting {
 }
 
 /* Avoid painting unconfigured hotel content behind the loading screen. */
+body.app-booting #eventsCards {
+  /* The tenant's configured cards replace these lazy placeholders at startup. */
+  display: none;
+}
+
 body.app-booting #pageShell {
   visibility: hidden;
 }
