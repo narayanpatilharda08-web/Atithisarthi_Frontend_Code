@@ -14008,11 +14008,16 @@ function applyLiveKitchenChange(event) {
   const previous = STAFF_STATE.kdsOrders || [];
   const sameOrder = previous.filter(ticket => String(ticket.id) === orderId);
   if (sameOrder.some(old => Number(old.version) > Number(tickets[0].version))) return false;
-  // A full refresh may contain other pending changes. Let it reconcile normally.
-  if (staffKdsRequestController) return false;
   const others = previous.filter(ticket => String(ticket.id) !== orderId);
   if (others.length + tickets.length > 120) return false;
   const orders = [...tickets, ...others].sort((a,b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  // An order_created notification may have started a list read just before
+  // order_changed delivers the committed tickets. Reconcile any other changes
+  // afterwards, without waiting for that older request or letting it overwrite us.
+  if (staffKdsRequestController) {
+    staffKdsRequestController.abort();
+    queueStaffOrderSync();
+  }
   applyKitchenBoard({orders},previous,true);
   if (!previous.length) {
     markStaffKdsFreshOrders(tickets);
