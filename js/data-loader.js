@@ -1293,7 +1293,9 @@ async function loadAppData({
   includeGallery = true,
   includeTestimonials = true
 } = {}) {
-  const hotelSlug = await resolveHotelSlug();
+  const hostLookup = initialHostLookup;
+  initialHostLookup = null;
+  const hotelSlug = await (hostLookup || resolveHotelSlug());
   const host = window.location.hostname;
   const localRuntime = isLocalhost(host);
   const queryHotelSlug = normalizeHotelSlug(getHotelSlugFromQuery());
@@ -1417,3 +1419,12 @@ async function loadAppData({
 
   return window.APP_STATE;
 }
+
+// Resolve the host while the deferred rendering scripts arrive. Leave secure
+// QR exchange and local selection on their existing, explicit startup path.
+let initialHostLookup =
+  typeof document !== "undefined" &&
+  (document.body?.classList?.contains("public-home-page") || document.body?.classList?.contains("menu-page")) &&
+  !isLocalhost(window.location.hostname) && !getOpaqueQrTokenFromQuery()
+    ? resolveHotelSlug() : null;
+initialHostLookup?.catch(() => {}); // loadAppData handles the original rejection.

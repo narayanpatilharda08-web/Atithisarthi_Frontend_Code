@@ -87,6 +87,34 @@ body.app-booting {
   overflow: hidden;
 }
 
+/* Avoid painting unconfigured hotel content behind the loading screen. */
+body.app-booting #pageShell {
+  visibility: hidden;
+}
+
+body.public-unavailable > :not(#loader) {
+  display: none !important;
+}
+
+body.public-unavailable {
+  cursor: auto;
+}
+
+body.public-unavailable #loader {
+  flex-direction: column;
+  gap: 20px;
+  padding: 24px;
+  text-align: center;
+  color: var(--cream);
+  cursor: auto;
+}
+body.public-unavailable #loader a {
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 10px;
+}
+
 body.app-ready #pageShell {
   opacity: 1;
   visibility: visible;

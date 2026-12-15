@@ -10380,6 +10380,38 @@ document.addEventListener("DOMContentLoaded", async () => {
       });
     }
   } catch (error) {
+    if (!isLocalAppRuntime() && $("#loader")) {
+      const platform = location.hostname === "www.servehotels.xyz" &&
+        error?.status === 404 && error?.url?.includes("/tenant/resolve?");
+      const loader = $("#loader");
+      const heading = document.createElement("h1");
+      heading.textContent = platform ? "ServeHotels" : "Hotel page unavailable";
+      const detail = document.createElement("p");
+      detail.textContent = platform
+        ? "For reservations and dining, open your hotel’s own website."
+        : "Check the hotel link or try loading this page again.";
+      const actions = document.createElement("nav");
+      const links = platform
+        ? [["Staff sign in", "/staff-orders"], ["Administrator sign in", "/admin"]]
+        : [["Try again", ""]];
+      for (const [label, href] of links) {
+        const link = document.createElement("a");
+        link.textContent = label;
+        if (href) link.href = href;
+        else {
+          link.href = "#";
+          link.addEventListener("click", event => { event.preventDefault(); location.reload(); });
+        }
+        actions.append(link);
+      }
+      document.body.classList.remove("app-booting");
+      document.body.classList.add("public-unavailable");
+      $("#pageShell")?.setAttribute("hidden", "");
+      document.title = heading.textContent;
+      loader.setAttribute("aria-label", heading.textContent);
+      loader.replaceChildren(heading, detail, actions);
+      return;
+    }
     console.error("App bootstrap failed:", error);
     markAppReady();
     renderLocalBootFailureBanner(error);
