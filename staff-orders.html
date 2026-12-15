@@ -10482,6 +10482,7 @@ body.is-kds-display-mode .staff-kds-card:focus-within {
   <link rel="stylesheet" href="css/staff-login-branding.css" />
   <link rel="stylesheet" href="css/room-checkout-receipt.css">
   <link rel="stylesheet" href="css/food-order-receipt.css">
+  <link rel="stylesheet" href="css/staff-team.css">
 </head>
 <body class="loader-active">
   <div
@@ -10830,6 +10831,7 @@ Streamline operations, delight customers, and grow your business with confidence
                 <div id="staffProfileMenu" class="staff-reference-profile-menu" role="menu" hidden>
                   <span class="staff-reference-profile-menu-label">Signed in to</span>
                   <strong id="staffWorkspaceHotelBadge">Hotel: this hotel</strong>
+                  <button id="staffTeamBtn" type="button" role="menuitem" data-staff-owner-only hidden>Manage staff</button>
                   <button id="staffLogoutBtn" type="button" role="menuitem">Sign out</button>
                 </div>
               </div>
@@ -12526,7 +12528,42 @@ Streamline operations, delight customers, and grow your business with confidence
   <script src="vendor/chart.umd.js" defer></script>
   <script src="js/review-avatar.js" defer></script>
   <script src="js/staff-notification-cards.js" defer></script>
+  <dialog id="staffTeamDialog" aria-labelledby="teamTitle">
+    <header><h2 id="teamTitle">Manage staff</h2><button type="button" id="teamClose" aria-label="Close staff management">Close</button></header>
+    <p role="status" id="teamMessage"></p>
+    <section id="teamList">
+      <p id="teamCount"></p>
+      <div class="teamFields">
+        <input id="teamSearch" type="search" placeholder="Search by name" aria-label="Search by name">
+        <select id="teamStatus" aria-label="Account status"><option value="">All accounts</option><option value="active">Active</option><option value="inactive">Inactive</option></select>
+        <select id="teamFilter" aria-label="Filter department"><option value="">All departments</option></select>
+        <button type="button" id="teamNew" class="teamPrimary">Add staff</button>
+      </div>
+      <div id="teamMembers"></div>
+    </section>
+    <form id="teamForm" hidden autocomplete="off">
+      <h3 id="teamAction"></h3>
+      <fieldset id="teamFields">
+        <label>Display name<input name="displayName" minlength="2" maxlength="80" required></label>
+        <div class="teamFields">
+          <label>Department<select name="department"></select></label>
+          <label>Kitchen role<select name="kitchenRole"></select></label>
+        </div>
+        <p>All staff receive standard property access. Department is a label. Kitchen roles control preparation and serving only. Manager does not grant owner rights.</p>
+      </fieldset>
+      <p id="teamNotice"></p>
+      <label id="teamProof">Confirm your owner PIN<input name="ownerPin" type="password" inputmode="numeric" pattern="[0-9]{4,80}" required autocomplete="off"></label>
+      <footer><button type="button" id="teamCancel">Cancel</button><button class="teamPrimary" type="submit">Save</button></footer>
+    </form>
+    <section hidden id="teamReceipt">
+      <h3 id="teamIssuedFor"></h3>
+      <p>Share this new PIN privately with the staff member. You can reset it later, but you cannot view it again.</p>
+      <output id="teamIssued"></output>
+      <footer><button type="button" class="teamPrimary" id="teamDone">Done</button></footer>
+    </section>
+  </dialog>
   <script src="js/staff-orders.js" defer></script>
+  <script src="js/staff-team.js" defer></script>
   <script src="js/staff-qr-corrections.js" defer></script>
   <script src="js/room-operations-manager.js" defer></script>
   <script src="js/room-inventory-manager.js" defer></script>

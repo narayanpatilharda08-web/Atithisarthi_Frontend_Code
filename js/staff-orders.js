@@ -13007,6 +13007,7 @@ function setStaffOrdersLoading(message = "") {
 }
 
 function showStaffLoginView(message = "") {
+  document.getElementById("staffTeamDialog")?.close();
   const loginWrap = $("#staffLoginWrap");
   const dashboardWrap = $("#staffDashboardWrap");
 
