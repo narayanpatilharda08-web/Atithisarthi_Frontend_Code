@@ -469,10 +469,9 @@ function scheduleStaffRealtimeReconciliation(cardKey = "") {
     if (pendingCards.has("website-orders") || pendingCards.has("qr-orders") || pendingCards.has("staff-orders")) {
       queueStaffOrderSync();
     }
-    await loadStaffNotificationSummary({ silent: true });
+    void loadStaffNotificationSummary({ silent: true });
     if (pendingCards.has("website-room-bookings") && STAFF_STATE.activeView === "rooms") {
       await loadStaffRooms({ silent: true });
-      await loadStaffRoomBookings({ silent: true });
     }
     if (pendingCards.has("testimonials") && STAFF_STATE.activeView === "testimonials") {
       await loadStaffTestimonials({ silent: true });
@@ -625,7 +624,7 @@ async function refreshStaffAccessToken() {
   if (privateOwnerTab) return false;
   if (staffRefreshPromise) return staffRefreshPromise;
   staffRefreshPromise = (async () => {
-    const response = await fetch(`${STAFF_API_BASE}/refresh`, {
+    const response = await (window.serveFetch || fetch)(`${STAFF_API_BASE}/refresh`, {
       method: "POST",
       credentials: "include",
       headers: { "X-Auth-Intent": "session-refresh" }
@@ -13007,6 +13006,7 @@ function setStaffOrdersLoading(message = "") {
 }
 
 function showStaffLoginView(message = "") {
+  pendingStaffReads.clear();
   document.getElementById("staffTeamDialog")?.close();
   const loginWrap = $("#staffLoginWrap");
   const dashboardWrap = $("#staffDashboardWrap");
@@ -13376,7 +13376,30 @@ function setStaffFormDisabled(form, isDisabled) {
   }
 }
 
-async function staffFetchJson(url, options = {}, authAttempt = 0) {
+// Share only concurrent identical reads within this signed-in session.
+// Every mutation acts as a barrier. Never cache a settled response.
+const pendingStaffReads = new Map();
+function staffFetchJson(url, options = {}, authAttempt = 0) {
+  const method = (options.method || "GET").toUpperCase();
+  if (method !== "GET") {
+    pendingStaffReads.clear();
+    return requestStaffJson(url, options, authAttempt).finally(() => pendingStaffReads.clear());
+  }
+  if (authAttempt || options.signal || options.headers || !getStaffToken()) {
+    return requestStaffJson(url, options, authAttempt);
+  }
+  const key = url;
+  const session = STAFF_STATE.staffUser;
+  const pending = pendingStaffReads.get(key);
+  if (pending && pending.session === session) return pending.promise;
+  const promise = requestStaffJson(url, options, authAttempt).finally(() => {
+    if (pendingStaffReads.get(key)?.promise === promise) pendingStaffReads.delete(key);
+  });
+  pendingStaffReads.set(key, { session, promise });
+  return promise;
+}
+
+async function requestStaffJson(url, options = {}, authAttempt = 0) {
   const headers = {
     ...(options.headers || {})
   };
@@ -13387,7 +13410,7 @@ async function staffFetchJson(url, options = {}, authAttempt = 0) {
   }
 
   const startedAt = performance.now();
-  const response = await fetch(url, {
+  const response = await (window.serveFetch || fetch)(url, {
     ...options,
     credentials: "include",
     headers
@@ -13430,7 +13453,7 @@ async function staffFetchJson(url, options = {}, authAttempt = 0) {
       clearStaffToken();
       showStaffLoginView(data.message);
     }
-    if (response.status === 401 && authAttempt === 0 && token && await refreshStaffAccessToken()) {
+    if (response.status === 401 && authAttempt === 0 && token && token === getStaffToken() && await refreshStaffAccessToken()) {
       return staffFetchJson(url, options, 1);
     }
     const retryAfterSeconds = Number.parseInt(response.headers.get("Retry-After") || "", 10);
@@ -15148,7 +15171,7 @@ async function handleStaffTestimonialApprovalAction(button) {
 }
 
 async function loginStaff(hotelSlug, pin) {
-  const response = await fetch(`${STAFF_API_BASE}/login`, {
+  const response = await (window.serveFetch || fetch)(`${STAFF_API_BASE}/login`, {
     method: "POST",
     credentials: "include",
     headers: {
@@ -15165,6 +15188,30 @@ async function loginStaff(hotelSlug, pin) {
   return data;
 }
 
+function startStaffWorkspace(user) {
+  showStaffDashboardView(user);
+  const session = STAFF_STATE.staffUser;
+  // Start the event stream while the current view loads. Other panels do not
+  // determine login success, and their own loaders display their errors.
+  startStaffAutoRefresh();
+  const first = [loadStaffNotificationSummary({ silent: true, suppressAlerts: true })];
+  if (isStaffKdsDisplayMode()) {
+    if (canStaffUseFeature("food")) first.push(loadStaffKdsOrders());
+  } else {
+    if (canStaffUseFeature("food")) first.push(loadStaffOrders());
+    if (canStaffUseFeature("rooms")) first.push(loadStaffRooms(), loadStaffRoomAdvancePolicySafely());
+  }
+  void Promise.allSettled(first).then(() => {
+    if (isStaffKdsDisplayMode() || !getStaffToken() || STAFF_STATE.staffUser !== session) return;
+    if (canStaffUseFeature("food")) {
+      void loadStaffSupportRequests();
+      if (isStaffManagerSession() && canStaffUseFeature("food_reports")) {
+        void loadStaffDashboardReports({ silent: true });
+      }
+    }
+  });
+}
+
 async function checkExistingStaffSession() {
   const token = getStaffToken();
 
@@ -15175,26 +15222,7 @@ async function checkExistingStaffSession() {
 
   try {
     const result = await staffFetchJson(`${STAFF_API_BASE}/me`);
-    showStaffDashboardView(result.staffUser || {});
-    await loadStaffNotificationSummary({ silent: true });
-    if (isStaffKdsDisplayMode()) {
-      if (canStaffUseFeature("food")) await loadStaffKdsOrders();
-    } else {
-      const initialLoads = [];
-      if (canStaffUseFeature("food")) {
-        initialLoads.push(loadStaffOrders());
-        void loadStaffSupportRequests();
-        if (isStaffManagerSession() && canStaffUseFeature("food_reports")) {
-          void loadStaffDashboardReports({ silent: true });
-        }
-      }
-      if (canStaffUseFeature("rooms")) {
-        initialLoads.push(loadStaffRooms());
-        initialLoads.push(loadStaffRoomAdvancePolicySafely());
-      }
-      await Promise.all(initialLoads);
-    }
-    startStaffAutoRefresh();
+    startStaffWorkspace(result.staffUser || {});
     updateStaffSoundAlertToggle();
     updateStaffSoundVolumeControl();
     updateStaffBrowserAlertToggle();
@@ -15234,6 +15262,7 @@ function bindStaffLoginForm() {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
 
+    if (form.querySelector("button[type=submit]")?.disabled) return;
     const hotelSlug = $("#staffHotelSlugInput")?.value.trim() || "";
     const pin = $("#staffPinInput")?.value.trim() || "";
 
@@ -15250,26 +15279,7 @@ function bindStaffLoginForm() {
       if (pinInput) pinInput.value = "";
 
       setStaffToken(result.token);
-      showStaffDashboardView(result.staffUser || {});
-    await loadStaffNotificationSummary({ silent: true });
-      if (isStaffKdsDisplayMode()) {
-        if (canStaffUseFeature("food")) await loadStaffKdsOrders();
-      } else {
-        const initialLoads = [];
-        if (canStaffUseFeature("food")) {
-          initialLoads.push(loadStaffOrders());
-          void loadStaffSupportRequests();
-          if (isStaffManagerSession() && canStaffUseFeature("food_reports")) {
-            void loadStaffDashboardReports({ silent: true });
-          }
-        }
-        if (canStaffUseFeature("rooms")) {
-          initialLoads.push(loadStaffRooms());
-          initialLoads.push(loadStaffRoomAdvancePolicySafely());
-        }
-        await Promise.all(initialLoads);
-      }
-      startStaffAutoRefresh();
+      startStaffWorkspace(result.staffUser || {});
     } catch (error) {
       console.error("Staff login failed:", error);
       const pinInput = $("#staffPinInput");
@@ -16921,10 +16931,9 @@ window.addEventListener("staff:realtime-state", (event) => {
   if (status === "connected") {
     if (staffAutoRefreshTimer) stopStaffAutoRefresh();
     setStaffLiveRefreshStatus("Live updates connected", "live");
-    void (async () => {
-      await loadStaffNotificationSummary({ silent: true, suppressAlerts: true });
-      await refreshStaffOperationalData({ silent: true });
-    })();
+    // A fresh snapshot closes the gap between the initial reads and stream open.
+    // refreshStaffOperationalData already includes the notification summary.
+    void refreshStaffOperationalData({ silent: true });
     return;
   }
   if (status === "disconnected") {

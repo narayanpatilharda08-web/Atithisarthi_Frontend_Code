@@ -1,5 +1,6 @@
 "use strict";
 (function startWorkspace() {
+  if (window.workspaceRedirect) return;
   const C = window.ServeSaas;
   const API = String(window.APP_RUNTIME_CONFIG?.API_BASE_URL || "").replace(/\/+$/, "");
   const TOKEN_KEY = "hotel_platform_admin_token";
@@ -35,7 +36,7 @@
     if (state.refresh) return state.refresh;
     const generation = state.sessionGeneration;
     state.refresh = (async () => {
-      const response = await fetch(`${API}/auth/refresh`, { method: "POST", credentials: "include", headers: { "X-Auth-Intent": "session-refresh" } });
+      const response = await (window.serveFetch || fetch)(`${API}/auth/refresh`, { method: "POST", credentials: "include", headers: { "X-Auth-Intent": "session-refresh" } });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || typeof data.token !== "string" || generation !== state.sessionGeneration) return false;
       localStorage.setItem(TOKEN_KEY, data.token); return true;
@@ -57,8 +58,14 @@
       if (isCurrent && isCurrent() !== true) throw Object.assign(new Error("Domain view changed"), {status:409,code:"TASK8_DOMAIN_VIEW_CHANGED"});
     };
     assertCurrent();
-    const token = localStorage.getItem(TOKEN_KEY) || "";
-    const response = await fetch(`${API}/admin/saas${path}`, {
+    let token = localStorage.getItem(TOKEN_KEY) || "";
+    if (!token && retry) {
+      if (!await refreshToken()) throw Object.assign(new Error("Sign in required"), { status:401 });
+      assertCurrent();
+      token = localStorage.getItem(TOKEN_KEY) || "";
+      retry = false;
+    }
+    const response = await (window.serveFetch || fetch)(`${API}/admin/saas${path}`, {
       method: body ? "POST" : "GET", credentials: "include", cache: "no-store",
       headers: { "Accept": "application/json", ...(body ? { "Content-Type": "application/json" } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {})
@@ -66,7 +73,7 @@
     const data = await response.json().catch(() => ({}));
     assertCurrent();
     if (response.status === 401 && retry) {
-      const refreshed = await refreshToken();
+      const refreshed = (localStorage.getItem(TOKEN_KEY) || "") !== token || await refreshToken();
       assertCurrent();
       if (refreshed) return request(path, body, false, isCurrent);
     }
@@ -169,7 +176,11 @@
   async function loadPlans() { state.plans = C.rows(await command("plans.list"), "plans"); }
   async function loadSelected() {
     if (!state.selectedId && state.tenants.length) state.selectedId = state.tenants[0].tenantId;
-    if (state.selectedId) state.selected = await command("tenants.get", { tenantId: state.selectedId });
+    const tenantId = state.selectedId;
+    if (tenantId) {
+      const selected = await command("tenants.get", { tenantId });
+      if (tenantId === state.selectedId) state.selected = selected;
+    }
   }
   function scopeSelector(onChange) {
     const box = el("div", null, "filters"); const select = field(box, { name: "scope", label: "Current business", options: [["", "Choose a business"], ...state.tenants.map(item => [item.tenantId, item.displayName])] }, state.selectedId || "");
@@ -248,7 +259,7 @@
   async function onboarding(detailOnly = false) {
     setHeading("A confident start for every business.", "A resumable setup shaped around the way this property operates.");
     // A step save changes only the selected draft. Manual refresh still reloads both lists.
-    if (!detailOnly) { await loadTenants(); await loadPlans(); }
+    if (!detailOnly) { await Promise.all([loadTenants(), loadPlans()]); }
     await loadSelected();
     if (!state.selected?.tenant) { const section = panel("Start onboarding", "Create an inactive business draft to begin.", button("+ Add business", createTenant, "")); section.body.append(empty("No business selected", "Create a business or choose a saved draft.")); content.replaceChildren(section.node); return; }
     if (state.selected.tenant.managed === false) { preservedBusiness(); return; }
@@ -375,7 +386,7 @@
     }, { submit: "Review plan version", note: "The plan records commercial access for supported product features. It does not enable billing collection, engineering rollouts or operational modules." });
   }
   async function subscriptions() {
-    setHeading("Subscriptions, with every decision preserved.", "Review accepted terms, trial boundaries and independent SaaS invoices."); await loadTenants(); await loadPlans(); await loadSelected();
+    setHeading("Subscriptions, with every decision preserved.", "Review accepted terms, trial boundaries and independent SaaS invoices."); await Promise.all([loadTenants(), loadPlans()]); await loadSelected();
     const tenant = state.selected?.tenant, section = panel("Subscription contract", "SaaS company billing is separate from hotel guest payments.");
     content.replaceChildren(scopeSelector(() => navigate("subscriptions")), section.node);
     if (!tenant) { section.body.append(empty("Choose a business", "Select a business to review its commercial contract.")); return; }
@@ -493,8 +504,16 @@
     state.view = view; state.loading = true; content.setAttribute("aria-busy", "true");
     for (const item of document.querySelectorAll(".nav-item")) { item.disabled = true; if (item.dataset.view === view) item.setAttribute("aria-current", "page"); else item.removeAttribute("aria-current"); }
     document.getElementById("refresh").disabled = true;
-    try { await ({ overview, tenants, onboarding, plans, subscriptions, domains, usage, support, audit }[view] || overview)(detailOnly); if (notice.textContent === "Loading platform workspace…") message("Local configuration workspace. All live activation paths remain off."); }
-    catch (error) { message(C.safeError(error), true); const box = empty(error.status === 503 ? "Control plane is safely disabled" : "Workspace unavailable", C.safeError(error)); box.append(el("p", "Existing hotel and restaurant workflows remain available in their normal workspace."), button("Open existing admin", () => { window.location.href = "../admin.html"; }, "secondary")); content.replaceChildren(box); }
+    try { await ({ overview, tenants, onboarding, plans, subscriptions, domains, usage, support, audit }[view] || overview)(detailOnly); if (notice.textContent === "Loading platform workspace…") message("Development workspace. Public activation is off."); }
+    catch (error) {
+      if (error.status === 401) {
+        message(C.safeError(error), true);
+        const box = empty("Sign in required", C.safeError(error));
+        box.append(button("Open existing admin", () => { window.location.href = "../admin.html"; }, "secondary"));
+        content.replaceChildren(box);
+        return;
+      }
+      message(C.safeError(error), true); const box = empty(error.status === 503 ? "Control plane is safely disabled" : "Workspace unavailable", C.safeError(error)); box.append(el("p", "Existing hotel and restaurant workflows remain available in their normal workspace."), button("Open existing admin", () => { window.location.href = "../admin.html"; }, "secondary")); content.replaceChildren(box); }
     finally { state.loading = false; content.setAttribute("aria-busy", "false"); document.getElementById("refresh").disabled = false; for (const item of document.querySelectorAll(".nav-item")) item.disabled = false; }
   }
   const nav = document.getElementById("navigation");
@@ -509,5 +528,7 @@
     }
   });
   if (!API || API.includes("__runtime_config_missing__")) { message("The existing administrator API configuration needs review.", true); content.replaceChildren(empty("Runtime configuration required", "Open the existing administrator workspace to review its configured API address.")); content.setAttribute("aria-busy", "false"); return; }
+  window.workspaceStarted = true;
+  if (window.workspaceDeadline) window.clearTimeout(window.workspaceDeadline);
   navigate("overview");
 }());

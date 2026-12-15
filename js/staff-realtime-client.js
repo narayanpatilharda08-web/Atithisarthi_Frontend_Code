@@ -58,6 +58,16 @@
 
     const controller = new AbortController();
     state.controller = controller;
+    let watchdog;
+    function arm(ms) {
+      root.clearTimeout(watchdog);
+      watchdog = root.setTimeout(() => {
+        if (state.controller !== controller || state.stopped) return;
+        controller.abort();
+        if (!state.connected) emit("state", { status:"disconnected" });
+      }, ms);
+    }
+    arm(20000);
     emit("state", { status: "connecting" });
 
     try {
@@ -91,6 +101,8 @@
         throw new Error(`Live update connection failed (${response.status})`);
       }
 
+      if (controller.signal.aborted || state.controller !== controller) return;
+      arm(60000);
       state.connected = true;
       state.attempt = 0;
       emit("state", { status: "connected" });
@@ -100,7 +112,8 @@
       let buffer = "";
       while (!state.stopped && !controller.signal.aborted) {
         const { done, value } = await reader.read();
-        if (done) break;
+        if (done || controller.signal.aborted) break;
+        arm(60000);
         buffer += decoder.decode(value, { stream: true });
         const blocks = buffer.split(/\r?\n\r?\n/);
         buffer = blocks.pop() || "";
@@ -111,7 +124,9 @@
         emit("state", { status: "disconnected", error: error?.message || "Live updates disconnected" });
       }
     } finally {
-      if (state.controller === controller) state.controller = null;
+      root.clearTimeout(watchdog);
+      if (state.controller !== controller) return;
+      state.controller = null;
       if (state.connected) {
         state.connected = false;
         if (!state.stopped) emit("state", { status: "disconnected" });

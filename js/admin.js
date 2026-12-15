@@ -1045,7 +1045,7 @@ function filterMenuItemsBySearchQuery(menuItems = [], searchQuery = "") {
 async function refreshAdminAccessToken() {
   if (adminRefreshPromise) return adminRefreshPromise;
   adminRefreshPromise = (async () => {
-    const response = await fetch(`${AUTH_API_BASE}/refresh`, {
+    const response = await (window.serveFetch || fetch)(`${AUTH_API_BASE}/refresh`, {
       method: "POST",
       credentials: "include",
       headers: { "X-Auth-Intent": "session-refresh" }
@@ -1070,7 +1070,7 @@ async function fetchJson(url, options = {}, authAttempt = 0) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const response = await fetch(url, {
+  const response = await (window.serveFetch || fetch)(url, {
     ...options,
     credentials: "include",
     headers
@@ -9372,7 +9372,7 @@ function fillProfileForm(profile) {
 
 
 async function loginAdmin(email, password) {
- const response = await fetch(`${AUTH_API_BASE}/login`, {
+ const response = await (window.serveFetch || fetch)(`${AUTH_API_BASE}/login`, {
     method: "POST",
     credentials: "include",
     headers: {
@@ -9436,11 +9436,13 @@ function bindAdminLoginForm() {
     const status = document.getElementById("adminLoginStatus");
     const submitButton = form.querySelector('button[type="submit"]');
 
-    if (status) status.textContent = "";
+    if (submitButton?.disabled) return;
+    if (status) status.textContent = "Signing in…";
     if (submitButton) submitButton.disabled = true;
 
     try {
       const result = await loginAdmin(email, password);
+      if (status) status.textContent = "";
       setAdminToken(result.token);
       if (passwordInput) passwordInput.value = "";
       showDashboardView(result.controlPlaneEnabled);

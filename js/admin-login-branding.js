@@ -281,7 +281,7 @@
     const token = localStorage.getItem(TOKEN_KEY) || "";
     if (!token) throw new Error("Admin session is required");
     const headers = { Accept: "application/json", ...(options.headers || {}), Authorization: `Bearer ${token}` };
-    const response = await fetch(`${getApiBase()}/admin/login-branding${path}`, {
+    const response = await (window.serveFetch || fetch)(`${getApiBase()}/admin/login-branding${path}`, {
       ...options,
       credentials: "include",
       headers

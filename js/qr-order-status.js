@@ -69,7 +69,7 @@
   }
 
   async function request(url, options = {}) {
-    const response = await fetch(`${API_BASE}${url}`, { credentials: "include", cache: "no-store", ...options });
+    const response = await (window.serveFetch || fetch)(`${API_BASE}${url}`, { credentials: "include", cache: "no-store", ...options });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
       const error = new Error(payload.message || "Request failed");

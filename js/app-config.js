@@ -1,6 +1,37 @@
 "use strict";
 
 (function configureRuntime() {
+  // Preserve caller cancellation and the deadline through response body reads.
+  // Streaming responses use their own heartbeat watchdog instead.
+  window.serveFetch = async function serveFetch(url, options = {}) {
+    const write = !/^(GET|HEAD)$/i.test(options.method || "GET");
+    const timeout = options.body instanceof FormData ? 90000 : write ? 35000 : 18000;
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    const timer = window.setTimeout(() => controller.abort(new DOMException("Request timed out", "TimeoutError")), timeout);
+    if (options.signal?.aborted) cancel();
+    else options.signal?.addEventListener("abort", cancel, { once: true });
+    try {
+      const response = await fetch(url, { ...options, signal:controller.signal });
+      // Finish reading JSON before clearing the timer. Never turn an interrupted
+      // write into a successful empty response or automatically submit it again.
+      if (response.body && /json/i.test(response.headers.get("Content-Type") || "")) {
+        const body = await response.arrayBuffer();
+        return new Response(body, { status:response.status, statusText:response.statusText, headers:response.headers });
+      }
+      return response;
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      if (controller.signal.aborted || error.name === "TypeError") {
+        throw new Error(write ? "Connection interrupted. Check the current status before submitting again." :
+          "Could not reach the service. Check your connection and retry.");
+      }
+      throw error;
+    } finally {
+      window.clearTimeout(timer);
+      options.signal?.removeEventListener("abort", cancel);
+    }
+  };
   const existingConfig = window.APP_RUNTIME_CONFIG || {};
   const hostname = window.location.hostname;
 

@@ -2543,7 +2543,7 @@ async function validateRecentOrderTrackingShortcut(trackingRecord = {}) {
   if (!hotelSlug || !orderId || !token) return;
 
   try {
-    const response = await fetch(
+    const response = await (window.serveFetch || fetch)(
       `${CONFIG.API_BASE_URL}/api/order-tracking/${encodeURIComponent(hotelSlug)}/${encodeURIComponent(orderId)}?token=${encodeURIComponent(token)}`
     );
 
@@ -3346,7 +3346,7 @@ function bindReservationForm() {
 }
 
 async function postJSON(url, payload, { headers = {}, credentials = "same-origin" } = {}) {
-  const res = await fetch(`${CONFIG.API_BASE_URL}${url}`, {
+  const res = await (window.serveFetch || fetch)(`${CONFIG.API_BASE_URL}${url}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
     credentials,
@@ -6652,7 +6652,7 @@ function initMenuAndCart() {
       return paymentGatewayReadinessPromise;
     }
 
-    paymentGatewayReadinessPromise = fetch(`${CONFIG.API_BASE_URL}/api/payments/readiness`)
+    paymentGatewayReadinessPromise = (window.serveFetch || fetch)(`${CONFIG.API_BASE_URL}/api/payments/readiness`)
       .then(async (response) => {
         const data = await response.json().catch(() => ({}));
 
@@ -8518,7 +8518,7 @@ async function sendToSheet(data) {
   }
 
   try {
-    const res = await fetch(contactSheetUrl, {
+    const res = await (window.serveFetch || fetch)(contactSheetUrl, {
       method: "POST",
       body: JSON.stringify(data)
     });
@@ -10106,7 +10106,7 @@ async function submitPublicRoomBooking(form) {
     }
     setPublicBookingStatus("Submitting booking request...", "muted");
 
-    const response = await fetch(
+    const response = await (window.serveFetch || fetch)(
       `${getPublicRoomsApiBase()}/${encodeURIComponent(hotelSlug)}/bookings`,
       {
         method: "POST",
@@ -10239,7 +10239,7 @@ async function loadPublicRooms(options = {}) {
   }
   try {
     setPublicRoomsStatus(isAvailabilitySearch ? "Checking rooms..." : "Discovering rooms...", "muted");
-    const response = await fetch(url);
+    const response = await (window.serveFetch || fetch)(url);
     const payload = await response.json().catch(() => ({}));
     if (response.status === 403 || payload?.code === "ROOM_BOOKING_DISABLED") {
       setPublicRoomsSectionVisible(false);

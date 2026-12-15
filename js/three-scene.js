@@ -14,13 +14,28 @@
 
   const canvas = document.getElementById("heroCanvas");
   const heroSection = document.getElementById("hero");
-  if (!canvas || typeof THREE === "undefined") return;
+  if (!canvas) return;
 
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
   const saveData = Boolean(navigator.connection?.saveData);
   if (reducedMotion || saveData) {
     canvas.hidden = true;
     if (heroSection) heroSection.dataset.heroSceneEnabled = "false";
+    return;
+  }
+
+  if (typeof THREE === "undefined") {
+    const script = document.createElement("script");
+    script.src = "https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js";
+    script.fetchPriority = "low";
+    script.onload = () => {
+      if (typeof THREE !== "undefined") {
+        sceneStarted = false;
+        startHeroScene();
+      }
+    };
+    script.onerror = () => { canvas.hidden = true; };
+    document.head.append(script);
     return;
   }
 

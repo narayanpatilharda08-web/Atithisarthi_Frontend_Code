@@ -922,7 +922,7 @@
         loading: true
       });
 
-      const response = await fetch(
+      const response = await (window.serveFetch || fetch)(
         `${API_BASE}/public/assistant/menu/${encodeURIComponent(hotelSlug)}`,
         {
           method: "POST",
@@ -993,7 +993,7 @@
       "info"
     );
 
-    void fetch(url, {
+    void (window.serveFetch || fetch)(url, {
       method: "POST",
       headers: {
         Accept: "application/json",
@@ -1716,7 +1716,7 @@
     }
 
     const url = `${API_BASE}/order-tracking/${encodeURIComponent(context.hotelSlug)}/${encodeURIComponent(context.orderId)}?token=${encodeURIComponent(context.token)}`;
-    const response = await fetch(url, {
+    const response = await (window.serveFetch || fetch)(url, {
       headers: {
         Accept: "application/json"
       }

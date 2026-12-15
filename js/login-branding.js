@@ -356,7 +356,7 @@
   async function fetchPublishedBranding(hotelSlug = "", signal) {
     const url = new URL(`${getApiBase()}/public/login-branding`);
     if (hotelSlug) url.searchParams.set("hotelSlug", hotelSlug);
-    const response = await fetch(url, {
+    const response = await (window.serveFetch || fetch)(url, {
       method: "GET",
       headers: { Accept: "application/json" },
       signal

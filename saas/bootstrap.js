@@ -1,5 +1,6 @@
 "use strict";
 (async function bootstrapWorkspace() {
+  if (window.workspaceRedirect) return;
   const notice = document.getElementById("notice");
   function allowedUrl(value, kind) {
     if (!value) return "";
@@ -12,21 +13,20 @@
   function loadScript(path) {
     return new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = path;
+      const preload = document.querySelector('link[rel="preload"][href^="' + path + '?v="]');
+      const version = preload?.getAttribute?.("href")?.slice(path.length) || "";
+      script.src = path + (/^\?v=[a-f0-9]{16}$/.test(version) ? version : "");
       script.onload = resolve;
       script.onerror = () => reject(new Error("A workspace file could not be loaded. Refresh to try again."));
       document.head.append(script);
     });
   }
   try {
-    // Read only the existing public deployment metadata. No Authorization header
-    // or session credential is sent to retrieve static page configuration.
-    const response = await fetch(new URL("../admin.html", window.location.href), { credentials: "omit", cache: "no-store" });
-    if (!response.ok) throw new Error("The existing administrator configuration could not be loaded.");
-    const parsed = new DOMParser().parseFromString(await response.text(), "text/html");
+    // The release builder stamps the same reviewed origins as the admin page.
+    const parsed = document;
     const backend = allowedUrl(parsed.querySelector('meta[name="app-backend-base-url"]')?.content || "", "backend");
     const api = allowedUrl(parsed.querySelector('meta[name="app-api-base-url"]')?.content || "", "api");
-    if (backend && api && new URL(api).origin !== new URL(backend).origin) throw new Error("The existing administrator configuration has conflicting API addresses.");
+    if (!backend || !api || new URL(api).origin !== new URL(backend).origin) throw new Error("The existing administrator configuration has conflicting API addresses.");
     document.querySelector('meta[name="app-backend-base-url"]').content = backend;
     document.querySelector('meta[name="app-api-base-url"]').content = api;
     await loadScript("../js/app-config.js");

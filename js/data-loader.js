@@ -116,7 +116,7 @@ async function fetchSecureQrBootstrap() {
   if (!token) return null;
   if (SECURE_QR_BOOTSTRAP?.token === token) return SECURE_QR_BOOTSTRAP;
 
-  const contextResponse = await fetch(
+  const contextResponse = await (window.serveFetch || fetch)(
     `${PUBLIC_API_BASE}/qr/${encodeURIComponent(token)}/context`,
     { credentials: "include", cache: "no-store" }
   );
@@ -128,7 +128,7 @@ async function fetchSecureQrBootstrap() {
     throw error;
   }
 
-  const sessionResponse = await fetch(
+  const sessionResponse = await (window.serveFetch || fetch)(
     `${PUBLIC_API_BASE}/qr/${encodeURIComponent(token)}/session`,
     { method: "POST", credentials: "include", cache: "no-store" }
   );
@@ -1140,7 +1140,7 @@ function normalizeEventsContent(rawEvents) {
 }
 
 async function fetchJson(url) {
-  const response = await fetch(url);
+  const response = await (window.serveFetch || fetch)(url);
 
   if (!response.ok) {
     const error = new Error(`Failed to fetch ${url}`);
@@ -1174,7 +1174,7 @@ async function fetchJsonWithRetry(
         timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
       }
 
-      const response = await fetch(url, controller ? { signal: controller.signal } : undefined);
+      const response = await (window.serveFetch || fetch)(url, controller ? { signal: controller.signal } : undefined);
 
       if (timeoutId) {
         window.clearTimeout(timeoutId);

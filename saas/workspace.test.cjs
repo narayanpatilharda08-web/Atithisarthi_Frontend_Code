@@ -100,7 +100,7 @@ test("renewed session stays in the existing token store and overview needs no mu
   assert.equal(result.requests.length, 3); assert.deepEqual(result.writes, [["hotel_platform_admin_token", "renewed-token"]]); assert.equal(result.requests[2].options.method, "GET"); assert.match(result.ids.content.textContent, /Your businesses/);
 });
 
-test("release package contains the reviewed nested workspace byte-exact and rejects unknown root pages", t => {
+test("release package contains the reviewed nested workspace with stamped deployment metadata and rejects unknown root pages", t => {
   const os = require("node:os"), builder = require("../scripts/build-task7-release.cjs");
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "task8-saas-release-"));
   t.after(() => { const resolved = path.resolve(root), base = path.resolve(os.tmpdir()), relative = path.relative(base, resolved); assert(relative && !relative.startsWith("..") && !path.isAbsolute(relative)); assert.match(path.basename(resolved), /^task8-saas-release-/); fs.rmSync(resolved, { recursive: true, force: true }); });
@@ -116,13 +116,17 @@ test("release package contains the reviewed nested workspace byte-exact and reje
   write("config.json", JSON.stringify(config));
   const outputPath = ".cache/task7e/frontend/saas", result = builder.buildRelease({ configPath: path.join(root, "config.json"), outputPath }, { projectRoot: root });
   assert.equal(result.sourceUnchanged, true);
-  for (const name of assets) assert(fs.readFileSync(path.join(root, outputPath, "saas", name)).equals(fs.readFileSync(path.join(__dirname, name))), name);
+  const built = fs.readFileSync(path.join(root, outputPath, "saas/index.html"),"utf8");
+  assert.match(built, /workspace\.css\?v=[0-9a-f]{16}/);
+  assert.ok(built.includes(config.apiBaseUrl));
+  assert.ok(!built.includes("up.railway.app"));
+  for (const name of assets.filter(name=>name!=="index.html")) assert(fs.readFileSync(path.join(root, outputPath, "saas", name)).equals(fs.readFileSync(path.join(__dirname, name))), name);
   assert(!fs.existsSync(path.join(root, outputPath, "saas/workspace.test.cjs")));
   write("frontend/unreviewed.html", "Unknown page"); assert.throws(() => builder.buildRelease({ configPath: path.join(root, "config.json"), outputPath: ".cache/task7e/frontend/rejected" }, { projectRoot: root }), { code: "TASK7_RELEASE_PAGE_SCOPE_CHANGED" });
 });
 
 async function runBootstrap(values) {
-  const nodes = { notice: new Element(), content: new Element() }, metas = {'meta[name="app-task8-domain-observation-enabled"]':{content:values.observation||""}}, scripts = [], requests = [];
+  const nodes = { notice: new Element(), content: new Element() }, metas = {'meta[name="app-backend-base-url"]':{content:values.backend},'meta[name="app-api-base-url"]':{content:values.api},'meta[name="app-task8-domain-observation-enabled"]':{content:values.observation||""}}, scripts = [], requests = [];
   const document = { getElementById: key => nodes[key], querySelector: key => metas[key] ||= { content: "" }, createElement: () => ({}), head: { append: script => { scripts.push(script.src); script.onload(); } } };
   const sandbox = { URL, window: { location: { href: "https://frontend.example.invalid/saas/index.html" }, APP_RUNTIME_CONFIG: { RUNTIME_CONFIG_DIAGNOSTICS: { hasMissingExplicitRuntimeConfig: false } } }, document, DOMParser: class { parseFromString() { return { querySelector: selector => ({ content: selector.includes("backend") ? values.backend : values.api }) }; } }, fetch: async (url, options) => { requests.push({ url: String(url), options }); return { ok: true, text: async () => "Existing public admin page" }; } };
   await vm.runInNewContext(fs.readFileSync(path.join(__dirname, "bootstrap.js"), "utf8"), sandbox);
@@ -130,7 +134,7 @@ async function runBootstrap(values) {
 }
 test("nested workspace inherits only validated public deployment metadata without sending credentials", async () => {
   const result = await runBootstrap({ backend: "https://api.example.invalid", api: "https://api.example.invalid/api" });
-  assert.equal(result.requests[0].url, "https://frontend.example.invalid/admin.html"); assert.equal(result.requests[0].options.credentials, "omit"); assert.equal(result.requests[0].options.headers, undefined);
+  assert.equal(result.requests.length, 0);
   assert.deepEqual(result.scripts, ["../js/app-config.js", "./workspace.js"]);
 });
 test("bootstrap rejects insecure, credential-bearing and mixed-origin deployment targets", async () => {

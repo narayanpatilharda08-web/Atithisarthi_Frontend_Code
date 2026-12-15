@@ -51,9 +51,22 @@ function replaceMeta(source,name,value,required,preserve=false){
   const escaped=String(value).replaceAll("&","&amp;").replaceAll('"',"&quot;");
   return source.replace(pattern,(_whole,prefix,_old,suffix)=>prefix+escaped+suffix);
 }
-function stamp(source,page,config){
+// Version local script/style references with their source bytes. Resolve
+// exclusively from the reviewed release list, never arbitrary HTML paths.
+function stamp(source,page,config,root,files){
+  source=source.replace(/\b(src|href)="([^"?#]+\.(?:css|js))"/g,(tag,attr,link)=>{
+    if(link.includes(":") || link.startsWith("/"))return tag;
+    const name=path.posix.join(path.posix.dirname(page),link);
+    if(!files.includes(name))return tag;
+    const digest=hash(fs.readFileSync(path.join(root,name))).slice(0,16);
+    return attr+'="'+link+'?v='+digest+'"';
+  });
   let result=replaceMeta(source,"app-backend-base-url",config.backendBaseUrl,true);
   result=replaceMeta(result,"app-api-base-url",config.apiBaseUrl,true);
+  if(config.backendBaseUrl.startsWith("https://")) {
+    result=result.replace("</head>",'  <link rel="preconnect" crossorigin href="'+new URL(config.backendBaseUrl).origin+'">\n</head>');
+  }
+  if(page==="saas/index.html")return result;
   result=replaceMeta(result,"app-contact-sheet-url",config.contactSheetUrl,page==="index.html");
   // A preserve policy still requires the reviewed tag contract, then retains
   // each page's exact value/markup. Blank values must not become false/defaults.
@@ -115,7 +128,7 @@ function buildRelease({configPath,outputPath},{projectRoot=PROJECT_ROOT}={}){
     lockFd=fs.openSync(lock,"wx");if(fs.existsSync(target))throw fail("TASK7_RELEASE_OUTPUT_ALREADY_EXISTS");
     staging=fs.mkdtempSync(path.join(allowed,".stage-"));const entries=[];
     for(const relative of files){const original=fs.readFileSync(path.join(source,relative));
-      const output=PAGES.includes(relative)?Buffer.from(stamp(original.toString("utf8"),relative,config)):original;
+      const output=(PAGES.includes(relative)||relative==="saas/index.html")?Buffer.from(stamp(original.toString("utf8"),relative,config,source,files)):original;
       const destination=path.join(staging,relative);fs.mkdirSync(path.dirname(destination),{recursive:true});fs.writeFileSync(destination,output,{flag:"wx"});
       entries.push({path:relative,sourceBytes:original.length,sourceSha256:hash(original),outputBytes:output.length,outputSha256:hash(output)});
     }
@@ -140,7 +153,7 @@ function verifyRelease(outputPath,{projectRoot=PROJECT_ROOT}={}){
   for(const entry of manifest.files){
     if(!exactKeys(entry,["path","sourceBytes","sourceSha256","outputBytes","outputSha256"]))throw fail("TASK7_RELEASE_MANIFEST_INVALID");
     const original=fs.readFileSync(path.join(sourceRoot(root),entry.path)),output=fs.readFileSync(path.join(target,entry.path));
-    const expectedOutput=PAGES.includes(entry.path)?Buffer.from(stamp(original.toString("utf8"),entry.path,config)):original;
+    const expectedOutput=(PAGES.includes(entry.path)||entry.path==="saas/index.html")?Buffer.from(stamp(original.toString("utf8"),entry.path,config,sourceRoot(root),expected)):original;
     if(entry.sourceBytes!==original.length||entry.sourceSha256!==hash(original)||entry.outputBytes!==output.length||entry.outputSha256!==hash(output)||!output.equals(expectedOutput))throw fail("TASK7_RELEASE_BYTES_MISMATCH");
   }
   if(manifest.artifactSha256!==artifactDigest(manifest.files))throw fail("TASK7_RELEASE_DIGEST_MISMATCH");

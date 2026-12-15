@@ -15,10 +15,8 @@
   <link rel="preload" as="image" href="img/default-food.v1.webp" type="image/webp" fetchpriority="high" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400;1,600&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" />
-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.4/dist/gsap.min.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.4/dist/ScrollTrigger.min.js" defer></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400;1,600&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/menu-page.css" />
 </head>
@@ -229,6 +227,20 @@
   <script src="js/data-loader.js" defer></script>
   <script src="js/assistant-action-bridge.js" defer></script>
   <script src="js/main.js" defer></script>
+  <script>
+    // Also recover when a deferred script fails before DOMContentLoaded.
+    const bootLimit = setTimeout(() => {
+      if (!document.body.classList.contains("app-booting")) return;
+      const loader = document.getElementById("loader");
+      if (!loader) return;
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.textContent = "Page is taking too long. Reload";
+      retry.onclick = () => location.reload();
+      loader.append(retry);
+    }, 20000);
+    document.addEventListener("app:ready", () => clearTimeout(bootLimit), { once:true });
+  </script>
 
 </body>
 </html>
