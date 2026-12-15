@@ -43,7 +43,7 @@
     "staff-orders.html": {
       "allowOrderWhatsAppFallbackOnSaveFailure": "",
       "openWhatsAppAfterVerifiedOnlinePayment": "",
-      "roomCombinedCheckoutFrontendEnabled": false
+      "roomCombinedCheckoutFrontendEnabled": true
     }
   }
 }

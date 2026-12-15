@@ -24,10 +24,14 @@ function isPrivateOwnerCheckout() {
     STAFF_STATE.staffUser?.privateCheckout === true && isStaffOwnerSession();
 }
 
+function isStaffRoomOnlyCheckout() {
+  return isStaffOwnerSession() && getStaffFeatureConfig().canFinalizeRoomOnly === true;
+}
+
 function isStaffRoomCombinedCheckoutFrontendEnabled() {
   return (
     (window.APP_RUNTIME_CONFIG?.ROOM_COMBINED_CHECKOUT_FRONTEND_ENABLED === true || isPrivateOwnerCheckout()) &&
-    canStaffUseFeature("combined_billing")
+    (canStaffUseFeature("combined_billing") || isStaffRoomOnlyCheckout())
   );
 }
 
@@ -79,6 +83,7 @@ function normalizeStaffFeatureConfig(config = {}) {
   return {
     hotelSlug: String(config.hotelSlug || "").trim(),
     commercialActive: config.commercialActive,
+    canFinalizeRoomOnly: enableRoomModule && !enableFoodModule && config.canFinalizeRoomOnly === true,
     canUseWebsite: config.canUseWebsite !== false,
     canUseQr: config.canUseQr !== false,
     businessType: config.businessType || (
@@ -9661,7 +9666,7 @@ function buildStaffRoomCheckoutSummaryMarkup(summary = {}, bill = {}) {
     .split("-")
     .pop();
   const finalizeButton = bill.provisional && (!isPrivateOwnerCheckout() || summary.booking?.bookingStatus === "checked_in")
-    ? `<button class="staff-btn secondary" type="button" data-staff-finalize-room-combined-checkout data-booking-id="${escapeHTML(summary.booking?.id || bookingId)}" ${getStaffRoomCombinedCheckoutDisabledAttribute()}>Finalize Combined Checkout</button>`
+    ? `<button class="staff-btn secondary" type="button" data-staff-finalize-room-combined-checkout data-booking-id="${escapeHTML(summary.booking?.id || bookingId)}" ${getStaffRoomCombinedCheckoutDisabledAttribute()}>${isStaffRoomOnlyCheckout() ? "Finalize Room Checkout" : "Finalize Combined Checkout"}</button>`
     : "";
   return window.RoomCheckoutReceipt.buildCheckoutPanel({
     bill,
