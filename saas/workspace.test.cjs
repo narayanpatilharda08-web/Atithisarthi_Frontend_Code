@@ -109,6 +109,7 @@ test("release package contains the reviewed nested workspace with stamped deploy
   const markup = '<meta name="app-backend-base-url" content="" /><meta name="app-api-base-url" content="" /><meta name="app-contact-sheet-url" content="" /><meta name="app-allow-order-whatsapp-fallback-on-save-failure" content="" /><meta name="app-open-whatsapp-after-verified-online-payment" content="" /><meta name="app-room-combined-checkout-frontend-enabled" content="false" />';
   for (const page of pages) write("frontend/" + page, markup);
   write("frontend/_headers", "/*\n X-Content-Type-Options: nosniff\n");
+  write("frontend/js/app-config.js", fs.readFileSync(path.join(__dirname,"../js/app-config.js")));
   const assets=["index.html", "workspace.css", "resources.css", "bootstrap.js", "core.js", "workspace.js","domain-observation.js","domain-observation.css","provider-billing.js"];
   for (const name of assets) write("frontend/saas/" + name, fs.readFileSync(path.join(__dirname, name)));
   write("frontend/saas/workspace.test.cjs", "throw new Error('Never publish tests');");
@@ -117,7 +118,10 @@ test("release package contains the reviewed nested workspace with stamped deploy
   const outputPath = ".cache/task7e/frontend/saas", result = builder.buildRelease({ configPath: path.join(root, "config.json"), outputPath }, { projectRoot: root });
   assert.equal(result.sourceUnchanged, true);
   const built = fs.readFileSync(path.join(root, outputPath, "saas/index.html"),"utf8");
-  assert.match(built, /workspace\.css\?v=[0-9a-f]{16}/);
+  assert.ok(built.includes(fs.readFileSync(path.join(__dirname,"workspace.css"),"utf8")));
+  assert.ok(built.includes(fs.readFileSync(path.join(__dirname,"workspace.js"),"utf8")));
+  assert.doesNotMatch(built, /<script src=|<link rel="stylesheet"/);
+  assert.ok(built.includes("if(window.workspaceConfigReady)"));
   assert.ok(built.includes(config.apiBaseUrl));
   assert.ok(!built.includes("up.railway.app"));
   for (const name of assets.filter(name=>name!=="index.html")) assert(fs.readFileSync(path.join(root, outputPath, "saas", name)).equals(fs.readFileSync(path.join(__dirname, name))), name);

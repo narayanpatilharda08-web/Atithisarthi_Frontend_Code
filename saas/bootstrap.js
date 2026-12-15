@@ -1,6 +1,7 @@
 "use strict";
 (async function bootstrapWorkspace() {
   if (window.workspaceRedirect) return;
+  const bundled = document.currentScript?.hasAttribute?.("data-bundled");
   const notice = document.getElementById("notice");
   function allowedUrl(value, kind) {
     if (!value) return "";
@@ -29,7 +30,7 @@
     if (!backend || !api || new URL(api).origin !== new URL(backend).origin) throw new Error("The existing administrator configuration has conflicting API addresses.");
     document.querySelector('meta[name="app-backend-base-url"]').content = backend;
     document.querySelector('meta[name="app-api-base-url"]').content = api;
-    await loadScript("../js/app-config.js");
+    if (!bundled) await loadScript("../js/app-config.js");
     if (window.APP_RUNTIME_CONFIG?.RUNTIME_CONFIG_DIAGNOSTICS?.hasMissingExplicitRuntimeConfig) throw new Error("The existing administrator API configuration needs review.");
     // Reviewed page availability only. Server sessions, grants and SQL gates
     // remain authoritative; a client-side flag cannot activate a domain.
@@ -37,7 +38,8 @@
       document.querySelector('meta[name="app-task8-domain-observation-enabled"]')?.content === "true";
     window.APP_RUNTIME_CONFIG.TASK8_PROVIDER_BILLING_ENABLED =
       document.querySelector('meta[name="app-task8-provider-billing-enabled"]')?.content === "true";
-    await loadScript("./workspace.js");
+    if (bundled) window.workspaceConfigReady = true;
+    else await loadScript("./workspace.js");
   } catch (error) {
     notice.className = "notice error";
     notice.textContent = error.message || "Workspace configuration is unavailable.";

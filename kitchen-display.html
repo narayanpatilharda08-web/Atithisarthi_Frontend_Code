@@ -83,7 +83,8 @@
     (function redirectToKitchenDisplay() {
       const params = new URLSearchParams(window.location.search);
       params.set("mode", "kds-display");
-      const target = `./staff-orders.html?${params.toString()}`;
+      const path = location.hostname.endsWith(".servehotels.xyz") ? "./staff-orders" : "./staff-orders.html";
+      const target = `${path}?${params.toString()}`;
       const fallbackLink = document.getElementById("kdsFallbackLink");
       if (fallbackLink) fallbackLink.href = target;
       window.location.replace(target);

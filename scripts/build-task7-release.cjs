@@ -53,6 +53,33 @@ function replaceMeta(source,name,value,required,preserve=false){
 }
 // Version local script/style references with their source bytes. Resolve
 // exclusively from the reviewed release list, never arbitrary HTML paths.
+// Inline only fixed, reviewed release files. verifyRelease reproduces this
+// transformation and hashes the actual delivered bytes on both platforms.
+function inlineStartup(html, page, root, files) {
+  function asset(name) {
+    if (!files.includes(name)) throw fail("TASK7_STARTUP_FILE_MISSING");
+    const text=fs.readFileSync(path.join(root,name),"utf8");
+    if (/<\/(?:script|style)\b/i.test(text)) throw fail("TASK7_UNSAFE_INLINE_ASSET");
+    return text;
+  }
+  function script(name) {
+    return '<script data-bundled>'+asset(name)+'</script>';
+  }
+  if (page==="index.html" && html.includes("<!-- PUBLIC_RUNTIME -->")) {
+    return html.replace(/<script src="js\/(?:app-config|data-loader)\.js\?v=[a-f0-9]{16}" defer><\/script>/g,"")
+      .replace("<!-- PUBLIC_RUNTIME -->",()=>script("js/app-config.js")+script("js/data-loader.js"));
+  }
+  if (page!=="saas/index.html" || !html.includes("./bootstrap.js?v=")) return html;
+  // Inline at the end of the body so the complete DOM exists before startup.
+  const scripts=["saas/core.js","saas/domain-observation.js","saas/provider-billing.js",
+    "js/app-config.js","saas/bootstrap.js"].map(script).join("\n")+
+    '\n<script>"use strict";if(window.workspaceConfigReady){\n'+asset("saas/workspace.js")+'\n}</script>';
+  return html.replace(/<link rel="preload" [^>]+ as="script">/g,"")
+    .replace(/<link rel="stylesheet" href="\.\/([a-z-]+\.css)\?v=[a-f0-9]{16}">/g,
+      (_,name)=>"<style>"+asset("saas/"+name)+"</style>")
+    .replace(/<script src="\.\/[a-z-]+\.js\?v=[a-f0-9]{16}" defer><\/script>/g,"")
+    .replace("</body>",()=>scripts+"\n</body>");
+}
 function stamp(source,page,config,root,files){
   source=source.replace(/\b(src|href)="([^"?#]+\.(?:css|js))"/g,(tag,attr,link)=>{
     if(link.includes(":") || link.startsWith("/"))return tag;
@@ -66,7 +93,7 @@ function stamp(source,page,config,root,files){
   if(config.backendBaseUrl.startsWith("https://")) {
     result=result.replace("</head>",'  <link rel="preconnect" crossorigin href="'+new URL(config.backendBaseUrl).origin+'">\n</head>');
   }
-  if(page==="saas/index.html")return result;
+  if(page==="saas/index.html")return inlineStartup(result,page,root,files);
   result=replaceMeta(result,"app-contact-sheet-url",config.contactSheetUrl,page==="index.html");
   // A preserve policy still requires the reviewed tag contract, then retains
   // each page's exact value/markup. Blank values must not become false/defaults.
@@ -77,7 +104,7 @@ function stamp(source,page,config,root,files){
       else result=replaceMeta(result,POLICY_META[index],String(value),true);
     }else result=replaceMeta(result,POLICY_META[index],String(config.policies[key]),POLICY_PAGES.has(page),config.policies[key]==="preserve");
   });
-  return result;
+  return inlineStartup(result,page,root,files);
 }
 const privateName=name=>name.startsWith(".")||/^(?:node_modules|scripts|tests|dist|coverage|credentials.*|package(?:-lock)?\.json|Thumbs\.db)$/i.test(name)||/\.(?:map|log|key|pem|pfx|p12|dump|backup|bak)$/i.test(name);
 const publicExtension=name=>/\.(?:css|js|json|png|jpg|jpeg|jfif|webp|svg|gif|ico|avif|woff2?|ttf|eot|mp4|webm|pdf)$/i.test(name)||/\.LICENSE\.md$/i.test(name);

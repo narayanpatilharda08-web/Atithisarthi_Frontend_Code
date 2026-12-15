@@ -17,10 +17,29 @@
   <meta property="og:description" content="Discover hotel dining, menus, reservations, gallery, reviews, and contact details for your selected hotel." />
   <meta property="og:type" content="website" />
   <link rel="icon" href="data:," />
-  <link rel="preload" as="style" href="css/style.css" />
-  <link rel="preload" as="script" href="js/app-config.js" />
-  <link rel="preload" as="script" href="js/data-loader.js" />
-  <link rel="preload" as="script" href="js/main.js" />
+  <style>
+    body {margin:0}
+    body.app-booting #eventsCards {display:none}
+    body.app-booting #pageShell {visibility:hidden}
+    #platformHome {display:none}
+    .platform-home body {margin:0;background:#1a1a1a;color:#fbf8f3;font:16px/1.5 system-ui,sans-serif}
+    .platform-home body > :not(#platformHome) {display:none!important}
+    .platform-home #platformHome {display:grid;place-content:center;text-align:center;min-height:100svh;padding:0 24px}
+    #platformHome nav {display:flex;justify-content:center;flex-wrap:wrap;gap:20px}
+    #platformHome a {color:inherit;padding:10px}
+    #platformHome h1 {font:500 2.5rem Georgia,serif;margin:0}
+  </style>
+  <script>
+    // www without a query is the platform entry. QR and hotel links retain
+    // the normal host resolver and must never infer a hotel from storage.
+    if (location.hostname === "www.servehotels.xyz" && !location.search) {
+      document.documentElement.classList.add("platform-home");
+      document.title = "ServeHotels";
+    }
+  </script>
+  <template id="hotelResources">
+  <link rel="preload" as="script" href="js/main.js" fetchpriority="high" />
+  <link rel="stylesheet" href="css/style.css" fetchpriority="high" />
 
   <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -30,9 +49,27 @@
   <!-- Icons -->
   <link rel="stylesheet" media="print" onload="this.media='all'" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" />
 
-  <link rel="stylesheet" href="css/style.css" />
+  </template>
+
 </head>
 <body class="public-home-page app-booting">
+  <main id="platformHome">
+    <h1>ServeHotels</h1>
+    <p>For reservations and dining, open your hotel’s own website.</p>
+    <nav><a href="/staff-orders">Staff sign in</a><a href="/admin">Administrator sign in</a></nav>
+  </main>
+  <script>
+    if (document.documentElement.classList.contains("platform-home")) {
+      document.body.className = "platform-entry";
+    }
+  </script>
+  <!-- PUBLIC_RUNTIME -->
+  <script>
+    if (!document.documentElement.classList.contains("platform-home")) {
+      document.head.append(document.getElementById("hotelResources").content);
+    }
+  </script>
+  <template id="publicHotelShell">
   <a class="skip-link" href="#mainContent">Skip to main content</a>
 
   <!-- ─── CUSTOM CURSOR ─────────────────────────────────── -->
@@ -1064,16 +1101,29 @@
 
   </div>
 
-  <!-- <script src="js/data.js"></script> -->
-  <script src="js/three-scene.js" defer></script>
-  <script src="js/app-config.js" defer></script>
-  <script src="js/data-loader.js" defer></script>
-  <script src="js/review-avatar.js" defer></script>
-  <script src="js/assistant-action-bridge.js" defer></script>
-  <script src="js/main.js" defer></script>
+  </template>
+  <template id="publicHotelScripts">
+    <script src="js/app-config.js" defer></script>
+    <script src="js/data-loader.js" defer></script>
+    <script src="js/three-scene.js" defer></script>
+    <script src="js/review-avatar.js" defer></script>
+    <script src="js/assistant-action-bridge.js" defer></script>
+    <script src="js/main.js" defer></script>
+  </template>
+  <script>
+    if (!document.documentElement.classList.contains("platform-home")) {
+      document.body.append(document.getElementById("publicHotelShell").content);
+      for (const source of document.getElementById("publicHotelScripts").content.querySelectorAll("script")) {
+        const script = document.createElement("script");
+        script.async = false;
+        script.src = source.getAttribute("src");
+        document.head.append(script);
+      }
+    }
+  </script>
   <script>
     // Also recover when a deferred script fails before DOMContentLoaded.
-    const bootLimit = setTimeout(() => {
+    const bootLimit = !document.body.classList.contains("app-booting") ? null : setTimeout(() => {
       if (!document.body.classList.contains("app-booting")) return;
       const loader = document.getElementById("loader");
       if (!loader) return;

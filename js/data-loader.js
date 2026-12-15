@@ -1293,9 +1293,9 @@ async function loadAppData({
   includeGallery = true,
   includeTestimonials = true
 } = {}) {
-  const hostLookup = initialHostLookup;
-  initialHostLookup = null;
-  const hotelSlug = await (hostLookup || resolveHotelSlug());
+  const initial = initialPublicData;
+  initialPublicData = null;
+  const hotelSlug = await (initial?.lookup || resolveHotelSlug());
   const host = window.location.hostname;
   const localRuntime = isLocalhost(host);
   const queryHotelSlug = normalizeHotelSlug(getHotelSlugFromQuery());
@@ -1306,10 +1306,7 @@ async function loadAppData({
   let menuResult;
 
   try {
-    [hotelResult, menuResult] = await Promise.all([
-      fetchJsonWithRetry(`${PUBLIC_API_BASE}/hotel/${hotelSlug}`, STARTUP_FETCH_OPTIONS),
-      fetchJsonWithRetry(`${PUBLIC_API_BASE}/menu/${hotelSlug}`, STARTUP_FETCH_OPTIONS)
-    ]);
+    [hotelResult, menuResult] = await (initial?.content || loadHotelAndMenu(hotelSlug));
   } catch (error) {
     const shouldClearRememberedLocalSlug =
       localRuntime &&
@@ -1420,11 +1417,20 @@ async function loadAppData({
   return window.APP_STATE;
 }
 
-// Resolve the host while the deferred rendering scripts arrive. Leave secure
-// QR exchange and local selection on their existing, explicit startup path.
-let initialHostLookup =
-  typeof document !== "undefined" &&
-  (document.body?.classList?.contains("public-home-page") || document.body?.classList?.contains("menu-page")) &&
-  !isLocalhost(window.location.hostname) && !getOpaqueQrTokenFromQuery()
-    ? resolveHotelSlug() : null;
-initialHostLookup?.catch(() => {}); // loadAppData handles the original rejection.
+function loadHotelAndMenu(slug) {
+  return Promise.all([
+    fetchJsonWithRetry(PUBLIC_API_BASE + "/hotel/" + slug, STARTUP_FETCH_OPTIONS),
+    fetchJsonWithRetry(PUBLIC_API_BASE + "/menu/" + slug, STARTUP_FETCH_OPTIONS)
+  ]);
+}
+
+// Resolve only the current host. No cross-page caches or speculative QR exchanges.
+let initialPublicData = null;
+if (typeof document !== "undefined" &&
+    (document.body?.classList?.contains("public-home-page") || document.body?.classList?.contains("menu-page")) &&
+    !isLocalhost(window.location.hostname) && !getOpaqueQrTokenFromQuery()) {
+  const lookup = resolveHotelSlug();
+  const content = lookup.then(loadHotelAndMenu);
+  content.catch(() => {}); // loadAppData reports failures when the UI is ready.
+  initialPublicData = {lookup, content};
+}

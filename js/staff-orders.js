@@ -456,7 +456,7 @@ function queueStaffOrderSync() {
       orderSyncRunning = false;
       if (orderSyncPending) queueStaffOrderSync();
     }
-  }, 100);
+  }, shouldStaffSynchronizeKds() && !isStaffActionInProgress() ? 0 : 100);
 }
 
 function scheduleStaffRealtimeReconciliation(cardKey = "") {

@@ -10340,7 +10340,7 @@ async function hydrateSecondaryPublicContent(secondaryDataPromise) {
   initReveal(document.getElementById("testimonials"));
 }
 
-document.addEventListener("DOMContentLoaded", async () => {
+async function startPublicHotel() {
   try {
     const isMenuPage = document.body.classList.contains("menu-page");
     const queryHotelSlug =
@@ -10416,4 +10416,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     markAppReady();
     renderLocalBootFailureBanner(error);
   }
-});
+}
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", startPublicHotel, {once:true});
+} else {
+  void startPublicHotel();
+}
