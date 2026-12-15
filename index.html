@@ -20,8 +20,12 @@
   <style>
     body {margin:0}
     body.app-booting #eventsCards {display:none}
-    body.app-booting #pageShell {visibility:hidden}
-    body.app-booting #pageShell img[loading="lazy"] {display:none!important}
+    /* The menu, reservation and gallery are siblings of the page shell. */
+    body.app-booting > :not(#loader) {visibility:hidden}
+    body.app-booting img[loading="lazy"] {display:none!important}
+    body.app-booting #loader {position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--charcoal,#1a1a1a);z-index:var(--z-loader,1200)}
+    body.app-booting .loader-inner {text-align:center}
+    body.app-booting .loader-tagline {margin:0;font:300 .85rem var(--font-body,sans-serif);letter-spacing:.2em;text-transform:uppercase;color:rgba(255,255,255,.4)}
     /* Reserve space for the offer until the browser knows its real proportions. */
     @media (min-width:861px) { #hotelPopupImage {aspect-ratio:auto 1} }
     #platformHome {display:none}
