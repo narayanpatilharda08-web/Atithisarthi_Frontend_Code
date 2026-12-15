@@ -1350,23 +1350,12 @@ async function loadAppData({
         })
     : Promise.resolve([]);
 
-  const popupNotificationPromise = fetchJson(`${PUBLIC_API_BASE}/popup-notification/${hotelSlug}`)
-    .then((notificationResult) =>
-      normalizePopupNotifications(
-        Array.isArray(notificationResult.notifications)
-          ? notificationResult.notifications
-          : notificationResult.notification
-            ? [notificationResult.notification]
-            : []
-      )
-    )
-    .catch((error) => {
-      console.warn(
-        "Failed to load popup notification data. Falling back to no popup notifications.",
-        error
-      );
-      return [];
-    });
+  // Let the active promotion render independently of gallery and review reads.
+  const popupNotificationPromise = initial?.promotions || loadPublicNotifications(hotelSlug);
+  window.APP_POPUP_READY = popupNotificationPromise.then(notifications => {
+    window.APP_STATE.popupNotifications = notifications;
+    window.APP_STATE.popupNotification = notifications[0] || null;
+  });
 
   const secondaryDataPromise = Promise.all([
     galleryPromise,
@@ -1375,8 +1364,6 @@ async function loadAppData({
   ]).then(([gallery, testimonials, popupNotifications]) => {
     window.APP_STATE.gallery = gallery;
     window.APP_STATE.testimonials = testimonials;
-    window.APP_STATE.popupNotifications = popupNotifications;
-    window.APP_STATE.popupNotification = popupNotifications[0] || null;
     window.APP_STATE.secondaryDataReady = true;
     document.dispatchEvent(
       new CustomEvent("app:secondary-ready", {
@@ -1417,6 +1404,26 @@ async function loadAppData({
   return window.APP_STATE;
 }
 
+function loadPublicNotifications(hotelSlug) {
+  return fetchJson(`${PUBLIC_API_BASE}/popup-notification/${hotelSlug}`)
+    .then((notificationResult) =>
+      normalizePopupNotifications(
+        Array.isArray(notificationResult.notifications)
+          ? notificationResult.notifications
+          : notificationResult.notification
+            ? [notificationResult.notification]
+            : []
+      )
+    )
+    .catch((error) => {
+      console.warn(
+        "Failed to load popup notification data. Falling back to no popup notifications.",
+        error
+      );
+      return [];
+    });
+}
+
 function loadHotelAndMenu(slug) {
   return Promise.all([
     fetchJsonWithRetry(PUBLIC_API_BASE + "/hotel/" + slug, STARTUP_FETCH_OPTIONS),
@@ -1432,5 +1439,7 @@ if (typeof document !== "undefined" &&
   const lookup = resolveHotelSlug();
   const content = lookup.then(loadHotelAndMenu);
   content.catch(() => {}); // loadAppData reports failures when the UI is ready.
-  initialPublicData = {lookup, content};
+  // Do not start any hotel-specific request until the hostname is authorized.
+  const promotions = lookup.then(loadPublicNotifications, () => []);
+  initialPublicData = {lookup, content, promotions};
 }

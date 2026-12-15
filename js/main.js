@@ -1825,6 +1825,7 @@ const HotelPopupNotificationModal = (() => {
 
     const imageUrl = normalizeImagePath(notification.imageUrl || "");
     if (imageUrl && mediaWrap && image) {
+      image.fetchPriority = "high";
       image.src = imageUrl;
       image.alt = notificationTitle;
       mediaWrap.hidden = false;
@@ -10335,7 +10336,6 @@ async function hydrateSecondaryPublicContent(secondaryDataPromise) {
   renderGallerySection();
   GalleryLightbox.init();
   renderTestimonialsSection(window.APP_STATE?.testimonials || []);
-  HotelPopupNotificationModal.renderFromState();
   initReveal(document.getElementById("gallery"));
   initReveal(document.getElementById("testimonials"));
 }
@@ -10364,7 +10364,9 @@ async function startPublicHotel() {
     applySectionVisibilityFromState();
     const publicRoomsPromise = initPublicRoomsSection();
     HotelPopupNotificationModal.bind();
-    HotelPopupNotificationModal.renderFromState();
+    void Promise.resolve(window.APP_POPUP_READY).then(() => {
+      HotelPopupNotificationModal.renderFromState();
+    });
     bindReservationForm();
     bindEventInquiryForm();
     bindTestimonialReviewForm();
