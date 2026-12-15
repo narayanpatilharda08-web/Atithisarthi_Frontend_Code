@@ -415,7 +415,7 @@ const staffRealtimePendingCards = new Set();
 const staffRealtimeReceivedEventIds = new Set();
 
 function getStaffRealtimeStreamUrl() {
-  return `${STAFF_API_BASE}/notifications/stream`;
+  return STAFF_API_BASE + "/notifications/stream" + (isStaffKdsDisplayMode() ? "?kitchen=1" : "");
 }
 
 // Send only an invalidation, never an order, token or customer information.
@@ -13957,6 +13957,70 @@ async function loadStaffOrders({ silent = false } = {}) {
   }
 }
 
+function applyKitchenBoard(result, previousOrders, silent) {
+  const nextOrders = Array.isArray(result.orders) ? result.orders : [];
+  const nextCounts =
+    result.countsByKitchenStatus &&
+    typeof result.countsByKitchenStatus === "object" &&
+    !Array.isArray(result.countsByKitchenStatus)
+      ? result.countsByKitchenStatus
+      : getStaffKdsStatusCounts(nextOrders);
+  const freshOrders = silent ? getNewStaffRecords(previousOrders, nextOrders) : [];
+  const serverTime = Date.parse(result.serverTime || "");
+  if (Number.isFinite(serverTime)) STAFF_STATE.kdsServerClockOffsetMs = serverTime - Date.now();
+  STAFF_STATE.kdsCapabilities = result.capabilities || STAFF_STATE.kdsCapabilities;
+  STAFF_STATE.kdsConsecutiveFailures = 0;
+
+  if (freshOrders.length) {
+    markStaffKdsFreshOrders(freshOrders);
+    handleStaffFreshRecords("kds", freshOrders, {
+      playSound: true,
+      showBrowserAlert: true
+    });
+  }
+
+  const renderSignature = JSON.stringify(nextOrders.map((order) => [order.kdsTicketId || order.id, order.version, order.roundVersion, order.effectiveKitchenStatus, order.updatedAt]));
+  const shouldRender = !silent || renderSignature !== STAFF_STATE.kdsRenderSignature;
+  STAFF_STATE.kdsOrders = nextOrders;
+  STAFF_STATE.kdsCounts = nextCounts;
+  STAFF_STATE.kdsOrdersLoaded = true;
+  applyStaffKdsDefaultVisibility();
+  updateStaffViewTabCounts();
+  renderStaffKdsSummary(nextCounts);
+  syncStaffKdsFilterControls();
+  if (shouldRender) {
+    STAFF_STATE.kdsRenderSignature = renderSignature;
+    renderCurrentStaffKds();
+  }
+  setStaffSectionLastUpdated("#staffKdsLastUpdated", getStaffLastUpdatedLabel());
+  setStaffKdsLiveStatus("Kitchen live", "live");
+}
+
+// Only merge into a fully loaded display for the currently signed-in hotel.
+// Never replace a newer ticket or interrupt an action in progress.
+function applyLiveKitchenChange(event) {
+  if (!event.kitchen || !getStaffToken() || !isStaffKdsDisplayMode() ||
+      !STAFF_STATE.kdsOrdersLoaded || !canStaffUseFeature("food") ||
+      event.hotelScope !== STAFF_STATE.staffUser?.hotelSlug || isStaffActionInProgress()) return false;
+  const {orderId, tickets} = event.kitchen;
+  if (!orderId || !Array.isArray(tickets) || !tickets.length ||
+      tickets.some(ticket => String(ticket?.id) !== orderId || !Array.isArray(ticket.items))) return false;
+  const previous = STAFF_STATE.kdsOrders || [];
+  const sameOrder = previous.filter(ticket => String(ticket.id) === orderId);
+  if (sameOrder.some(old => Number(old.version) > Number(tickets[0].version))) return false;
+  // A full refresh may contain other pending changes. Let it reconcile normally.
+  if (staffKdsRequestController) return false;
+  const others = previous.filter(ticket => String(ticket.id) !== orderId);
+  if (others.length + tickets.length > 120) return false;
+  const orders = [...tickets, ...others].sort((a,b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  applyKitchenBoard({orders},previous,true);
+  if (!previous.length) {
+    markStaffKdsFreshOrders(tickets);
+    handleStaffFreshRecords("kds", tickets, {playSound:true,showBrowserAlert:true});
+  }
+  return true;
+}
+
 async function loadStaffKdsOrders({ silent = false } = {}) {
   const previousOrders = STAFF_STATE.kdsOrders;
   if (staffKdsRequestController) staffKdsRequestController.abort();
@@ -13980,42 +14044,8 @@ async function loadStaffKdsOrders({ silent = false } = {}) {
       `${STAFF_API_BASE}/kds/orders?${params.toString()}`,
       { signal: requestController.signal }
     );
-    const nextOrders = Array.isArray(result.orders) ? result.orders : [];
-    const nextCounts =
-      result.countsByKitchenStatus &&
-      typeof result.countsByKitchenStatus === "object" &&
-      !Array.isArray(result.countsByKitchenStatus)
-        ? result.countsByKitchenStatus
-        : getStaffKdsStatusCounts(nextOrders);
-    const freshOrders = silent ? getNewStaffRecords(previousOrders, nextOrders) : [];
-    const serverTime = Date.parse(result.serverTime || "");
-    if (Number.isFinite(serverTime)) STAFF_STATE.kdsServerClockOffsetMs = serverTime - Date.now();
-    STAFF_STATE.kdsCapabilities = result.capabilities || STAFF_STATE.kdsCapabilities;
-    STAFF_STATE.kdsConsecutiveFailures = 0;
-
-    if (freshOrders.length) {
-      markStaffKdsFreshOrders(freshOrders);
-      handleStaffFreshRecords("kds", freshOrders, {
-        playSound: true,
-        showBrowserAlert: true
-      });
-    }
-
-    const renderSignature = JSON.stringify(nextOrders.map((order) => [order.kdsTicketId || order.id, order.version, order.roundVersion, order.effectiveKitchenStatus, order.updatedAt]));
-    const shouldRender = !silent || renderSignature !== STAFF_STATE.kdsRenderSignature;
-    STAFF_STATE.kdsOrders = nextOrders;
-    STAFF_STATE.kdsCounts = nextCounts;
-    STAFF_STATE.kdsOrdersLoaded = true;
-    applyStaffKdsDefaultVisibility();
-    updateStaffViewTabCounts();
-    renderStaffKdsSummary(nextCounts);
-    syncStaffKdsFilterControls();
-    if (shouldRender) {
-      STAFF_STATE.kdsRenderSignature = renderSignature;
-      renderCurrentStaffKds();
-    }
-    setStaffSectionLastUpdated("#staffKdsLastUpdated", getStaffLastUpdatedLabel());
-    setStaffKdsLiveStatus("Kitchen live", "live");
+    if (staffKdsRequestController !== requestController || requestController.signal.aborted) return;
+    applyKitchenBoard(result, previousOrders, silent);
   } catch (error) {
     if (error?.name === "AbortError") return;
     console.error("Staff KDS orders load failed:", error);
@@ -16921,7 +16951,9 @@ window.addEventListener("staff:realtime-event", (event) => {
     staffRealtimeReceivedEventIds.delete(staffRealtimeReceivedEventIds.values().next().value);
   }
   if (liveEvent.hotelScope && liveEvent.hotelScope !== STAFF_STATE.staffUser?.hotelSlug) return;
-  if (liveEvent.eventType === "order_changed") queueStaffOrderSync();
+  if (liveEvent.eventType === "order_changed") {
+    if (!applyLiveKitchenChange(liveEvent)) queueStaffOrderSync();
+  }
   else scheduleStaffRealtimeReconciliation(cardKey);
 });
 

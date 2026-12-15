@@ -37,8 +37,18 @@
       document.title = "ServeHotels";
     }
   </script>
+  <template id="hotelPreloads">
+    <link rel="preload" as="style" href="css/style.css" fetchpriority="high" />
+    <link rel="preload" as="script" href="js/main.js" fetchpriority="high" />
+    <link rel="preload" as="script" href="js/review-avatar.js" />
+    <link rel="preload" as="script" href="js/assistant-action-bridge.js" />
+  </template>
+  <script>
+    if (!document.documentElement.classList.contains("platform-home")) {
+      document.head.append(document.getElementById("hotelPreloads").content);
+    }
+  </script>
   <template id="hotelResources">
-  <link rel="preload" as="script" href="js/main.js" fetchpriority="high" />
   <link rel="stylesheet" href="css/style.css" fetchpriority="high" />
 
   <!-- Fonts -->
@@ -1115,7 +1125,8 @@
       document.body.append(document.getElementById("publicHotelShell").content);
       for (const source of document.getElementById("publicHotelScripts").content.querySelectorAll("script")) {
         const script = document.createElement("script");
-        script.async = false;
+        // The optional WebGL decoration can start before or after app:ready.
+        script.async = source.getAttribute("src").startsWith("js/three-scene.js");
         script.src = source.getAttribute("src");
         document.head.append(script);
       }
