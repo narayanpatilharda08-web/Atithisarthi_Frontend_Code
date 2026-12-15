@@ -54,6 +54,7 @@
   }
   function safeError(error) {
     const code = String(error?.code || "");
+    if (error?.status === 429) return "Too many requests. Wait up to 15 minutes before retrying. Your saved steps are preserved.";
     if (error?.status === 503) return "The SaaS control plane is disabled or its local database is not ready. Existing hotel operations are unaffected.";
     if (error?.status === 401) return "Your administrator session needs renewal. Open the existing admin workspace and sign in again.";
     if (error?.status === 403) return "Your session is not authorized for this action. Review administrator access and any required security confirmation.";

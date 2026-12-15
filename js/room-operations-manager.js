@@ -54,6 +54,9 @@ function syncProfessionalRoomNavigation(view, { historyMode = "push" } = {}) {
 
 function showProfessionalRoomView(view, { historyMode = "push", focus = true } = {}) {
   const allowed = ["home", "daily", "availability", "bookings", "booking", "housekeeping", "maintenance", "service", "inventory", "configuration", "reports"];
+  if (!canStaffUseFeature("rooms")) return;
+  if (view === "reports" && !canStaffUseFeature("room_reports")) view = "home";
+  if (view === "service" && !canStaffUseFeature("room_service")) view = "home";
   const managerOnly = ["inventory", "configuration", "reports"];
   const safeView = allowed.includes(view) && (!managerOnly.includes(view) || isStaffManagerSession()) ? view : "home";
   const legacyViews = ["home", "availability", "bookings", "booking", "service"];
@@ -193,7 +196,21 @@ function renderProfessionalRoomConfiguration(data) {
   setValue("staffRoomInvoiceTypeInput", settings.invoice_type || "guest_folio");
   setValue("staffRoomRoundingInput", settings.rounding_rule || "half_up");
   const taxSettingsForm = document.getElementById("staffRoomTaxSettingsForm");
-  if (taxSettingsForm) taxSettingsForm.dataset.expectedVersion = settings.version || "";
+  if (taxSettingsForm) {
+    taxSettingsForm.dataset.expectedVersion = settings.version || "";
+    let note = taxSettingsForm.querySelector("[data-room-tax-status]");
+    if (!note) {
+      note = document.createElement("p");
+      note.setAttribute("data-room-tax-status", "");
+      note.setAttribute("role", "status");
+      note.className = "staff-status";
+      taxSettingsForm.querySelector("h5")?.after(note);
+    }
+    note.textContent = tax.schemaReady === false ? "Room GST configuration is unavailable." :
+      settings.is_configured !== true ? "Not configured. Review and save these settings before booking, even when GST is disabled." :
+      settings.gst_enabled ? "Settings saved. Verify an active rule covers the stay dates and rates." :
+      "Settings saved. Room GST is disabled.";
+  }
   const target = document.getElementById("staffRoomConfigurationContent");
   if (target) target.innerHTML = [
     professionalConfigSection("Floors", floors.map((item) => row(item.floor_name, item.floor_code, "floor", item))),

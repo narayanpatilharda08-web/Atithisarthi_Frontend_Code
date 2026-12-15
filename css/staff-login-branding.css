@@ -44,6 +44,7 @@ body:not(.is-staff-dashboard-active) .staff-wrap > .staff-header {
 }
 
 #staffLoginWrap .staff-login-backdrop {
+  overflow: hidden;
   background-image: var(--login-background-image, none);
   background-position: center;
   background-size: cover;

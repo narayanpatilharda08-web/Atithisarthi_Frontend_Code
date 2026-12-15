@@ -213,7 +213,7 @@
   }
   function readinessView(value) {
     const data = value || {}, node = el("div");
-    node.append(el("p", data.configurationReady === true ? "Configuration ready for review." : "Configuration review is incomplete.", "gate-note"));
+    node.append(el("p", data.configurationReady === true ? "Configuration ready for review." : data.subscriptionEligible === false ? "Assign or renew an eligible subscription before approval." : "Configuration review is incomplete.", "gate-note"));
     const list = el("ul", null, "readiness-list"), checks = Array.isArray(data.checks) ? data.checks : [];
     for (const check of checks) { const item = el("li"), copy = el("div"); item.append(el("span", check.ready === true || check.pass === true ? "✓" : "○", "check-icon")); copy.append(el("strong", C.label(check.label || check.name || check.code || check.key))); if (check.message || check.detail) copy.append(el("small", check.message || check.detail)); item.append(copy); list.append(item); }
     if (!checks.length && Array.isArray(data.missingSteps)) {
@@ -245,9 +245,11 @@
     };
     return map[id] || [];
   }
-  async function onboarding() {
+  async function onboarding(detailOnly = false) {
     setHeading("A confident start for every business.", "A resumable setup shaped around the way this property operates.");
-    await loadTenants(); await loadPlans(); await loadSelected();
+    // A step save changes only the selected draft. Manual refresh still reloads both lists.
+    if (!detailOnly) { await loadTenants(); await loadPlans(); }
+    await loadSelected();
     if (!state.selected?.tenant) { const section = panel("Start onboarding", "Create an inactive business draft to begin.", button("+ Add business", createTenant, "")); section.body.append(empty("No business selected", "Create a business or choose a saved draft.")); content.replaceChildren(section.node); return; }
     if (state.selected.tenant.managed === false) { preservedBusiness(); return; }
     const detail = state.selected, tenant = detail.tenant, steps = C.stepsFor(tenant.businessType), saved = Array.isArray(detail.steps) ? detail.steps : [];
@@ -265,11 +267,11 @@
       if (current.id === "readiness") { body.append(readinessView(detail.readiness), button("Run readiness checks", async () => { try { detail.readiness = await command("readiness.get", { tenantId: tenant.tenantId }); renderOnboardingStep(); } catch (error) { message(C.safeError(error), true); } })); return; }
       if (current.id === "activation") { renderLifecycle(body, tenant); return; }
       const existing = saved.find(item => item.step === current.id)?.values || {};
-      if (["rooms", "menu"].includes(current.id)) { body.append(resourceEditor(current.id, existing, tenant, async () => { const index = steps.findIndex(item => item.id === current.id); state.step = steps[Math.min(index + 1, steps.length - 1)].id; await navigate("onboarding"); })); return; }
+      if (["rooms", "menu"].includes(current.id)) { body.append(resourceEditor(current.id, existing, tenant, async () => { const index = steps.findIndex(item => item.id === current.id); state.step = steps[Math.min(index + 1, steps.length - 1)].id; await navigate("onboarding", true); })); return; }
       const fields = stepFields(current.id), form = actionForm(current.name, fields, async values => {
         if (current.id === "domain") values.hostname = values.hostname || "";
         await command("onboarding.save", { tenantId: tenant.tenantId, step: current.id, revision: tenant.revision, values });
-        message(`${current.name} saved. Your draft can be resumed.`); const index = steps.findIndex(item => item.id === current.id); state.step = steps[Math.min(index + 1, steps.length - 1)].id; await navigate("onboarding");
+        message(`${current.name} saved. Your draft can be resumed.`); const index = steps.findIndex(item => item.id === current.id); state.step = steps[Math.min(index + 1, steps.length - 1)].id; await navigate("onboarding", true);
       }, { dialog: false, values: existing, submit: "Save & continue", note: ["rooms", "menu", "staff", "tax"].includes(current.id) ? "These checks review existing property configuration. Use the existing hotel workspace to manage operational records; a checkmark cannot override server readiness evidence." : undefined });
       body.append(form);
       if (current.id === "plan") body.append(el("p", "Saving a plan selection does not accept a subscription contract. Assign reviewed terms in Subscriptions before readiness review.", "section-copy"), button("Review subscription →", () => navigate("subscriptions")));
@@ -305,7 +307,7 @@
   function renderOwner(body, tenant) {
     body.append(el("p", "Assign an active owner identity from this same property, or create an owner using the existing staff PIN identity. This does not grant platform administrator access.", "section-copy"));
     const form = actionForm("Assign owner", [{ name: "ownerId", label: "Existing owner identity", required: true, hint: "The owner must already belong to this property's canonical tenant and property." }, reason], async values => {
-      const result = await mutation("owner.assign", { tenantId: tenant.tenantId, propertyId: C.identity(tenant.propertyId), ownerId: C.identity(values.ownerId), reason: values.reason }, "Assign property owner"); if (result) { message("Owner assignment saved."); await navigate("onboarding"); }
+      const result = await mutation("owner.assign", { tenantId: tenant.tenantId, propertyId: C.identity(tenant.propertyId), ownerId: C.identity(values.ownerId), reason: values.reason }, "Assign property owner"); if (result) { message("Owner assignment saved."); await navigate("onboarding", true); }
     }, { dialog: false, submit: "Assign existing owner" });
     body.append(form, button("Create owner identity", () => {
       const fields = [{ name: "displayName", label: "Owner display name", required: true }, { name: "newPin", label: "New owner PIN", type: "password", required: true, hint: "Uses the existing staff sign-in rules. Share through your approved secure process." }, { name: "password", label: "Administrator password", type: "password", required: true, hint: "Reauthenticate this exact owner-creation action." }];
@@ -313,15 +315,51 @@
       actionForm("Create property owner", fields, async (values, ownerForm) => {
         try { await request("/owners", { tenantId: tenant.tenantId, propertyId: C.identity(tenant.propertyId), displayName: values.displayName, newPin: values.newPin, password: values.password, idempotencyKey: pendingKey }); }
         finally { values.newPin = ""; values.password = ""; for (const input of ownerForm.querySelectorAll('input[type="password"]')) input.value = ""; }
-        message("Owner identity created through the existing property staff system."); dialog.close(); await navigate("onboarding");
+        message("Owner identity created through the existing property staff system."); dialog.close(); await navigate("onboarding", true);
       }, { submit: "Create owner", note: "The PIN and administrator password are used only for this request and are cleared after the response. No notification is sent." });
     }, "secondary small"));
   }
+  function privateOwnerControls(body, tenant) {
+    if (window.location.origin !== "http://localhost:5501" || API !== "http://localhost:5001/api" ||
+        document.querySelector('meta[name="local-owner-test"]')?.content !== "royal-test-01" ||
+        tenant.propertySlug !== "royal-test-01" || tenant.isPubliclyActive !== false) return;
+    const slug = tenant.propertySlug;
+    const section = panel("Private owner access", "Localhost only · Shared Supabase · Public access stays off");
+    const status = el("p", "Start a supervised session for this owner. Saved bookings and orders persist. Access ends with the admin session or after 15 minutes.", "section-copy");
+    status.setAttribute("role","status");
+    const actions = el("div", null, "button-row");
+    const link = el("a", "Open owner login ↗", "button secondary");
+    link.href = "../staff-orders.html?hotel=" + encodeURIComponent(slug);
+    link.target = "_blank"; link.rel = "noopener noreferrer";
+    function start() {
+      actionForm("Start private owner access", [{name:"password",label:"Administrator password",type:"password",required:true}],
+        async (values, form) => {
+          try {
+            const result = await request("/private-owner", {action:"start",slug,password:values.password});
+            status.textContent = "Private access started for " + slug + " until " + new Date(result.expires).toLocaleTimeString() +
+              ". Subscription " + result.status + ". Open owner login and use your owner PIN.";
+            dialog.close(); link.focus();
+          } finally {
+            values.password = ""; form.querySelector('input[type="password"]').value = "";
+          }
+        }, {submit:"Start access",note:"Only the owner of royal-test-01 can use this session. Starting again signs out the previous test session."});
+    }
+    if (tenant.state === "approved_for_test") actions.append(button("Start private access",start,""),link);
+    else status.textContent = "Private login requires approval for the private test simulation.";
+    actions.append(button("Stop private access",async()=>{
+      try { await request("/private-owner",{action:"stop",slug}); status.textContent="Private owner access stopped."; }
+      catch (error) { message(C.safeError(error),true); }
+    }));
+    section.body.append(status,actions);
+    body.append(section.node);
+  }
+
   function renderLifecycle(body, tenant) {
+    privateOwnerControls(body,tenant);
     body.append(el("p", "Configuration review can authorize a private test simulation. Public activation is unavailable until the separate platform, staging, provider and recovery checkpoints are approved.", "gate-note"));
     const fields = [{ name: "state", label: "Requested review state", required: true, options: [["configuring", "Continue configuration"], ["ready_for_review", "Submit for review"], ["approved_for_test", "Approve private test simulation"], ["blocked", "Block pending review"], ["suspended", "Suspend safely"], ["archived", "Archive and retain history"]] }, reason];
     body.append(actionForm("Lifecycle review", fields, async values => {
-      const result = await mutation("lifecycle.transition", { tenantId: tenant.tenantId, revision: tenant.revision, state: values.state, reason: values.reason }, "Confirm lifecycle transition"); if (result) { message("Lifecycle review saved. Public activation remains off."); await navigate("onboarding"); }
+      const result = await mutation("lifecycle.transition", { tenantId: tenant.tenantId, revision: tenant.revision, state: values.state, reason: values.reason }, "Confirm lifecycle transition"); if (result) { message("Lifecycle review saved. Public activation remains off."); await navigate("onboarding", true); }
     }, { dialog: false, submit: "Review transition" }));
   }
   async function plans() {
@@ -347,12 +385,18 @@
     else section.body.append(empty("No contract assigned", "Assign a reviewed plan or configurable trial to this business."));
     const actions = el("div", null, "button-row");
     actions.append(button(subscription ? "Change plan" : "Assign plan", () => {
-      actionForm("Review subscription terms", [{ name: "planVersionId", label: "Plan version", required: true, options: [["", "Choose a plan"], ...state.plans.map(plan => [plan.planVersionId, `${plan.name || plan.code} · ${C.currency(plan.amountMinor, plan.currency)}`])] }, { name: "mode", label: "Access mode", options: ["trial", "paid", "complimentary"] }, reason], async values => { const result = await mutation(subscription ? "subscriptions.change" : "subscriptions.assign", { tenantId: tenant.tenantId, ...values }, "Confirm subscription terms"); if (result) await navigate("subscriptions"); });
+      actionForm("Review subscription terms", [{ name: "planVersionId", label: "Plan version", required: true, options: [["", "Choose a plan"], ...state.plans.filter(plan => !plan.retiredAt).map(plan => [plan.planVersionId, `${plan.name || plan.code} · ${C.currency(plan.amountMinor, plan.currency)}`])] }, { name: "mode", label: "Access mode", options: ["trial", "paid", "complimentary"] }, reason], async values => { const result = await mutation(subscription ? "subscriptions.change" : "subscriptions.assign", { tenantId: tenant.tenantId, ...values }, "Confirm subscription terms"); if (result) await navigate("subscriptions"); });
     }, ""), button("Extend trial", () => actionForm("Audited trial extension", [{ name: "until", label: "New trial end (UTC)", required: true, placeholder: "2026-12-03T00:00:00Z", hint: "Must extend the current trial; server time and configured limits apply." }, reason], async values => { const result = await mutation("trials.extend", { tenantId: tenant.tenantId, ...values }, "Extend trial"); if (result) await navigate("subscriptions"); })), button("Create SaaS invoice", () => actionForm("Create SaaS invoice", [], async () => { await command("invoices.create", { tenantId: tenant.tenantId, periodKey: "initial" }); dialog.close(); message("Independent SaaS invoice recorded. No payment was charged."); await navigate("subscriptions"); }, { note: "The server invoices the accepted contract's immutable initial period. Repeated requests reuse the same invoice; no client amount or arbitrary invoice period is accepted." })), button("Record invoice credit", () => actionForm("Credit finalized SaaS invoice", [{ name: "invoiceId", label: "SaaS invoice identity", required: true }, { name: "amountMinor", label: "Credit amount in paise", type: "number", min: 1, required: true }, reason], async values => { const result = await mutation("invoices.credit", { tenantId: tenant.tenantId, ...values }, "Record invoice credit"); if (result) { message("Credit recorded without rewriting the original invoice."); await navigate("subscriptions"); } })));
     if (subscription && !PROVIDER_BILLING_ENABLED) actions.append(button("Cancel renewal", () => actionForm("Cancel subscription renewal", [reason], async values => { const result = await mutation("subscriptions.cancel", { tenantId: tenant.tenantId, ...values }, "Cancel renewal"); if (result) await navigate("subscriptions"); }, { note: "Cancellation preserves accepted financial records and ongoing hotel completion obligations." })));
     if (PROVIDER_BILLING_ENABLED && typeof window.ServeSaasProviderBilling?.mount === "function") actions.append(button("TEST provider billing", () => openProviderBilling(tenant, subscription?.contractId, state.navigationGeneration)));
     section.body.append(actions, el("p", "Paid renewal, provider reconciliation and recurring mandate acceptance require independent TEST provider evidence. This workspace never initiates a charge.", "gate-note"));
     const invoices = panel("SaaS invoice history", "Independent immutable invoice identities; credits preserve the original record."); invoices.body.replaceWith(table(["Invoice", "Created", "Net", "Tax", "Total"], state.selected.invoices || [], invoice => [nameCell(invoice.number, invoice.invoiceId), invoice.createdAt, C.currency(invoice.amountMinor, invoice.currency), C.currency(invoice.taxMinor, invoice.currency), C.currency(invoice.totalMinor, invoice.currency)])); content.append(invoices.node);
+    if (subscription?.paymentHistory?.length) {
+      const history = panel("SaaS payment history", "Test evidence only. No money moved.");
+      history.body.replaceWith(table(["Invoice", "Recorded", "Amount", "Status"], subscription.paymentHistory,
+        entry => [entry.invoiceId, entry.createdAt, C.currency(entry.amountMinor, entry.currency), badge(entry.status)]));
+      content.append(history.node);
+    }
   }
   function disposeProviderBilling(closeDialog = false) {
     const active = activeProviderBilling; activeProviderBilling = null;
@@ -443,13 +487,13 @@
     const data = await command("audit.list", state.selectedId ? { tenantId: state.selectedId } : {}), rows = Array.isArray(data.events) ? data.events : data.audit || [];
     section.body.replaceWith(table(["When", "Operation", "Actor", "Scope", "Outcome"], rows, event => [event.createdAt || event.timestamp, C.label(event.operation), event.actorId || event.actor || "Recorded actor", event.tenantId || "Platform", badge(event.outcome || "recorded")])); content.replaceChildren(scopeSelector(() => navigate("audit")), section.node);
   }
-  async function navigate(view) {
+  async function navigate(view, detailOnly = false) {
     state.navigationGeneration++;
     disposeDomainObservation(true);
     state.view = view; state.loading = true; content.setAttribute("aria-busy", "true");
     for (const item of document.querySelectorAll(".nav-item")) { item.disabled = true; if (item.dataset.view === view) item.setAttribute("aria-current", "page"); else item.removeAttribute("aria-current"); }
     document.getElementById("refresh").disabled = true;
-    try { await ({ overview, tenants, onboarding, plans, subscriptions, domains, usage, support, audit }[view] || overview)(); if (notice.textContent === "Loading platform workspace…") message("Local configuration workspace. All live activation paths remain off."); }
+    try { await ({ overview, tenants, onboarding, plans, subscriptions, domains, usage, support, audit }[view] || overview)(detailOnly); if (notice.textContent === "Loading platform workspace…") message("Local configuration workspace. All live activation paths remain off."); }
     catch (error) { message(C.safeError(error), true); const box = empty(error.status === 503 ? "Control plane is safely disabled" : "Workspace unavailable", C.safeError(error)); box.append(el("p", "Existing hotel and restaurant workflows remain available in their normal workspace."), button("Open existing admin", () => { window.location.href = "../admin.html"; }, "secondary")); content.replaceChildren(box); }
     finally { state.loading = false; content.setAttribute("aria-busy", "false"); document.getElementById("refresh").disabled = false; for (const item of document.querySelectorAll(".nav-item")) item.disabled = false; }
   }

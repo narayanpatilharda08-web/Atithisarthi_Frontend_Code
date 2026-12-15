@@ -19,9 +19,14 @@ const STAFF_BASE_API =
   window.APP_RUNTIME_CONFIG?.API_BASE_URL || getDefaultStaffApiBaseUrl();
 const STAFF_API_BASE = `${STAFF_BASE_API}/staff`;
 
+function isPrivateOwnerCheckout() {
+  return privateOwnerTab && STAFF_STATE.staffUser?.hotelSlug === "royal-test-01" &&
+    STAFF_STATE.staffUser?.privateCheckout === true && isStaffOwnerSession();
+}
+
 function isStaffRoomCombinedCheckoutFrontendEnabled() {
   return (
-    window.APP_RUNTIME_CONFIG?.ROOM_COMBINED_CHECKOUT_FRONTEND_ENABLED === true &&
+    (window.APP_RUNTIME_CONFIG?.ROOM_COMBINED_CHECKOUT_FRONTEND_ENABLED === true || isPrivateOwnerCheckout()) &&
     canStaffUseFeature("combined_billing")
   );
 }
@@ -43,7 +48,10 @@ const STAFF_PAGE_MODE = (() => {
     ? "kds-display"
     : "workspace";
 })();
-const STAFF_TOKEN_KEY = "hotel_platform_staff_token";
+const privateOwnerTab = typeof window !== "undefined" && window.location?.origin === "http://localhost:5501" &&
+  STAFF_API_BASE === "http://localhost:5001/api/staff" &&
+  new URLSearchParams(window.location.search).get("hotel") === "royal-test-01";
+const STAFF_TOKEN_KEY = privateOwnerTab ? "serve_private_owner" : "hotel_platform_staff_token";
 const STAFF_SOUND_ALERT_ENABLED_KEY = "hotel_platform_staff_sound_alert_enabled";
 const STAFF_BROWSER_ALERT_ENABLED_KEY = "hotel_platform_staff_browser_alert_enabled";
 const STAFF_SOUND_ALERT_VOLUME_KEY = "hotel_platform_staff_sound_alert_volume";
@@ -70,6 +78,9 @@ function normalizeStaffFeatureConfig(config = {}) {
 
   return {
     hotelSlug: String(config.hotelSlug || "").trim(),
+    commercialActive: config.commercialActive,
+    canUseWebsite: config.canUseWebsite !== false,
+    canUseQr: config.canUseQr !== false,
     businessType: config.businessType || (
       enableFoodModule && enableRoomModule
         ? "hotel_restaurant"
@@ -373,6 +384,7 @@ const STAFF_VIEW_META = {
   }
 };
 let staffAutoRefreshTimer = null;
+let staffPlanTimer = null;
 let staffAutoRefreshInFlight = false;
 const staffSlowRequestWarningAtByPath = new Map();
 let staffCompactViewport = window.innerWidth <= 1080;
@@ -401,6 +413,47 @@ function getStaffRealtimeStreamUrl() {
   return `${STAFF_API_BASE}/notifications/stream`;
 }
 
+// Send only an invalidation, never an order, token or customer information.
+const staffOrderChannel = typeof BroadcastChannel === "function"
+  ? new BroadcastChannel("servehotels-staff-orders") : null;
+if (staffOrderChannel) staffOrderChannel.onmessage = ({ data }) => {
+  if (data?.hotel && data.hotel === STAFF_STATE.staffUser?.hotelSlug) queueStaffOrderSync();
+};
+let orderSyncTimer = null;
+let orderSyncRunning = false;
+let orderSyncPending = false;
+
+function queueStaffOrderSync() {
+  if (!getStaffToken() || !canStaffUseFeature("food")) return;
+  orderSyncPending = true;
+  if (orderSyncTimer || orderSyncRunning) return;
+  orderSyncTimer = window.setTimeout(async () => {
+    orderSyncTimer = null;
+    if (!getStaffToken()) return;
+    if (isStaffActionInProgress()) return queueStaffOrderSync();
+    orderSyncRunning = true;
+    orderSyncPending = false;
+    try {
+      const jobs = [];
+      if (shouldStaffSynchronizeKds()) jobs.push(loadStaffKdsOrders({silent:true}));
+      else {
+        jobs.push(loadStaffOrders({silent:true}));
+        if (STAFF_STATE.activeView === "table-order" && STAFF_STATE.tableOrderSubview === "tables") {
+          jobs.push(loadStaffTableActivity({silent:true}));
+          if (STAFF_STATE.selectedTableOrderId) jobs.push(loadSelectedStaffTableOrder({silent:true}));
+        }
+        if (STAFF_STATE.activeView === "reports" && isStaffManagerSession()) {
+          jobs.push(loadStaffBusinessReport({silent:true}));
+        }
+      }
+      await Promise.allSettled(jobs);
+    } finally {
+      orderSyncRunning = false;
+      if (orderSyncPending) queueStaffOrderSync();
+    }
+  }, 100);
+}
+
 function scheduleStaffRealtimeReconciliation(cardKey = "") {
   if (cardKey) staffRealtimePendingCards.add(cardKey);
   if (staffRealtimeRefreshTimer) return;
@@ -408,14 +461,10 @@ function scheduleStaffRealtimeReconciliation(cardKey = "") {
     staffRealtimeRefreshTimer = null;
     const pendingCards = new Set(staffRealtimePendingCards);
     staffRealtimePendingCards.clear();
-    await loadStaffNotificationSummary({ silent: true });
-
     if (pendingCards.has("website-orders") || pendingCards.has("qr-orders") || pendingCards.has("staff-orders")) {
-      if (STAFF_STATE.activeView === "dashboard" || STAFF_STATE.activeView === "orders") {
-        await loadStaffOrders({ silent: true });
-      }
-      if (shouldStaffSynchronizeKds()) await loadStaffKdsOrders({ silent: true });
+      queueStaffOrderSync();
     }
+    await loadStaffNotificationSummary({ silent: true });
     if (pendingCards.has("website-room-bookings") && STAFF_STATE.activeView === "rooms") {
       await loadStaffRooms({ silent: true });
       await loadStaffRoomBookings({ silent: true });
@@ -438,6 +487,9 @@ function startStaffRealtimeUpdates() {
 }
 
 function stopStaffRealtimeUpdates() {
+  if (orderSyncTimer) window.clearTimeout(orderSyncTimer);
+  orderSyncTimer = null;
+  orderSyncPending = false;
   window.StaffRealtime?.disconnect();
 }
 
@@ -465,6 +517,7 @@ function getStaffKitchenDisplayUrl() {
   url.search = "";
   url.hash = "";
   url.searchParams.set("mode", "kds-display");
+  if (privateOwnerTab) url.searchParams.set("hotel", "royal-test-01");
   return url.toString();
 }
 
@@ -516,6 +569,9 @@ function getAllowedStaffViews(staffUser = STAFF_STATE.staffUser || {}) {
   const roomViews = new Set(["rooms"]);
 
   return roleViews.filter((view) => {
+    const features = getStaffFeatureConfig(staffUser);
+    if (["inquiries", "contacts", "testimonials"].includes(view)) return features.canUseWebsite;
+    if (view === "table-order" && features.commercialActive === false) return false;
     if (foodViews.has(view)) return canStaffUseFeature("food", staffUser);
     if (roomViews.has(view)) return canStaffUseFeature("rooms", staffUser);
     if (view === "reports") {
@@ -547,20 +603,21 @@ function $(selector) {
 }
 
 function getStaffToken() {
-  return localStorage.getItem(STAFF_TOKEN_KEY) || "";
+  return (privateOwnerTab ? sessionStorage : localStorage).getItem(STAFF_TOKEN_KEY) || "";
 }
 
 function setStaffToken(token) {
-  localStorage.setItem(STAFF_TOKEN_KEY, token);
+  (privateOwnerTab ? sessionStorage : localStorage).setItem(STAFF_TOKEN_KEY, token);
 }
 
 function clearStaffToken() {
-  localStorage.removeItem(STAFF_TOKEN_KEY);
+  (privateOwnerTab ? sessionStorage : localStorage).removeItem(STAFF_TOKEN_KEY);
 }
 
 let staffRefreshPromise = null;
 
 async function refreshStaffAccessToken() {
+  if (privateOwnerTab) return false;
   if (staffRefreshPromise) return staffRefreshPromise;
   staffRefreshPromise = (async () => {
     const response = await fetch(`${STAFF_API_BASE}/refresh`, {
@@ -2280,9 +2337,17 @@ function applyStaffRoleWorkspaceAccess(staffUser = STAFF_STATE.staffUser || {}) 
 
   document.querySelectorAll("[data-staff-requires-feature]").forEach((element) => {
     const requiredFeature = String(element.dataset.staffRequiresFeature || "").trim();
-    element.hidden = !canStaffUseFeature(requiredFeature, staffUser);
+    element.hidden = !canStaffUseFeature(requiredFeature, staffUser) ||
+      (element.id === "staffDashboardNewOrderBtn" && !allowedViews.includes("table-order"));
   });
 
+  const features = getStaffFeatureConfig(staffUser);
+  document.querySelectorAll('[data-staff-room-open-booking],[data-staff-room-open-service],#staffRoomBookingSubmitBtn,#staffRoomServiceSubmitBtn').forEach(element => {
+    element.disabled = features.commercialActive === false;
+  });
+  document.querySelectorAll('[data-professional-room-view="reports"],[data-room-shell-view="reports"]').forEach(element => {
+    element.hidden = !isManager || !features.canUseRoomReports;
+  });
   renderStaffReportsCenter();
 }
 
@@ -7595,8 +7660,8 @@ function buildStaffOrderRoundItemsMarkup(items = [], canViewFinancials = true) {
 }
 
 function buildStaffOrderRoundsMarkup(order = {}) {
-  if (String(STAFF_STATE.selectedTableOrderId || "") !== String(order.id || "")) return "";
   const rounds = getStaffOrderRounds(order);
+  if (!rounds.length && String(STAFF_STATE.selectedTableOrderId || "") !== String(order.id || "")) return "";
   const canViewFinancials = canStaffViewOrderFinancials(order);
   const originalItems = getStaffOrderItems(order).filter((item) => !Number(item?.orderRoundSequence || 0));
   const allRounds = [{
@@ -7622,12 +7687,34 @@ function buildStaffOrderRoundsMarkup(order = {}) {
           </header>
           <p>${escapeHTML(formatOrderDate(round.createdAt))}${round.sequence > 1 ? " · New items only" : " · Original order"}</p>
           ${buildStaffOrderRoundItemsMarkup(round.items, canViewFinancials)}
+          ${round.sequence > 1 && round.status === "ready" && isStaffManagerSession() ?
+            `<button type="button" class="staff-btn secondary" data-staff-kds-update-status data-order-id="${escapeHTML(order.id)}"
+               data-round-sequence="${escapeHTML(round.sequence)}" data-round-version="${escapeHTML(round.version)}"
+               data-kitchen-status="served">Serve Round ${escapeHTML(round.sequence)}</button>` : ""}
           ${round.note ? `<p class="staff-order-note"><strong>Kitchen note:</strong> ${escapeHTML(round.note)}</p>` : ""}
         </article>
       `).join("")}
     </section>
   `;
 }
+
+// The kitchen has a Ready stage even while the order itself is still Preparing.
+function privateRoomServiceStage(order) {
+  if (!isPrivateOwnerCheckout() || !getStaffOrderRoomServiceMeta(order).roomBookingId ||
+      isStaffGatewayControlledOrderStatus(order.status)) return "";
+  const stage = order.effectiveKitchenStatus || order.kitchenStatus || order.status || "new";
+  return ({ accepted: "confirmed", served: "completed" })[stage] || stage;
+}
+
+const ROOM_SERVICE_NEXT_STATUS = Object.freeze({
+  new: ["confirmed", "preparing", "cancelled"],
+  confirmed: ["preparing", "cancelled"],
+  preparing: ["ready", "cancelled"],
+  delayed: ["preparing", "ready", "cancelled"],
+  ready: ["completed"],
+  completed: [],
+  cancelled: []
+});
 
 function buildStaffOrderCard(order = {}) {
   const orderId = order.id || "";
@@ -7640,8 +7727,13 @@ function buildStaffOrderCard(order = {}) {
   const paymentBadgeClass = getStaffPaymentBadgeClass(paymentStatus);
   const billingBadgeClass = getStaffBillingBadgeClass(billingStatus);
   const orderStatus = order.status || "new";
-  const orderStatusLabel = getStaffRecordStatusLabel(orderStatus, "order");
-  const orderStatusBadgeClass = getStaffRecordStatusBadgeClass(orderStatus, "order");
+  const isTable = String(order.orderType || order.order_type) === "dine-in";
+  const pendingRound = isTable && getStaffOrderRounds(order).filter(r => !["served","cancelled"].includes(r.status)).at(-1);
+  const displayStage = privateRoomServiceStage(order) || (pendingRound && pendingRound.status) ||
+    (isTable && order.effectiveKitchenStatus) || orderStatus;
+  const orderStatusLabel = (pendingRound ? "Round " + pendingRound.sequence + " · " : "") +
+    getStaffRecordStatusLabel(displayStage, "order");
+  const orderStatusBadgeClass = getStaffRecordStatusBadgeClass(displayStage, "order");
   const normalizedOrderStatus = normalizeStatus(orderStatus);
   const routeTransferMeta = getStaffRouteTransferMeta(order);
   const paymentExceptionMeta = getStaffOrderPaymentExceptionMeta(orderStatus);
@@ -7651,7 +7743,7 @@ function buildStaffOrderCard(order = {}) {
   const childAddOns = addonMeta.isAddon ? [] : getStaffOrderChildAddOns(order);
   const safeOrderId = escapeHTML(orderId);
   const addonCardClass = addonMeta.isAddon ? " is-addon" : "";
-  const freshOrderCardClass = normalizedOrderStatus === "new" && !addonMeta.isAddon ? " is-new-order" : "";
+  const freshOrderCardClass = displayStage === "new" && !addonMeta.isAddon ? " is-new-order" : "";
   const titlePrefix = addonMeta.isAddon ? `${addonMeta.label} - ` : "";
   const customerIdentity = order.customerName || order.customerPhone || sourceMeta.label;
   const familyActionHint = getStaffOrderFamilyActionHint(order, childAddOns);
@@ -7718,7 +7810,7 @@ function buildStaffOrderCard(order = {}) {
       </div>
 
       <div class="staff-order-quickfacts">
-        ${normalizedOrderStatus === "new" && !addonMeta.isAddon ? '<span class="staff-badge is-alert">Fresh order</span>' : ""}
+        ${displayStage === "new" && !addonMeta.isAddon ? '<span class="staff-badge is-alert">Fresh order</span>' : ""}
         ${addonMeta.isAddon ? `<span class="staff-badge is-addon">Add-on${addonMeta.parentOrderId ? ` for #${escapeHTML(addonMeta.parentOrderId)}` : ""}</span>` : ""}
         <span class="staff-badge${sourceBadgeClass}">${escapeHTML(sourceMeta.label + sourceDetail)}</span>
         <span class="staff-badge is-important">${escapeHTML(roomServiceMeta.visible ? roomServiceMeta.label : tableLabel)}</span>
@@ -7780,7 +7872,7 @@ function buildStaffOrderCard(order = {}) {
                 : ""
             }
           </div>
-          ${buildStaffRecordStatusControls("order", order, STAFF_ORDER_STATUS_OPTIONS)}
+          ${isTable && ["completed","cancelled"].includes(normalizedOrderStatus) ? "" : buildStaffRecordStatusControls("order", order, STAFF_ORDER_STATUS_OPTIONS)}
         </div>
       </details>
     </article>
@@ -8572,7 +8664,15 @@ function buildStaffRecordStatusOptions(statuses = [], selectedStatus = "", type 
 function buildStaffRecordStatusControls(type = "", record = {}, statuses = []) {
   const recordId = record.id || "";
   const safeRecordId = escapeHTML(recordId);
-  const selectedStatus = record.status || "new";
+  const roomStage = type === "order" && privateRoomServiceStage(record);
+  const selectedStatus = roomStage || record.status || "new";
+  let kitchenVersion = "";
+  if (roomStage) {
+    const next = ROOM_SERVICE_NEXT_STATUS[roomStage];
+    if (!next?.length) return "";
+    statuses = [roomStage, ...next];
+    kitchenVersion = 'data-room-kitchen-version="' + escapeHTML(record.version || 1) + '"';
+  }
   const isGatewayControlledOrder =
     type === "order" && isStaffGatewayControlledOrderStatus(selectedStatus);
   const selectDisabled = recordId && !isGatewayControlledOrder ? "" : "disabled";
@@ -8584,7 +8684,7 @@ function buildStaffRecordStatusControls(type = "", record = {}, statuses = []) {
   return `
     <div class="staff-order-actions staff-record-status-actions">
       <span class="staff-status-control-label">Update status</span>
-      <select class="staff-select staff-status-select" aria-label="${escapeHTML(statusSelectLabel)}" data-staff-record-status-select data-record-type="${escapeHTML(type)}" data-record-id="${safeRecordId}" data-current-status="${escapeHTML(selectedStatus)}" ${selectDisabled}>
+      <select class="staff-select staff-status-select" aria-label="${escapeHTML(statusSelectLabel)}" data-staff-record-status-select data-record-type="${escapeHTML(type)}" data-record-id="${safeRecordId}" data-current-status="${escapeHTML(selectedStatus)}" ${kitchenVersion} ${selectDisabled}>
         ${buildStaffRecordStatusOptions(statuses, selectedStatus, type)}
       </select>
       <button class="staff-btn secondary" type="button" aria-label="${escapeHTML(statusButtonLabel)}" data-staff-update-record-status data-record-type="${escapeHTML(type)}" data-record-id="${safeRecordId}" ${buttonDisabled}>
@@ -8668,6 +8768,8 @@ function ensureStaffRoomOperationsDates() {
 }
 
 function showStaffRoomOperationsView(view = "home", { focus = true, historyMode = "push" } = {}) {
+  if (["booking","service"].includes(view) && getStaffFeatureConfig().commercialActive === false) view = "home";
+  if (view === "service" && !canStaffUseFeature("room_service")) view = "home";
   const safeView = ["home", "availability", "bookings", "booking", "service"].includes(view)
     ? view
     : "home";
@@ -9500,7 +9602,10 @@ async function handleStaffRoomCombinedCheckoutButton(button) {
   }
 
   const confirmed = window.confirm(
-    `Finalize combined checkout for booking ${bookingId}? This will submit ${formatMoney(request.payload.amount)} to the backend settlement endpoint.`
+    isPrivateOwnerCheckout()
+      ? 'Finalize booking #' + bookingId + ' for ' + formatMoney(request.payload.amount) +
+        ' (Cash)? This saves the final bill in Supabase and checks out the guest. No online payment will be taken.'
+      : `Finalize combined checkout for booking ${bookingId}? This will submit ${formatMoney(request.payload.amount)} to the backend settlement endpoint.`
   );
 
   if (!confirmed) {
@@ -9523,6 +9628,17 @@ async function handleStaffRoomCombinedCheckoutButton(button) {
         [bookingId]: result.checkoutBill
       };
     }
+    if (isPrivateOwnerCheckout() && result.checkoutBill) {
+      // The transaction has committed. Remove the action even if refreshing fails.
+      const panel = button.closest("[data-staff-room-checkout-summary]");
+      if (panel) panel.innerHTML = buildStaffRoomCheckoutSummaryMarkup(summary, result.checkoutBill);
+      delete STAFF_STATE.roomBookingDetails[bookingId];
+      await loadStaffRooms();
+      if (STAFF_STATE.selectedRoomBookingId === bookingId && $("#staffRoomBookingDetailDialog")?.open) {
+        await openStaffRoomBookingDetail(bookingId, STAFF_STATE.selectedRoomBookingTrigger);
+      }
+      return;
+    }
     await loadStaffRooms();
     const refreshedSummaryButton = Array.from(
       document.querySelectorAll("[data-staff-room-checkout-summary-btn]")
@@ -9544,7 +9660,7 @@ function buildStaffRoomCheckoutSummaryMarkup(summary = {}, bill = {}) {
   const bookingId = String(bill.bookingReference || summary.booking?.id || "")
     .split("-")
     .pop();
-  const finalizeButton = bill.provisional
+  const finalizeButton = bill.provisional && (!isPrivateOwnerCheckout() || summary.booking?.bookingStatus === "checked_in")
     ? `<button class="staff-btn secondary" type="button" data-staff-finalize-room-combined-checkout data-booking-id="${escapeHTML(summary.booking?.id || bookingId)}" ${getStaffRoomCombinedCheckoutDisabledAttribute()}>Finalize Combined Checkout</button>`
     : "";
   return window.RoomCheckoutReceipt.buildCheckoutPanel({
@@ -10492,6 +10608,9 @@ const ROOM_BOOKING_CONFLICT_MESSAGE =
   "This room is already booked for selected dates. Please choose another room or date.";
 
 function getStaffRoomBookingErrorMessage(error, fallback = "Failed to create room booking.") {
+  if (error?.code === "ROOM_TAX_CONFIGURATION_REQUIRED" && isStaffManagerSession()) {
+    return "Open Rooms → Configuration → GST. Review Room GST Settings, click Save GST Settings, then retry this booking.";
+  }
   return error?.code === ROOM_BOOKING_CONFLICT_CODE
     ? ROOM_BOOKING_CONFLICT_MESSAGE
     : error?.message || fallback;
@@ -11444,7 +11563,10 @@ function resetStaffTableOrderAdditionMode() {
 
 async function openStaffAddMoreItems(orderId = "") {
   const normalizedOrderId = String(orderId || "").trim();
-  const order = findStaffOrder(normalizedOrderId);
+  const listed = findStaffOrder(normalizedOrderId);
+  const selected = STAFF_STATE.selectedTableOrder;
+  const order = String(selected?.id) === normalizedOrderId && Number(selected?.version) >= Number(listed?.version || 0)
+    ? selected : listed;
   if (!order || order.canAddItems !== true) {
     setStaffTableOrderDetailNotice(
       order?.addItemsBlockedReason || "This order is no longer open for additional items.",
@@ -11594,6 +11716,7 @@ function getStaffTableActivityRenderSignature(tables = []) {
         table?.id || "",
         table?.tableCode || table?.tableNumber || "",
         table?.operationalStatus || "",
+        table?.liveStatus || "",
         table?.displayOrder || 0,
         order?.id || "",
         order?.status || "",
@@ -11675,6 +11798,7 @@ async function loadStaffTableActivity({ silent = false } = {}) {
     if (silent) throw error;
   } finally {
     setStaffActionBusyState(refreshButton, false);
+    if (refreshButton) refreshButton.disabled = false;
   }
 }
 
@@ -11746,9 +11870,9 @@ function renderStaffTableMaster() {
       '<label class="staff-table-master-active"><input type="checkbox" data-table-field="isActive"' + (table.isActive ? " checked" : "") + ' /> Enabled</label>' +
       '<div class="staff-actions">' +
         '<button class="staff-btn" type="button" data-staff-save-table="' + id + '">Save</button>' +
-        '<button class="staff-btn secondary" type="button" data-staff-table-qr="' + id + '">QR Link</button>' +
+        (getStaffFeatureConfig().canUseQr ? '<button class="staff-btn secondary" type="button" data-staff-table-qr="' + id + '">QR Link</button>' +
         '<button class="staff-btn secondary" type="button" data-staff-table-qr-rotate="' + id + '">Rotate QR</button>' +
-        '<button class="staff-btn danger" type="button" data-staff-table-qr-revoke="' + id + '">Revoke QR</button>' +
+        '<button class="staff-btn danger" type="button" data-staff-table-qr-revoke="' + id + '">Revoke QR</button>' : "") +
       '</div>' +
     '</article>';
   }).join("");
@@ -11790,25 +11914,36 @@ function tableMasterFormPayload(form) {
   };
 }
 
+async function refreshAfterTableCreation(message) {
+  setStaffTableMasterStatus(message, "success");
+  try {
+    await Promise.all([loadStaffTableMaster(), loadStaffTableActivity({ silent: true })]);
+  } catch {
+    // Creation succeeded even if the floor could not be refreshed.
+    setStaffTableMasterStatus(message + " Refresh the table view to see the latest floor.", "warning");
+  }
+}
+
 async function handleAddRestaurantTable(event) {
   event.preventDefault();
   const form = event.currentTarget;
   const button = form.querySelector('button[type="submit"]');
+  if (!button || button.disabled) return;
   setStaffActionBusyState(button, true);
-  setStaffTableMasterStatus("Creating table...", "muted");
   try {
+    setStaffTableMasterStatus("Creating table...", "muted");
     const result = await staffFetchJson(STAFF_API_BASE + "/tables", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(tableMasterFormPayload(form))
     });
     form.reset();
-    setStaffTableMasterStatus(result.message || "Table created.", "success");
-    await Promise.all([loadStaffTableMaster(), loadStaffTableActivity({ silent: true })]);
+    await refreshAfterTableCreation(result.message || "Table created.");
   } catch (error) {
     setStaffTableMasterStatus(error.message || "Table could not be created.", "warning");
   } finally {
     setStaffActionBusyState(button, false);
+    button.disabled = false;
   }
 }
 
@@ -11829,6 +11964,8 @@ function updateBulkTablePreview() {
 async function handleBulkRestaurantTables(event) {
   event.preventDefault();
   const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  if (!button || button.disabled) return;
   const data = new FormData(form);
   const payload = {
     prefix: String(data.get("prefix") || "").trim(),
@@ -11844,7 +11981,6 @@ async function handleBulkRestaurantTables(event) {
   }
   if (!window.confirm("Create up to " + count + " hotel-scoped tables? Existing codes will be skipped.")) return;
 
-  const button = form.querySelector('button[type="submit"]');
   setStaffActionBusyState(button, true);
   try {
     const result = await staffFetchJson(STAFF_API_BASE + "/tables/bulk", {
@@ -11852,12 +11988,12 @@ async function handleBulkRestaurantTables(event) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
     });
-    setStaffTableMasterStatus(result.message || "Bulk table creation complete.", "success");
-    await Promise.all([loadStaffTableMaster(), loadStaffTableActivity({ silent: true })]);
+    await refreshAfterTableCreation(result.message || "Bulk table creation complete.");
   } catch (error) {
     setStaffTableMasterStatus(error.message || "Bulk table creation failed.", "warning");
   } finally {
     setStaffActionBusyState(button, false);
+    button.disabled = false;
   }
 }
 
@@ -12396,6 +12532,13 @@ function renderStaffTableOrderMenu() {
   ].join("");
 }
 
+function estimateStaffRoundGst(order, subtotal) {
+  const rate = getStaffOrderTotals(order).gstPercent;
+  if (rate == null || rate === "" || !Number.isFinite(Number(rate))) return null;
+  // Mirror the server's per-round whole-rupee rounding at four decimal rate precision.
+  return Math.round(Math.round(subtotal * 100) * Math.round(Number(rate) * 10000) / 100000000);
+}
+
 function renderStaffTableOrderCart() {
   const summary = $("#staffTableOrderCartSummary");
   if (!summary) return;
@@ -12421,6 +12564,8 @@ function renderStaffTableOrderCart() {
     return;
   }
 
+  const roundSubtotal = getStaffTableOrderCartTotal(entries);
+  const roundTax = estimateStaffRoundGst(STAFF_STATE.tableOrderTarget || {}, roundSubtotal);
   summary.innerHTML = `
     <ul class="staff-table-order-cart-list">
       ${entries.map((item) => `
@@ -12444,8 +12589,9 @@ function renderStaffTableOrderCart() {
     ${STAFF_STATE.tableOrderMode === "add" && STAFF_STATE.tableOrderTarget && canStaffViewOrderFinancials(STAFF_STATE.tableOrderTarget) ? `
       <div class="staff-table-order-addition-totals" aria-label="Order total estimate">
         <span>Existing order <strong>${escapeHTML(formatMoney(getStaffOrderTotal(STAFF_STATE.tableOrderTarget)))}</strong></span>
-        <span>New items <strong>${escapeHTML(formatMoney(getStaffTableOrderCartTotal(entries)))}</strong></span>
-        <span>Estimated updated total <strong>${escapeHTML(formatMoney(getStaffOrderTotal(STAFF_STATE.tableOrderTarget) + getStaffTableOrderCartTotal(entries)))}</strong></span>
+        <span>New items <strong>${escapeHTML(formatMoney(roundSubtotal))}</strong></span>
+        ${roundTax === null ? "" : `<span>Estimated GST on new items <strong>${escapeHTML(formatMoney(roundTax))}</strong></span>`}
+        <span>Estimated updated total${roundTax === null ? " before new item tax" : ""} <strong>${escapeHTML(formatMoney(getStaffOrderTotal(STAFF_STATE.tableOrderTarget) + roundSubtotal + (roundTax || 0)))}</strong></span>
         <small>The backend will validate current prices and return the trusted final total.</small>
       </div>
     ` : ""}
@@ -12863,6 +13009,8 @@ function showStaffLoginView(message = "") {
   setStaffProfileMenuExpanded(false);
 
   stopStaffAutoRefresh();
+  stopStaffRealtimeUpdates();
+  window.clearInterval(staffPlanTimer);
   stopStaffKitchenDisplayClock();
   if (isStaffFullscreenActive() && typeof document.exitFullscreen === "function") {
     void document.exitFullscreen().catch(() => {});
@@ -12887,6 +13035,26 @@ function showStaffDashboardView(staffUser = {}) {
   const resolvedStaffUser = { ...staffUser, features: featureConfig };
   STAFF_STATE.featureConfig = featureConfig;
   STAFF_STATE.staffUser = resolvedStaffUser;
+  // SSE can remain idle across a plan change. Refresh the workspace on a
+  // changed server projection and discard data from the previous access scope.
+  window.clearInterval(staffPlanTimer);
+  if (typeof featureConfig.commercialActive === "boolean") {
+    staffPlanTimer = window.setInterval(async () => {
+      if (!getStaffToken() || STAFF_STATE.staffUser !== resolvedStaffUser) return;
+      try {
+        const result = await staffFetchJson(STAFF_API_BASE + "/me");
+        const next = normalizeStaffFeatureConfig(result.staffUser?.features);
+        if (STAFF_STATE.staffUser === resolvedStaffUser && JSON.stringify(next) !== JSON.stringify(featureConfig)) {
+          window.location.reload();
+        }
+      } catch (error) {
+        if (error.status === 401 && STAFF_STATE.staffUser === resolvedStaffUser) {
+          clearStaffToken();
+          showStaffLoginView("Session expired. Please sign in again.");
+        }
+      }
+    }, 30000);
+  }
   loadStaffKdsPreferences(resolvedStaffUser);
   applyStaffRoleWorkspaceAccess(resolvedStaffUser);
 
@@ -12894,6 +13062,7 @@ function showStaffDashboardView(staffUser = {}) {
   if (dashboardWrap) dashboardWrap.style.display = "grid";
   if (hotelLabel) hotelLabel.textContent = resolvedStaffUser.hotelSlug || "this hotel";
   updateStaffWorkspaceHotelBadge(resolvedStaffUser);
+  if (hotelLabel && featureConfig.commercialActive === false) hotelLabel.textContent += " · New work paused. Review your subscription.";
   showStaffView(STAFF_STATE.activeView || getDefaultStaffView(resolvedStaffUser));
   syncStaffSidebarForViewport();
   startStaffKitchenDisplayClock();
@@ -13000,9 +13169,8 @@ function openStaffView(view = "dashboard") {
     void loadStaffPaymentGateway();
   }
 
-  if (nextView === "kds" && !STAFF_STATE.kdsOrdersLoaded) {
-    void loadStaffKdsOrders();
-  }
+  if (nextView === "kds") void loadStaffKdsOrders({silent:STAFF_STATE.kdsOrdersLoaded});
+  if (nextView === "orders" && getStaffToken()) queueStaffOrderSync();
 
   if (nextView === "reports" && !STAFF_STATE.businessReportLoaded) {
     void loadStaffBusinessReport();
@@ -13252,6 +13420,10 @@ async function staffFetchJson(url, options = {}, authAttempt = 0) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
+    if (data.code === "TASK8_TENANT_RESTRICTED" && token) {
+      clearStaffToken();
+      showStaffLoginView(data.message);
+    }
     if (response.status === 401 && authAttempt === 0 && token && await refreshStaffAccessToken()) {
       return staffFetchJson(url, options, 1);
     }
@@ -13267,6 +13439,11 @@ async function staffFetchJson(url, options = {}, authAttempt = 0) {
     throw error;
   }
 
+  if (data.success !== false && /^(POST|PUT|PATCH|DELETE)$/i.test(options.method || "") &&
+      /^\/(?:kds\/orders|orders|tables|room-service-orders|table-orders)(?:\/|$)/.test(String(url).slice(STAFF_API_BASE.length))) {
+    queueStaffOrderSync();
+    staffOrderChannel?.postMessage({ hotel: STAFF_STATE.staffUser?.hotelSlug });
+  }
   return data;
 }
 
@@ -14728,7 +14905,10 @@ function getStaffRecordStatusConfirmMessage(recordType, recordId, status) {
 }
 
 function getStaffKdsStatusConfirmMessage(orderId, nextKitchenStatus, roundSequence = 0) {
-  const order = findStaffKdsOrder(orderId, roundSequence) || {};
+  const localTicket = findStaffOrder(orderId);
+  const round = roundSequence > 1 && getStaffOrderRounds(localTicket || {}).find(r => r.sequence === roundSequence);
+  const order = findStaffKdsOrder(orderId, roundSequence) ||
+    (round ? {...localTicket,effectiveKitchenStatus:round.status} : localTicket) || {};
   const tableLabel = getStaffOrderTableLabel(order);
   const currentStatusLabel = getStaffKdsStatusLabel(getStaffKdsOrderKitchenStatus(order));
   const nextStatusLabel = getStaffKdsStatusLabel(nextKitchenStatus);
@@ -14792,7 +14972,21 @@ async function handleStaffRecordStatusAction(button) {
   try {
     setStaffActionBusyState(button, true);
     button.textContent = "Updating...";
-    const result = await patchStaffRecordStatus(recordType, recordId, status);
+    let result;
+    if (recordType === "order" && select.dataset.roomKitchenVersion && ["ready", "completed"].includes(status)) {
+      // Use the same version check and permissions as Kitchen. Its response
+      // omits billing details, so retain the full order card's financial data.
+      const stage = privateRoomServiceStage(findStaffOrder(recordId) || {});
+      if (!ROOM_SERVICE_NEXT_STATUS[stage]?.includes(status)) {
+        throw Object.assign(new Error("Room service changed. Check the latest kitchen stage."), { status: 409 });
+      }
+      const next = status === "completed" ? "served" : "ready";
+      const ticket = await patchStaffKdsOrderKitchenStatus(recordId, next, 0, select.dataset.roomKitchenVersion);
+      const { status: orderStatus, kitchenStatus, effectiveKitchenStatus, version } = ticket.order;
+      result = { order: { ...findStaffOrder(recordId), id: recordId, status: orderStatus, kitchenStatus, effectiveKitchenStatus, version } };
+    } else {
+      result = await patchStaffRecordStatus(recordType, recordId, status);
+    }
 
     if (recordType === "reservation") {
       await loadStaffReservations();
@@ -14820,6 +15014,9 @@ async function handleStaffRecordStatusAction(button) {
     }
   } catch (error) {
     console.error(`Staff ${recordType} status update failed:`, error);
+    if (select.dataset.roomKitchenVersion && error?.status === 409) {
+      await loadStaffOrders().catch(() => {});
+    }
     const errorMessage = error.message || "Failed to update status";
     if (recordType === "order" && error?.status === 409 && String(STAFF_STATE.selectedTableOrderId) === String(recordId)) {
       await loadSelectedStaffTableOrder({ announceConflict: true }).catch(() => {});
@@ -14863,7 +15060,8 @@ async function handleStaffKdsStatusAction(button) {
     setStaffActionBusyState(button, true);
     button.textContent = "Updating...";
     await patchStaffKdsOrderKitchenStatus(orderId, nextKitchenStatus, roundSequence, roundSequence >= 2 ? roundVersion : orderVersion);
-    await loadStaffKdsOrders();
+    if (shouldStaffSynchronizeKds()) await loadStaffKdsOrders();
+    else queueStaffOrderSync();
   } catch (error) {
     console.error("Staff KDS kitchen status update failed:", error);
     if (error?.status === 409) {
@@ -14998,7 +15196,7 @@ async function checkExistingStaffSession() {
   } catch (error) {
     console.warn("Staff session invalid:", error);
     clearStaffToken();
-    showStaffLoginView("Staff session expired. Please login again.");
+    showStaffLoginView(error.code === "TASK8_TENANT_RESTRICTED" ? error.message : "Staff session expired. Please login again.");
     return false;
   }
 }
@@ -15014,6 +15212,13 @@ function prefillStaffHotelSlug() {
     "";
 
   input.value = hotelSlug;
+  if (privateOwnerTab) {
+    input.readOnly = true;
+    const notice = document.createElement("p");
+    notice.className = "staff-status";
+    notice.textContent = "Private owner test · Start access in SaaS first, then enter your owner PIN. Test orders and bookings are saved.";
+    input.parentElement.prepend(notice);
+  }
 }
 
 function bindStaffLoginForm() {
@@ -16699,7 +16904,9 @@ window.addEventListener("staff:realtime-event", (event) => {
   if (staffRealtimeReceivedEventIds.size > 500) {
     staffRealtimeReceivedEventIds.delete(staffRealtimeReceivedEventIds.values().next().value);
   }
-  scheduleStaffRealtimeReconciliation(cardKey);
+  if (liveEvent.hotelScope && liveEvent.hotelScope !== STAFF_STATE.staffUser?.hotelSlug) return;
+  if (liveEvent.eventType === "order_changed") queueStaffOrderSync();
+  else scheduleStaffRealtimeReconciliation(cardKey);
 });
 
 window.addEventListener("staff:realtime-state", (event) => {

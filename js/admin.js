@@ -9404,13 +9404,23 @@ function showLoginView() {
   if (dashboardWrap) dashboardWrap.style.display = "none";
 }
 
-function showDashboardView() {
+function showDashboardView(controlPlaneEnabled = false) {
   const loginWrap = document.getElementById("adminLoginWrap");
   const dashboardWrap = document.getElementById("adminDashboardWrap");
 
   hideAdminBootStatus();
   if (loginWrap) loginWrap.style.display = "none";
   if (dashboardWrap) dashboardWrap.style.display = "block";
+  if (controlPlaneEnabled && dashboardWrap) {
+    // The server fences legacy operations in this mode. Keep the existing link and sign-out.
+    const header = dashboardWrap.querySelector(".admin-header");
+    const logout = document.getElementById("adminLogoutBtn");
+    if (header && logout) {
+      header.querySelector(".admin-sub").textContent = "Manage businesses, onboarding and plans in the SaaS control plane.";
+      header.append(logout);
+      for (const child of dashboardWrap.children) if (child !== header) child.style.display = "none";
+    }
+  }
 }
 
 function bindAdminLoginForm() {
@@ -9433,7 +9443,8 @@ function bindAdminLoginForm() {
       const result = await loginAdmin(email, password);
       setAdminToken(result.token);
       if (passwordInput) passwordInput.value = "";
-      showDashboardView();
+      showDashboardView(result.controlPlaneEnabled);
+      if (result.controlPlaneEnabled) return;
       await loadHotels();
       await loadTabData();
     } catch (error) {
@@ -9476,9 +9487,9 @@ async function checkExistingAdminSession() {
 
   try {
     // await fetchJson("http://localhost:5000/api/auth/me");
-    await fetchJson(`${AUTH_API_BASE}/me`);
-    showDashboardView();
-    return true;
+    const session = await fetchJson(`${AUTH_API_BASE}/me`);
+    showDashboardView(session.controlPlaneEnabled);
+    return !session.controlPlaneEnabled;
   } catch (error) {
     console.warn("Admin session invalid:", error);
     clearAdminToken();
