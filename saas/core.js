@@ -48,6 +48,10 @@
   function label(value) {
     return String(value ?? "—").replace(/[_-]/g, " ").replace(/\b\w/g, character => character.toUpperCase());
   }
+  function staffLoginUrl(slug) {
+    if (typeof slug !== "string" || !/^[a-z0-9](?:[a-z0-9-]{0,118}[a-z0-9])?$/.test(slug)) return null;
+    return "https://www.servehotels.xyz/staff-orders?hotel=" + encodeURIComponent(slug);
+  }
   function matches(tenant, search, state) {
     const text = [tenant.displayName, tenant.tenantKey, tenant.propertyName, tenant.propertySlug].join(" ").toLocaleLowerCase();
     return (!search || text.includes(search.toLocaleLowerCase())) && (!state || tenant.state === state);
@@ -94,7 +98,7 @@
     if (!Number.isSafeInteger(Number(amountMinor))) return "Amount unavailable";
     try { return new Intl.NumberFormat("en-IN", { style: "currency", currency: currencyCode }).format(Number(amountMinor) / 100); } catch { return `${amountMinor} minor units`; }
   }
-  const api = Object.freeze({ NAV, SENSITIVE, STEPS, stepsFor, progressFor, unwrap, rows, statusTone, label, matches, safeError, normalizedHost, integer, identity, currency, resourceValues });
+  const api = Object.freeze({ NAV, SENSITIVE, STEPS, stepsFor, progressFor, unwrap, rows, statusTone, label, matches, staffLoginUrl, safeError, normalizedHost, integer, identity, currency, resourceValues });
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ServeSaas = api;
 }(typeof window !== "undefined" ? window : globalThis));

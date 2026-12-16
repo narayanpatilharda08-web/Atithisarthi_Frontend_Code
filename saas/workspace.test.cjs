@@ -72,6 +72,7 @@ class Element {
   close() { const wasOpen=this.open;this.open=false;if(wasOpen)this.listeners.close?.(); }
   querySelectorAll() { return []; }
   focus() {}
+  select() { this.selected = true; }
 }
 async function runWorkspace(respond, options={}) {
   const ids = Object.fromEntries(["content", "notice", "action-dialog", "dialog-close", "dialog-title", "dialog-body", "page-title", "page-description", "page-eyebrow", "refresh", "navigation", "main"].map(id => [id, new Element()]));
@@ -252,4 +253,79 @@ test("terminal domain authentication failure clears the dialog and gives a safe 
 test("reviewed page metadata maps exact true to a boolean and ships observation controls OFF",async()=>{
   for(const value of [undefined,"false","TRUE","true"]){const result=await runBootstrap({backend:"https://api.example.invalid",api:"https://api.example.invalid/api",observation:value});assert.equal(result.runtime.TASK8_DOMAIN_OBSERVATION_ENABLED,value==="true");}
   const html=fs.readFileSync(path.join(__dirname,"index.html"),"utf8");assert.match(html,/name="app-task8-domain-observation-enabled" content="false"/);assert.match(html,/name="app-task8-provider-billing-enabled" content="false"/);assert.ok(html.indexOf('src="./domain-observation.js"')<html.indexOf('src="./bootstrap.js"'));assert.ok(html.indexOf('src="./provider-billing.js"')<html.indexOf('src="./bootstrap.js"'));
+});
+
+test("staff URLs carry only the canonical property slug", () => {
+  assert.equal(C.staffLoginUrl("nirvaan-hotel"),"https://www.servehotels.xyz/staff-orders?hotel=nirvaan-hotel");
+  for (const bad of [null,undefined,42,"","-slug","a-", "hotel&pin=123","abc#token","x/y","https://other.test","a".repeat(121)]) {
+    assert.equal(C.staffLoginUrl(bad),null);
+  }
+});
+
+test("overview and Businesses link and copy the property, without another API read", async () => {
+  const tenants=[{...uiTenant(UI_TENANT),propertySlug:"garden-lodge"},{...uiTenant(UI_OTHER),propertySlug:"river-house",state:"suspended"}];
+  const result=await runWorkspace(()=>uiData({tenants}));
+  let copied,reset;
+  Object.assign(result.window,{navigator:{clipboard:{writeText:async url=>{copied=url;}}},clearTimeout(){},setTimeout(fn){reset=fn;}});
+  for (const view of ["overview","tenants"]) {
+    if (view!=="overview") await uiNavigate(result,view);
+    const nodes=uiWalk(result.ids.content);
+    const anchors=nodes.filter(n=>n.tagName==="a"&&n.textContent==="Staff Login");
+    assert.deepEqual(anchors.map(a=>a.href),tenants.map(t=>C.staffLoginUrl(t.propertySlug)));
+    assert(anchors.every(a=>a.target==="_blank"&&a.rel.includes("noopener")));
+    const buttons=nodes.filter(n=>n.textContent==="Copy Link"&&n.tagName==="button");
+    assert.equal(buttons.length,2);
+    for (const [i,button] of buttons.entries()) {
+      await button.listeners.click();
+      assert.equal(copied,anchors[i].href);
+      assert.equal(button.textContent,"Copied!");
+      reset();
+      assert.equal(button.textContent,"Copy Link");
+    }
+  }
+  assert.equal(result.requests.length,2);
+  assert.equal(result.writes.length,0);
+});
+
+test("unmanaged business resolves only its own authorized property and never guesses the key",async()=>{
+  const row={...uiTenant(UI_TENANT),managed:false,propertySlug:null,state:"unmanaged"};
+  let copied;
+  const result=await runWorkspace((url,options)=>{
+    if(url.endsWith("/overview"))return uiData({tenants:[row]});
+    const body=JSON.parse(options.body);
+    assert.equal(body.operation,"tenants.get");
+    assert.equal(body.payload.tenantId,row.tenantId);
+    return uiData({tenant:row,properties:[{slug:"actual-property"}]});
+  });
+  Object.assign(result.window,{navigator:{clipboard:{writeText:async url=>{copied=url;}}},clearTimeout(){},setTimeout(){}});
+  assert.equal(result.requests.length,1);
+  const copy=uiWalk(result.ids.content).find(n=>n.tagName==="button"&&n.textContent==="Copy Link");
+  await copy.listeners.click();
+  assert.equal(copied,C.staffLoginUrl("actual-property"));
+  await copy.listeners.click();
+  assert.equal(result.requests.length,2);
+});
+
+test("missing or mismatched properties never copy the tenant key",async()=>{
+  for (const detail of [{tenant:uiTenant(UI_OTHER),properties:[{slug:"other"}]},
+      {tenant:uiTenant(UI_TENANT),properties:[]},{tenant:uiTenant(UI_TENANT),properties:[{slug:"one"},{slug:"two"}]}]) {
+    const result=await runWorkspace(url=>uiData(url.endsWith("/overview")?{tenants:[{...uiTenant(UI_TENANT),propertySlug:null}]}:detail));
+    let copied=false;
+    result.window.navigator={clipboard:{writeText:async()=>{copied=true;}}};
+    const copy=uiWalk(result.ids.content).find(n=>n.tagName==="button"&&n.textContent==="Copy Link");
+    await copy.listeners.click();
+    assert.equal(copied,false);
+    assert.equal(result.ids["action-dialog"].open,true);
+  }
+});
+
+test("blocked clipboard gives a selected read-only URL and never announces success",async()=>{
+  const result=await runWorkspace(uiResponse);
+  result.window.navigator={clipboard:{writeText:async()=>{throw new Error("blocked");}}};
+  const copy=uiWalk(result.ids.content).find(n=>n.tagName==="button"&&n.textContent==="Copy Link");
+  await copy.listeners.click();
+  assert.equal(copy.textContent,"Copy Link");
+  const field=uiWalk(result.ids["dialog-body"]).find(n=>n.tagName==="input");
+  assert(field.readOnly&&field.selected);
+  assert.equal(field.value,C.staffLoginUrl("garden"));
 });

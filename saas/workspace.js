@@ -205,7 +205,96 @@
     getting.body.append(el("p", "Create a business draft, assign its existing owner identity, select reviewed commercial terms and work through the relevant configuration steps.", "section-copy"), button("Continue onboarding →", () => navigate("onboarding")));
     split.append(safety.node, getting.node); content.replaceChildren(cards, businesses.node, split);
   }
-  function tenantTable(rows) { return table(["Business", "Model", "Onboarding", "Subscription", ""], rows, item => [nameCell(item.displayName, item.propertySlug || item.tenantKey), C.label(item.businessType), badge(item.state), badge(item.subscriptionStatus || "unassigned"), button("Open →", () => selectTenant(item.tenantId), "secondary small")]); }
+  function loginAnchor(url, name) {
+    const link = el("a", "Staff Login", "button secondary small staff-link");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.setAttribute("aria-label", "Staff Login for " + name);
+    return link;
+  }
+  async function copyStaffLink(url, name, trigger) {
+    try {
+      await window.navigator.clipboard.writeText(url);
+    } catch {
+      if (trigger.isConnected === false) return;
+      const field = el("label", null, "field");
+      const input = el("input");
+      input.readOnly = true;
+      input.value = url;
+      field.append(el("span", "Select and copy the staff login link for " + name), input);
+      openDialog("Copy Link", field);
+      input.focus();
+      input.select();
+      return;
+    }
+    trigger.textContent = "Copied!";
+    trigger.setAttribute("aria-label", "Link copied for " + name);
+    window.clearTimeout(trigger.copyTimer);
+    trigger.copyTimer = window.setTimeout(() => {
+      trigger.textContent = "Copy Link";
+      trigger.setAttribute("aria-label", "Copy Link for " + name);
+    }, 2200);
+  }
+  function staffActions(item) {
+    const actions = el("div", null, "business-actions");
+    const name = item.displayName || item.propertySlug || item.tenantKey;
+    let url = C.staffLoginUrl(item.propertySlug);
+    const copy = button("Copy Link", () => url ? copyStaffLink(url, name, copy) : resolveProperty(true), "secondary small copy-link");
+    copy.setAttribute("aria-label", "Copy Link for " + name);
+    copy.setAttribute("aria-live", "polite");
+    const login = url ? loginAnchor(url, name) : button("Staff Login", () => resolveProperty(false), "secondary small staff-link");
+    login.setAttribute("aria-label", "Staff Login for " + name);
+    actions.append(login, copy, button("Open →", () => selectTenant(item.tenantId), "secondary small"));
+
+    // Unmanaged rows lack a property slug. Resolve only the clicked business,
+    // using the existing authorized detail read. A tenant key is not a login slug.
+    async function resolveProperty(copyOnly) {
+      const session = state.sessionGeneration, navigation = state.navigationGeneration;
+      const current = () => session === state.sessionGeneration && navigation === state.navigationGeneration && actions.isConnected !== false;
+      const tab = copyOnly ? null : window.open("about:blank", "_blank");
+      if (tab) tab.opener = null;
+      login.disabled = copy.disabled = true;
+      try {
+        const detail = await command("tenants.get", { tenantId: item.tenantId });
+        if (!current()) { tab?.close(); return; }
+        if (!item.tenantId || detail.tenant?.tenantId !== item.tenantId) throw new Error("Business changed");
+        const properties = C.rows(detail, "properties");
+        if (properties.length === 1) url = C.staffLoginUrl(properties[0].slug);
+        if (url) {
+          login.replaceWith(loginAnchor(url, name));
+          if (copyOnly) return copyStaffLink(url, name, copy);
+          if (tab && !tab.closed) { tab.location.replace(url); return; }
+        }
+        tab?.close();
+        const choices = el("div", null, "staff-choices");
+        for (const property of properties) {
+          const target = C.staffLoginUrl(property.slug);
+          if (!target) continue;
+          const row = el("div", null, "business-actions");
+          const share = button("Copy Link", () => copyStaffLink(target, property.slug, share), "secondary small copy-link");
+          row.append(el("strong", property.slug), loginAnchor(target, property.slug), share);
+          choices.append(row);
+        }
+        if (!choices.children.length) choices.append(el("p", "No property login is configured for this business."));
+        openDialog("Staff Login · " + name, choices);
+      } catch {
+        tab?.close();
+        if (current()) openDialog("Staff Login", el("p", "Could not load the property for this business. Refresh the workspace and try again."));
+      } finally {
+        login.disabled = copy.disabled = false;
+      }
+    }
+    return actions;
+  }
+  function tenantTable(rows) {
+    const list = table(["Business", "Model", "Onboarding", "Subscription", "Actions"], rows, item => [
+      nameCell(item.displayName, item.propertySlug || item.tenantKey), C.label(item.businessType),
+      badge(item.state), badge(item.subscriptionStatus || "unassigned"), staffActions(item)
+    ]);
+    if (rows.length) list.className += " business-table";
+    return list;
+  }
   function createTenant() {
     const fields = [{ name: "tenantKey", label: "Business key", required: true, placeholder: "river-house", hint: "A stable internal identifier; lowercase letters, numbers and hyphens." }, { name: "displayName", label: "Business name", required: true }, { name: "businessType", label: "Business model", options: [["hotel", "Hotel only"], ["restaurant", "Restaurant only"], ["hotel_restaurant", "Hotel with restaurant"]], required: true }, { name: "slug", label: "Property URL slug", required: true, placeholder: "river-house", hint: "Must be unique. Preserve existing slugs." }, { name: "name", label: "Property name", required: true, wide: true }];
     actionForm("Create a business draft", fields, async values => {
