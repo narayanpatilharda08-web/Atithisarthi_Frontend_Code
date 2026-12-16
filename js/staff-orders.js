@@ -11304,11 +11304,6 @@ function setStaffTableOrderConflict(activeOrder = null, tableNumber = "") {
   if (actions) actions.hidden = !STAFF_STATE.tableOrderConflict;
 }
 
-async function checkStaffTableOrderAvailability(tableNumber = "") {
-  const params = new URLSearchParams({ tableNumber: String(tableNumber || "").trim() });
-  return staffFetchJson(`${STAFF_API_BASE}/orders/active-table?${params.toString()}`);
-}
-
 function showStaffTableOrderConflict(activeOrder = null, tableNumber = "") {
   setStaffTableOrderConflict(activeOrder, tableNumber);
   const conflict = STAFF_STATE.tableOrderConflict;
@@ -12878,16 +12873,10 @@ async function handleStaffTableOrderSubmit(event) {
 
   setStaffTableOrderSubmitBusy(true);
   setStaffTableOrderConflict(null);
-  setStaffTableOrderStatus("Checking table availability...", "muted");
 
   try {
-    const availability = await checkStaffTableOrderAvailability(tableNumber);
-
-    if (availability.hasActiveOrder && availability.activeOrder) {
-      showStaffTableOrderConflict(availability.activeOrder, tableNumber);
-      return;
-    }
-
+    // The create transaction locks the table and returns its active order on 409.
+    // A separate availability read could become stale before this POST.
     setStaffTableOrderStatus("Placing order...", "muted");
     const idempotencyKey = STAFF_STATE.tableOrderIdempotencyKey ||
       createStaffOrderCreationIdempotencyKey("staff-table-order");
@@ -12932,7 +12921,6 @@ async function handleStaffTableOrderSubmit(event) {
       setStaffTableOrderDetailNotice("Order created successfully.", "success");
     }
   } catch (error) {
-    console.error("Staff table order submit failed:", error);
     if (isStaffOrderingDisabledApiError(error)) {
       setStaffTableOrderStatus(getStaffOrderingDisabledStatusMessage(error), "warning");
       return;
@@ -12943,6 +12931,7 @@ async function handleStaffTableOrderSubmit(event) {
       return;
     }
 
+    console.error("Staff table order submit failed:", error);
     const errorMessage = getStaffTableOrderSubmitErrorMessage(error);
 
     if (isStaffTableOrderItemValidationError(error)) {
