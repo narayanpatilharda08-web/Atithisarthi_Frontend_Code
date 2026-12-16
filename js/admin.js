@@ -9412,6 +9412,15 @@ function showDashboardView(controlPlaneEnabled = false) {
   if (loginWrap) loginWrap.style.display = "none";
   if (dashboardWrap) dashboardWrap.style.display = "block";
   if (controlPlaneEnabled && dashboardWrap) {
+    // Warm only the static shell. Navigation still validates this session,
+    // its current permissions and the tenant list against the server.
+    if (location.hostname === "www.servehotels.xyz" && !document.querySelector("link[data-workspace]")) {
+      const shell = document.createElement("link");
+      shell.dataset.workspace = "true";
+      shell.rel = "prefetch";
+      shell.href = "/saas/";
+      document.head.append(shell);
+    }
     // The server fences legacy operations in this mode. Keep the existing link and sign-out.
     const header = dashboardWrap.querySelector(".admin-header");
     const logout = document.getElementById("adminLogoutBtn");

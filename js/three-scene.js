@@ -1329,9 +1329,23 @@
   scheduleAnimation();
   }
 
-  if (document.body?.classList.contains("app-ready")) {
-    startHeroScene();
-  } else {
-    document.addEventListener("app:ready", startHeroScene, { once: true });
+  function scheduleHero() {
+    if (!window.matchMedia?.("(max-width: 640px)").matches) return startHeroScene();
+    // Avoid competing with the mobile offer for bandwidth and GPU time.
+    // Start the existing scene as soon as the visitor can see the page.
+    const popup = document.getElementById("hotelPopupModal");
+    const startWhenVisible = () => {
+      if (!popup || popup.hidden) return startHeroScene();
+      const observer = new MutationObserver(() => {
+        if (!popup.hidden) return;
+        observer.disconnect();
+        startHeroScene();
+      });
+      observer.observe(popup, {attributes:true, attributeFilter:["hidden"]});
+    };
+    setTimeout(startWhenVisible, 400);
   }
+
+  if (document.body?.classList.contains("app-ready")) scheduleHero();
+  else document.addEventListener("app:ready", scheduleHero, { once: true });
 })();

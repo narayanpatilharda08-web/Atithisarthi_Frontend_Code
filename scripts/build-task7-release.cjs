@@ -71,8 +71,12 @@ function inlineStartup(html, page, root, files) {
   }
   if (page!=="saas/index.html" || !html.includes("./bootstrap.js?v=")) return html;
   // Inline at the end of the body so the complete DOM exists before startup.
-  const scripts=["saas/core.js","saas/domain-observation.js","saas/provider-billing.js",
-    "js/app-config.js","saas/bootstrap.js"].map(script).join("\n")+
+  const modules=["saas/core.js"];
+  // Unknown or changed metadata keeps the original packages. Only a reviewed
+  // explicit off switch omits a module from this page's startup payload.
+  if (!html.includes('<meta name="app-task8-domain-observation-enabled" content="false">')) modules.push("saas/domain-observation.js");
+  if (!html.includes('<meta name="app-task8-provider-billing-enabled" content="false">')) modules.push("saas/provider-billing.js");
+  const scripts=[...modules,"js/app-config.js","saas/bootstrap.js"].map(script).join("\n")+
     '\n<script>"use strict";if(window.workspaceConfigReady){\n'+asset("saas/workspace.js")+'\n}</script>';
   return html.replace(/<link rel="preload" [^>]+ as="script">/g,"")
     .replace(/<link rel="stylesheet" href="\.\/([a-z-]+\.css)\?v=[a-f0-9]{16}">/g,

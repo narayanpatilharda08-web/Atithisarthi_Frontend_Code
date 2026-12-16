@@ -1411,7 +1411,7 @@ function popupStorageKeys(key) {
 // Speculate only on the first public image for this resolved hotel. Any saved
 // preference leaves the decision entirely to the normal popup eligibility check.
 function preloadHotelNotice(slug, first) {
-  if (!first?.imageUrl || !first.id || !document.body.classList.contains("public-home-page")) return;
+  if (!first?.imageUrl || first.mobilePreview || !first.id || !document.body.classList.contains("public-home-page")) return;
   try {
     const url = new URL(first.imageUrl);
     if (url.protocol !== "https:" || !/^[a-z0-9-]+\.supabase\.co$/.test(url.host) ||
@@ -1430,17 +1430,40 @@ function preloadHotelNotice(slug, first) {
   }
 }
 
+function wantsMobileOffer() {
+  if (!document.body.classList.contains("public-home-page") ||
+      !window.matchMedia?.("(max-width: 640px)").matches) return false;
+  // Avoid sending image bytes again after a visitor opts out for the day.
+  try {
+    const now = new Date();
+    const stamp = [now.getFullYear(), String(now.getMonth()+1).padStart(2,"0"), String(now.getDate()).padStart(2,"0")].join("-");
+    return !Object.keys(localStorage).some(key => key.startsWith("hotel_popup_dismissed_") &&
+      localStorage.getItem(key) === stamp) &&
+      !Object.keys(sessionStorage).some(key => key.startsWith("hotel_popup_dismissed_"));
+  } catch { return false; }
+}
+
 function loadPublicNotifications(hotelSlug) {
-  return fetchJson(`${PUBLIC_API_BASE}/popup-notification/${hotelSlug}`)
-    .then((notificationResult) =>
-      normalizePopupNotifications(
-        Array.isArray(notificationResult.notifications)
-          ? notificationResult.notifications
-          : notificationResult.notification
-            ? [notificationResult.notification]
-            : []
-      )
-    )
+  const mobile = wantsMobileOffer();
+  return fetchJson(`${PUBLIC_API_BASE}/popup-notification/${hotelSlug}${mobile ? "?preview=mobile" : ""}`)
+    .then(result => {
+      const rows = Array.isArray(result.notifications) ? result.notifications :
+        result.notification ? [result.notification] : [];
+      const items = normalizePopupNotifications(rows);
+      const bytes = result.firstOfferWebp;
+      if (mobile && items[0]?.id && items[0].id === rows[0]?.id &&
+          items[0].hotelSlug === hotelSlug && typeof bytes === "string" &&
+          bytes.length <= 75000 && /^[A-Za-z0-9+/]+={0,2}$/.test(bytes)) {
+        const first = items[0];
+        const preview = "data:image/webp;base64," + bytes;
+        for (const item of items) {
+          if (item.hotelSlug === hotelSlug && item.imageUrl === first.imageUrl) {
+            item.mobilePreview = preview;
+          }
+        }
+      }
+      return items;
+    })
     .catch((error) => {
       console.warn(
         "Failed to load popup notification data. Falling back to no popup notifications.",

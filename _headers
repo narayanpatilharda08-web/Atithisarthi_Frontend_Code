@@ -22,7 +22,7 @@
   Cache-Control: public, max-age=0, must-revalidate
 
 /saas/*
-  Cache-Control: private, max-age=0, must-revalidate
+  Cache-Control: private, max-age=45, must-revalidate
 
 /admin
   Cache-Control: private, max-age=0, must-revalidate

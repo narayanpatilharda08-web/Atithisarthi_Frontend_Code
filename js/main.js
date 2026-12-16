@@ -1821,11 +1821,16 @@ const HotelPopupNotificationModal = (() => {
     const imageUrl = normalizeImagePath(notification.imageUrl || "");
     if (imageUrl && mediaWrap && image) {
       image.fetchPriority = "high";
-      image.src = imageUrl;
+      image.onerror = notification.mobilePreview ? () => {
+        image.onerror = null;
+        image.src = imageUrl;
+      } : null;
+      image.src = notification.mobilePreview || imageUrl;
       image.alt = notificationTitle;
       mediaWrap.hidden = false;
     } else if (mediaWrap && image) {
-      image.src = "";
+      image.onerror = null;
+      image.removeAttribute("src");
       image.alt = "";
       mediaWrap.hidden = true;
     }
