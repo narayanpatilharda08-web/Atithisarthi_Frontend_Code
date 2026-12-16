@@ -284,7 +284,6 @@ const STAFF_MANAGER_VIEWS = [
   "testimonials"
 ];
 const STAFF_OWNER_VIEWS = [...STAFF_MANAGER_VIEWS, "gateway"];
-const STAFF_BASIC_VIEWS = ["table-order", "orders", "kds", "support", "rooms"];
 const STAFF_ORDER_STATUS_LABELS = {
   new: "Received",
   confirmed: "Confirmed",
@@ -447,7 +446,7 @@ function queueStaffOrderSync() {
           jobs.push(loadStaffTableActivity({silent:true}));
           if (STAFF_STATE.selectedTableOrderId) jobs.push(loadSelectedStaffTableOrder({silent:true}));
         }
-        if (STAFF_STATE.activeView === "reports" && isStaffManagerSession()) {
+        if (STAFF_STATE.activeView === "reports" && staffCan("reports")) {
           jobs.push(loadStaffBusinessReport({silent:true}));
         }
       }
@@ -546,7 +545,7 @@ function canStaffUseFeature(feature = "", staffUser = STAFF_STATE.staffUser || {
   const capabilities = {
     food: features.canUseFood,
     rooms: features.canUseRooms,
-    room_service: features.canUseRoomService,
+    room_service: features.canUseRoomService && staffCan("service",staffUser),
     food_reports: features.canUseFoodReports,
     room_reports: features.canUseRoomReports,
     combined_reports: features.canUseCombinedReports,
@@ -556,19 +555,31 @@ function canStaffUseFeature(feature = "", staffUser = STAFF_STATE.staffUser || {
 }
 
 function canStaffViewOrderFinancials(order = {}) {
-  return isStaffManagerSession() && order?.financialsVisible !== false;
+  return staffCan("bill") && order?.financialsVisible !== false;
+}
+
+function staffCan(task, user = STAFF_STATE.staffUser) {
+  if (!user) return false;
+  if (isStaffOwnerSession(user)) return true;
+  return Array.isArray(user.access?.rights) && user.access.rights.includes(task);
+}
+
+function staffJobLabel(user) {
+  const job = user?.access?.job;
+  return job ? job[0].toUpperCase()+job.slice(1) : "Staff access";
 }
 
 function getAllowedStaffViews(staffUser = STAFF_STATE.staffUser || {}) {
+  const can = task => staffCan(task,staffUser);
+  const board = can("prepare") || can("serve");
   if (isStaffKdsDisplayMode()) {
-    return canStaffUseFeature("food", staffUser) ? ["kds"] : [];
+    return board && canStaffUseFeature("food", staffUser) ? ["kds"] : [];
   }
-
-  const roleViews = isStaffOwnerSession(staffUser)
-    ? STAFF_OWNER_VIEWS
-    : isStaffManagerSession(staffUser)
-      ? STAFF_MANAGER_VIEWS
-      : STAFF_BASIC_VIEWS;
+  const roleViews = isStaffOwnerSession(staffUser) ? STAFF_OWNER_VIEWS : [
+    can("take") && "table-order", can("orders") && "orders", board && "kds",
+    can("support") && "support", can("rooms") && "rooms",
+    can("reservations") && "reservations", can("reports") && "reports"
+  ].filter(Boolean);
   const foodViews = new Set(["table-order", "orders", "kds", "support", "reservations"]);
   const roomViews = new Set(["rooms"]);
 
@@ -590,12 +601,10 @@ function getAllowedStaffViews(staffUser = STAFF_STATE.staffUser || {}) {
 }
 
 function getDefaultStaffView(staffUser = STAFF_STATE.staffUser || {}) {
-  if (isStaffKdsDisplayMode()) {
-    return "kds";
-  }
-
-  if (isStaffManagerSession(staffUser)) return "dashboard";
-  return canStaffUseFeature("food", staffUser) ? "orders" : "rooms";
+  const views = getAllowedStaffViews(staffUser);
+  const preferred = {receptionist:"rooms",waiter:"orders",cashier:"orders",kitchen:"kds",manager:"orders"};
+  const target = isStaffOwnerSession(staffUser) ? "dashboard" : preferred[staffUser.access?.job];
+  return views.includes(target) ? target : views[0] || "";
 }
 
 function canStaffAccessView(view = "", staffUser = STAFF_STATE.staffUser || {}) {
@@ -2013,7 +2022,7 @@ function updateStaffWorkspaceHotelBadge(staffUser = STAFF_STATE.staffUser || {})
   }
 
   if (sidebarRoleBadge) {
-    sidebarRoleBadge.textContent = isManager ? "Owner access" : "Staff access";
+    sidebarRoleBadge.textContent = isManager ? "Owner access" : staffJobLabel(staffUser);
     sidebarRoleBadge.classList.toggle("is-owner", isManager);
   }
 
@@ -2074,7 +2083,7 @@ function updateStaffReferenceHeader(staffUser = STAFF_STATE.staffUser || {}) {
     displayName.textContent = sessionName;
   }
   if (roleLabel) {
-    roleLabel.textContent = isManager ? "Owner access" : "Staff access";
+    roleLabel.textContent = isManager ? "Owner access" : staffJobLabel(staffUser);
   }
   if (avatar) {
     avatar.textContent = getStaffHeaderInitials(sessionName || displayTarget);
@@ -2350,7 +2359,15 @@ function applyStaffRoleWorkspaceAccess(staffUser = STAFF_STATE.staffUser || {}) 
     element.disabled = features.commercialActive === false;
   });
   document.querySelectorAll('[data-professional-room-view="reports"],[data-room-shell-view="reports"]').forEach(element => {
-    element.hidden = !isManager || !features.canUseRoomReports;
+    element.hidden = !staffCan("reports",staffUser) || !features.canUseRoomReports;
+  });
+  for(const [selector,right] of [
+    ['[data-room-shell-view="booking"],[data-staff-room-open-booking]','book'],
+    ['[data-room-shell-view="service"],[data-staff-room-open-service]','service'],
+    ['[data-professional-room-view="inventory"]','owner']
+  ]) document.querySelectorAll(selector).forEach(element=>{
+    const target=element.hasAttribute("data-staff-room-open-booking") ? element.closest("article") || element : element;
+    target.toggleAttribute("data-job-denied",!staffCan(right,staffUser));
   });
   renderStaffReportsCenter();
 }
@@ -7755,7 +7772,7 @@ function buildStaffOrderCard(order = {}) {
   const itemSummary = getStaffOrderItemSummary(order);
   const elapsedLabel = formatStaffElapsedTime(order.createdAt);
   const isExpanded = STAFF_STATE.expandedOrderIds.has(String(orderId));
-  const canManageBilling = canViewFinancials;
+  const canManageBilling = canViewFinancials && (isStaffOwnerSession() || !getStaffOrderRoomServiceMeta(order).chargeToRoom);
   const markBilledDisabled =
     !orderId || normalizeStatus(billingStatus) === "billed" ? "disabled" : "";
   const markPaidDisabled =
@@ -7777,7 +7794,7 @@ function buildStaffOrderCard(order = {}) {
   const markFamilyBilledLabel = markFamilyBilledDisabled ? "Full Table Billed" : "Mark Full Table Billed";
   const markFamilyPaidLabel = markFamilyPaidDisabled ? "Full Table Paid" : "Mark Full Table Paid";
   const note = order.note ? `<p class="staff-order-note"><strong>Note:</strong> ${escapeHTML(order.note)}</p>` : "";
-  const addMoreItemsButton = order.canAddItems === true
+  const addMoreItemsButton = staffCan("take") && order.canAddItems === true
     ? `<button class="staff-btn staff-add-more-items-btn" type="button" data-staff-add-more-items data-order-id="${safeOrderId}" aria-controls="staffTakeOrderCreateView">Add More Items</button>`
     : "";
   const billingActionButtons = canManageBilling
@@ -7785,18 +7802,18 @@ function buildStaffOrderCard(order = {}) {
         <button class="staff-btn secondary" type="button" data-staff-mark-billed data-order-id="${safeOrderId}" ${markBilledDisabled}>
           ${escapeHTML(markBilledLabel)}
         </button>
-        <button class="staff-btn secondary" type="button" data-staff-mark-paid data-order-id="${safeOrderId}" ${markPaidDisabled}>
+        ${staffCan("collect") ? `<button class="staff-btn secondary" type="button" data-staff-mark-paid data-order-id="${safeOrderId}" ${markPaidDisabled}>
           ${escapeHTML(markPaidLabel)}
-        </button>
+        </button>` : ""}
         ${
           childAddOns.length
             ? `
               <button class="staff-btn secondary" type="button" data-staff-mark-family-billed data-order-id="${safeOrderId}" ${markFamilyBilledDisabled}>
                 ${escapeHTML(markFamilyBilledLabel)}
               </button>
-              <button class="staff-btn secondary" type="button" data-staff-mark-family-paid data-order-id="${safeOrderId}" ${markFamilyPaidDisabled}>
+              ${staffCan("collect") ? `<button class="staff-btn secondary" type="button" data-staff-mark-family-paid data-order-id="${safeOrderId}" ${markFamilyPaidDisabled}>
                 ${escapeHTML(markFamilyPaidLabel)}
-              </button>
+              </button>` : ""}
             `
             : ""
         }
@@ -7914,7 +7931,7 @@ function buildStaffOrderSourceGroup(sourceKey, orders = []) {
   const summary = getStaffOrderGroupSummary(orders);
   const countLabel = `${summary.totalOrders} order${summary.totalOrders === 1 ? "" : "s"}`;
   const canViewFinancials =
-    isStaffManagerSession() && orders.every((order) => order?.financialsVisible !== false);
+    staffCan("bill") && orders.every((order) => order?.financialsVisible !== false);
 
   return `
     <section class="staff-order-group ${escapeHTML(meta.accentClass)}" aria-label="${escapeHTML(meta.title)}">
@@ -8043,6 +8060,10 @@ function getStaffKdsActionOptions(order = {}) {
 function getStaffKdsViewMode() {
   const role = String(STAFF_STATE.kdsCapabilities?.role || STAFF_STATE.staffUser?.kdsRole || "general").toLowerCase();
   let mode = String(STAFF_STATE.kdsViewMode || "kitchen").toLowerCase();
+  if (!isStaffOwnerSession()) {
+    if (!staffCan("prepare")) return "expo";
+    if (!staffCan("serve")) return "kitchen";
+  }
   if (!STAFF_KDS_VIEW_MODES.includes(mode)) mode = role === "expo" ? "expo" : "kitchen";
   if (mode === "manager" && STAFF_STATE.kdsCapabilities?.canManage !== true) mode = role === "expo" ? "expo" : "kitchen";
   return mode;
@@ -8668,7 +8689,11 @@ function buildStaffRecordStatusOptions(statuses = [], selectedStatus = "", type 
 function buildStaffRecordStatusControls(type = "", record = {}, statuses = []) {
   const recordId = record.id || "";
   const safeRecordId = escapeHTML(recordId);
-  const roomStage = type === "order" && privateRoomServiceStage(record);
+  if (type === "order" && !isStaffOwnerSession()) {
+    if (!staffCan("cancel") || ["cancelled","completed"].includes(record.status)) return "";
+    statuses = [record.status || "new", "cancelled"];
+  }
+  const roomStage = type === "order" && isStaffOwnerSession() && privateRoomServiceStage(record);
   const selectedStatus = roomStage || record.status || "new";
   let kitchenVersion = "";
   if (roomStage) {
@@ -8772,6 +8797,7 @@ function ensureStaffRoomOperationsDates() {
 }
 
 function showStaffRoomOperationsView(view = "home", { focus = true, historyMode = "push" } = {}) {
+  if (view === "booking" && !staffCan("book")) view="home";
   if (["booking","service"].includes(view) && getStaffFeatureConfig().commercialActive === false) view = "home";
   if (view === "service" && !canStaffUseFeature("room_service")) view = "home";
   const safeView = ["home", "availability", "bookings", "booking", "service"].includes(view)
@@ -9252,7 +9278,7 @@ function buildStaffRoomBookingDetailMarkup(detail = {}) {
   const booking = detail.booking || {};
   const room = detail.room || {};
   const permissions = detail.permissions || {};
-  const canManage = permissions.canManageBooking === true && isStaffManagerSession();
+  const canManage = permissions.canManageBooking === true && staffCan("stays");
   const canViewFinancials = permissions.canViewFinancials === true;
   const hasFinancialFields = canViewFinancials && Object.prototype.hasOwnProperty.call(booking, "total_amount");
   const sourceLabel = booking.booking_source_label || booking.booking_source || "Legacy / Unknown";
@@ -9485,7 +9511,7 @@ function buildStaffRoomBookingStatusControls(booking = {}) {
   const status = normalizeStatus(booking.booking_status) || "pending";
   const isClosed = ["checked_out", "cancelled", "no_show"].includes(status);
   const selectDisabled = !bookingId || isClosed ? "disabled" : "";
-  const allowedOptions = STAFF_ROOM_BOOKING_STATUS_TRANSITIONS[status] || [status];
+  const allowedOptions = (STAFF_ROOM_BOOKING_STATUS_TRANSITIONS[status] || [status]).filter(value=>value!=="checked_out" || isStaffOwnerSession());
 
   return `
     <div class="staff-order-actions staff-record-status-actions">
@@ -10351,7 +10377,7 @@ function syncStaffRoomAdvanceFields() {
   const splitFields = [...document.querySelectorAll(".staff-room-advance-split")];
   const summary = $("#staffRoomAdvanceSummary");
   const advanceDisabled = STAFF_ROOM_ADVANCE_POLICY.advanceMode === "disabled";
-  const canUseAdvance = isStaffManagerSession() || STAFF_ROOM_ADVANCE_POLICY.allowStaffAdvance;
+  const canUseAdvance = isStaffManagerSession() || (staffCan("advance") && STAFF_ROOM_ADVANCE_POLICY.allowStaffAdvance);
   if (advanceDisabled || !canUseAdvance) {
     const optionInput = $("#staffRoomAdvanceOptionInput");
     if (optionInput) {
@@ -11750,6 +11776,7 @@ function mergeStaffSelectedTableOrderSummary(currentOrder = null, summaryOrder =
 }
 
 async function loadStaffTableActivity({ silent = false } = {}) {
+  if (!canStaffAccessView("table-order")) return;
   const content = $("#staffTakeOrderTableContent");
   const refreshButton = $("#staffTakeOrderRefreshTablesBtn");
   const previousScrollTop = window.scrollY;
@@ -13310,6 +13337,8 @@ function syncStaffKdsFilterControls() {
   const viewInput = $("#staffKdsViewModeInput");
   if (viewInput) {
     viewInput.value = getStaffKdsViewMode();
+    viewInput.querySelector('option[value="expo"]').disabled = !staffCan("serve");
+    viewInput.querySelector('option[value="kitchen"]').disabled = !staffCan("prepare");
     viewInput.querySelector('option[value="manager"]')?.toggleAttribute("disabled", STAFF_STATE.kdsCapabilities?.canManage !== true);
   }
   setStaffKdsToggleState("#staffKdsAddedItemsToggle", STAFF_STATE.kdsAdditionsOnly === true);
@@ -13768,6 +13797,9 @@ async function refreshStaffOperationalData({ silent = false } = {}) {
       }
     }
 
+    if (STAFF_STATE.activeView === "reservations" && canStaffAccessView("reservations") && !isStaffOwnerSession()) {
+      refreshTasks.push(loadStaffReservations({silent}));
+    }
     if (!isStaffKdsDisplayMode() && isStaffManagerSession()) {
       if (STAFF_STATE.activeView === "reservations" && canStaffUseFeature("food")) {
         refreshTasks.push(loadStaffReservations({ silent }));
@@ -13855,6 +13887,7 @@ function startStaffAutoRefresh() {
 }
 
 async function loadStaffOrders({ silent = false } = {}) {
+  if (!canStaffAccessView("orders")) return;
   const range = $("#staffOrdersRangeInput")?.value || "recent";
   const previousOrders = STAFF_STATE.orders;
   const previousRenderSignature = STAFF_STATE.ordersRenderSignature;
@@ -14016,6 +14049,7 @@ function applyLiveKitchenChange(event) {
 }
 
 async function loadStaffKdsOrders({ silent = false } = {}) {
+  if (!canStaffAccessView("kds")) return;
   const previousOrders = STAFF_STATE.kdsOrders;
   if (staffKdsRequestController) staffKdsRequestController.abort();
   const requestController = new AbortController();
@@ -14136,7 +14170,7 @@ async function loadStaffDashboardReports({ silent = false } = {}) {
 }
 
 async function loadStaffBusinessReport({ silent = false } = {}) {
-  if (!isStaffManagerSession()) {
+  if (!staffCan("reports")) {
     STAFF_STATE.businessReport = null;
     STAFF_STATE.businessReportLoaded = false;
     setStaffReportsLoading("Owner or manager access is required for business reports.", false);
@@ -14255,6 +14289,7 @@ function syncStaffReportFilterControls() {
 }
 
 async function loadStaffReservations({ silent = false } = {}) {
+  if (!canStaffAccessView("reservations")) return;
   const range = $("#staffReservationsRangeInput")?.value || "recent";
   const previousReservations = STAFF_STATE.reservations;
 
@@ -14417,6 +14452,7 @@ async function loadStaffRoomBookings({ silent = false } = {}) {
   }
 }
 async function loadStaffRooms({ silent = false } = {}) {
+  if (!canStaffAccessView("rooms")) return;
   const filters = getStaffRoomBookingFilterValues();
 
   if (filters.fromDate && filters.toDate && filters.toDate < filters.fromDate) {
@@ -14577,6 +14613,7 @@ async function loadStaffContacts({ silent = false } = {}) {
 }
 
 async function loadStaffSupportRequests({ silent = false } = {}) {
+  if (!canStaffAccessView("support")) return;
   const range = $("#staffSupportRangeInput")?.value || "recent";
   const previousSupportRequests = STAFF_STATE.supportRequests;
 
@@ -15218,22 +15255,29 @@ async function loginStaff(hotelSlug, pin) {
 }
 
 function startStaffWorkspace(user) {
+  if (!getAllowedStaffViews(user).length) {
+    clearStaffToken();
+    showStaffLoginView(isStaffKdsDisplayMode() ? "Kitchen access is not assigned. Open your staff login link." : "No available modules. Ask the owner to review your access and plan.");
+    return;
+  }
   showStaffDashboardView(user);
   const session = STAFF_STATE.staffUser;
   // Start the event stream while the current view loads. Other panels do not
   // determine login success, and their own loaders display their errors.
   startStaffAutoRefresh();
   const first = [loadStaffNotificationSummary({ silent: true, suppressAlerts: true })];
-  if (isStaffKdsDisplayMode()) {
-    if (canStaffUseFeature("food")) first.push(loadStaffKdsOrders());
+  if (shouldStaffSynchronizeKds()) {
+    if (canStaffAccessView("kds")) first.push(loadStaffKdsOrders());
   } else {
-    if (canStaffUseFeature("food")) first.push(loadStaffOrders());
-    if (canStaffUseFeature("rooms")) first.push(loadStaffRooms(), loadStaffRoomAdvancePolicySafely());
+    if (canStaffAccessView("orders")) first.push(loadStaffOrders());
+    if (STAFF_STATE.activeView === "reports") first.push(loadStaffBusinessReport());
+    if (STAFF_STATE.activeView === "reservations") first.push(loadStaffReservations());
+    if (canStaffAccessView("rooms")) first.push(loadStaffRooms(), loadStaffRoomAdvancePolicySafely());
   }
   void Promise.allSettled(first).then(() => {
     if (isStaffKdsDisplayMode() || !getStaffToken() || STAFF_STATE.staffUser !== session) return;
     if (canStaffUseFeature("food")) {
-      void loadStaffSupportRequests();
+      if (canStaffAccessView("support")) void loadStaffSupportRequests();
       if (isStaffManagerSession() && canStaffUseFeature("food_reports")) {
         void loadStaffDashboardReports({ silent: true });
       }

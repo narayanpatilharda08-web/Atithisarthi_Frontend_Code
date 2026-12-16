@@ -4,11 +4,47 @@
   const dialog = el("staffTeamDialog"), form = el("teamForm"), list = el("teamList");
   const fields = form.elements;
   const departments = {general:"General",front_desk:"Front desk",restaurant:"Restaurant",kitchen:"Kitchen",housekeeping:"Housekeeping"};
-  const roles = {general:"General · prepare & serve",kitchen:"Kitchen · prepare",expo:"Expo · serve",manager:"Manager · prepare & serve"};
+  const roles = {receptionist:"Receptionist",cashier:"Cashier",waiter:"Waiter",kitchen:"Kitchen",manager:"Manager"};
+  let presets, tasks;
+  const selected = () => Array.from(el("teamRights").querySelectorAll("input:checked"), input=>input.value);
+  const isDefault = (job,rights) => presets[job].length === rights.length && presets[job].every(key=>rights.includes(key));
+  function describe() {
+    const rights=selected();
+    el("teamSummary").textContent=rights.length
+      ? rights.length+" selected · "+(isDefault(fields.job.value,rights) ? "Role defaults" : "Custom access")
+      : "Choose at least one permission or deactivate the account.";
+    form.querySelector("button[type=submit]").disabled=rights.length===0;
+  }
+  function renderChecks(rights) {
+    const root=el("teamRights");
+    root.replaceChildren();
+    const boxes=new Map();
+    for(const [key,[title]] of Object.entries(tasks)){
+      const label=document.createElement("label"), box=document.createElement("input");
+      box.type="checkbox";
+      box.value=key;
+      box.checked=rights.includes(key);
+      boxes.set(key,box);
+      label.append(box,document.createTextNode(title));
+      root.append(label);
+      box.onchange=()=>{
+        // Parent rights are prerequisites. Removing one removes dependent actions too.
+        function set(id,on) {
+          boxes.get(id).checked=on;
+          if(on && tasks[id][1]) set(tasks[id][1],true);
+          if(!on) for(const [child,[,parent]] of Object.entries(tasks)) if(parent===id) set(child,false);
+        }
+        set(key,box.checked);
+        describe();
+      };
+    }
+    describe();
+  }
+  fields.job.onchange=el("teamDefaults").onclick=()=>renderChecks(presets[fields.job.value]);
   const labels = {create:"Add staff",edit:"Edit",reset:"Reset PIN",activate:"Activate",deactivate:"Deactivate"};
   const endpoint = STAFF_API_BASE + "/team";
   let members = [], current, action, busy = false, generation = 0;
-  for (const [select, choices] of [[fields.department,departments],[el("teamFilter"),departments],[fields.kitchenRole,roles]]) {
+  for (const [select, choices] of [[fields.department,departments],[el("teamFilter"),departments],[fields.job,roles]]) {
     for (const [value,label] of Object.entries(choices)) select.add(new Option(label,value));
   }
 
@@ -25,7 +61,7 @@
     root.replaceChildren();
     const search = el("teamSearch").value.trim().toLowerCase();
     for (const member of members) {
-      const {displayName,role,department,kitchenRole,active,lastLogin} = member;
+      const {displayName,role,department,access,active,lastLogin} = member;
       const state = active ? "Active" : "Inactive";
       if (!displayName.toLowerCase().includes(search) ||
           (el("teamStatus").value && el("teamStatus").value !== state.toLowerCase()) ||
@@ -35,7 +71,7 @@
       const name = document.createElement("strong");
       name.textContent = displayName + " · " + state;
       const detail = document.createElement("small");
-      detail.textContent = role === "owner" ? "Owner" : departments[department] + " · " + roles[kitchenRole];
+      detail.textContent = role === "owner" ? "Owner" : departments[department] + " · " + roles[access.job] + (isDefault(access.job,access.rights) ? "" : " · Custom");
       const seen = document.createElement("small");
       seen.textContent = lastLogin ? "Last login " + new Date(lastLogin).toLocaleString() : "No sign-in yet";
       info.append(name,detail,seen);
@@ -62,6 +98,9 @@
     try {
       const data = await staffFetchJson(endpoint);
       if (!dialog.open || ticket !== generation) return;
+      if (!data.presets || !data.tasks) throw new Error("Access settings unavailable. Refresh this page.");
+      presets=data.presets;
+      tasks=data.tasks;
       members = data.members;
       el("teamCount").textContent = members.filter(m => m.active).length +
         (data.limit == null ? "" : " of " + data.limit) + " active accounts, including owners";
@@ -80,9 +119,13 @@
     const issue = ["create","reset","activate"].includes(key);
     el("teamFields").hidden = el("teamFields").disabled = !edit;
     el("teamProof").hidden = fields.ownerPin.disabled = !issue;
-    if (member && edit) for (const field of ["displayName","department","kitchenRole"]) fields[field].value = member[field];
+    if (edit) {
+      if (member) for (const field of ["displayName","department"]) fields[field].value = member[field];
+      fields.job.value=member?.access.job || "waiter";
+      renderChecks(member?.access.rights || presets[fields.job.value]);
+    }
     el("teamNotice").textContent = issue ? "A new PIN replaces any previous PIN. Existing sessions will end."
-      : edit ? "Changing the kitchen role signs this staff member out. Their PIN stays the same." : "Revoke access immediately? Past orders and bookings will stay on record.";
+      : edit ? "Changing access signs this employee out. Their PIN stays the same." : "Revoke access immediately? Past orders and bookings will stay on record.";
     form.querySelector("button[type=submit]").textContent = key === "edit" ? "Save" : labels[key];
     (edit ? fields.displayName : issue ? fields.ownerPin : el("teamCancel")).focus();
   }
@@ -93,6 +136,11 @@
     const data = Object.fromEntries(new FormData(form));
     fields.ownerPin.value = "";
     if (current) data.action = action;
+    if(action==="edit" || action==="create") {
+      data.access={job:data.job,rights:selected()};
+      delete data.job;
+      if(!data.access.rights.length)return;
+    }
     busy = true;
     form.querySelectorAll("button").forEach(b => b.disabled = true);
     el("teamMessage").textContent = "Saving…";
@@ -106,8 +154,8 @@
         el("teamIssuedFor").textContent = "PIN for " + result.member.displayName;
         el("teamIssued").textContent = result.issuedPin;
         el("teamDone").focus();
-      } else if (action === "edit" && result.member.kitchenRole !== current.kitchenRole) {
-        await reload("Role updated. This staff member can sign in again with the same PIN.");
+      } else if (action === "edit" && JSON.stringify(result.member.access) !== JSON.stringify(current.access)) {
+        await reload("Access updated. Sign in again with the same PIN.");
       } else await reload("Staff account updated.");
     } catch (error) {
       if (ticket === generation) el("teamMessage").textContent = error.message;

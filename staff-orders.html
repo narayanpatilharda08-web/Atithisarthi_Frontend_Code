@@ -12546,9 +12546,15 @@ Streamline operations, delight customers, and grow your business with confidence
         <label>Display name<input name="displayName" minlength="2" maxlength="80" required></label>
         <div class="teamFields">
           <label>Department<select name="department"></select></label>
-          <label>Kitchen role<select name="kitchenRole"></select></label>
+          <label>Staff role<select name="job" required></select></label>
         </div>
-        <p>All staff receive standard property access. Department is a label. Kitchen roles control preparation and serving only. Manager does not grant owner rights.</p>
+        <p>Choose a role to load its defaults. Adjust individual permissions below. Department is for grouping only.</p>
+        <div class="teamAccessHead"><strong id="teamAccessTitle">Permissions</strong>
+          <button type="button" id="teamDefaults">Reset to role defaults</button>
+        </div>
+        <div id="teamRights" role="group" aria-labelledby="teamAccessTitle"></div>
+        <p id="teamSummary" aria-live="polite"></p>
+        <p>Hotel modules and plan limits still apply. Staff management, room settlement, refunds and settings stay with the owner.</p>
       </fieldset>
       <p id="teamNotice"></p>
       <label id="teamProof">Confirm your owner PIN<input name="ownerPin" type="password" inputmode="numeric" pattern="[0-9]{4,80}" required autocomplete="off"></label>

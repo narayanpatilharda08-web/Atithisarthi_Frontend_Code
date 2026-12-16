@@ -38,3 +38,12 @@
 #staffTeamDialog footer { justify-content: flex-end; margin-top: 18px; }
 #teamIssued { font: bold 1.4rem monospace; letter-spacing: .1em; }
 @media print { #staffTeamDialog { display: none !important; } }
+
+#staffTeamDialog .teamAccessHead {display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#teamRights {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:6px;margin-top:10px}
+#staffTeamDialog #teamRights label {display:flex;align-items:center;gap:9px;margin:0;padding:9px;min-height:44px;border:1px solid #dfd2c5;border-radius:10px;line-height:1.35;cursor:pointer;background:#fff}
+#staffTeamDialog #teamRights label:has(input:checked) {background:#f6ecdf;border-color:#b88864}
+#staffTeamDialog #teamRights input {appearance:auto;min-height:18px;width:18px;height:18px;flex:none;margin:0;padding:0;accent-color:#734321}
+#staffTeamDialog #teamSummary {font-weight:600}
+#staffTeamDialog #teamForm footer {position:sticky;bottom:0;background:#fffcf7;padding:9px 0}
+#staffDashboardWrap [data-job-denied], #staffDashboardWrap [data-staff-view][hidden]{display:none!important}

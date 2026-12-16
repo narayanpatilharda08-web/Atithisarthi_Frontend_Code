@@ -54,11 +54,12 @@ function syncProfessionalRoomNavigation(view, { historyMode = "push" } = {}) {
 
 function showProfessionalRoomView(view, { historyMode = "push", focus = true } = {}) {
   const allowed = ["home", "daily", "availability", "bookings", "booking", "housekeeping", "maintenance", "service", "inventory", "configuration", "reports"];
-  if (!canStaffUseFeature("rooms")) return;
+  if (!canStaffAccessView("rooms")) return;
+  if (view === "booking" && !staffCan("book")) view = "home";
   if (view === "reports" && !canStaffUseFeature("room_reports")) view = "home";
   if (view === "service" && !canStaffUseFeature("room_service")) view = "home";
   const managerOnly = ["inventory", "configuration", "reports"];
-  const safeView = allowed.includes(view) && (!managerOnly.includes(view) || isStaffManagerSession()) ? view : "home";
+  const safeView = allowed.includes(view) && (!managerOnly.includes(view) || isStaffManagerSession() || (view === "reports" && staffCan("reports"))) ? view : "home";
   const legacyViews = ["home", "availability", "bookings", "booking", "service"];
   if (legacyViews.includes(safeView)) {
     showStaffRoomOperationsView(safeView, { focus, historyMode });
@@ -244,7 +245,7 @@ function professionalReportDates() {
 }
 
 async function loadProfessionalRoomReport() {
-  if (!isStaffManagerSession()) return;
+  if (!staffCan("reports")) return;
   const dates = professionalReportDates();
   professionalRoomStatus("staffRoomReportStatus", "Loading Room Reports...");
   try {
