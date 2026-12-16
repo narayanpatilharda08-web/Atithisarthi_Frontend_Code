@@ -109,11 +109,19 @@
       actions.append(submit, button("Cancel", () => { dialog.close(); resolve(null); })); form.append(actions);
       form.addEventListener("submit", async event => {
         event.preventDefault(); if (!form.reportValidity()) return; submit.disabled = true;
-        let secret = password.value; password.value = "";
+        let secret = password.value, confirmed = false; password.value = "";
         try {
           const proof = await request("/step-up", { operation, payload, password: secret }); secret = "";
+          confirmed = true;
           const result = await command(operation, payload, proof.token || proof.stepupToken); resolve(result); dialog.close();
-        } catch (error) { secret = ""; errorBox(form, C.safeError(error)); submit.disabled = false; }
+        } catch (error) {
+          secret = "";
+          const reviewDenied = operation === "lifecycle.transition" && confirmed && error.status === 403;
+          errorBox(form, reviewDenied
+            ? "Password confirmed. The review action was declined. Cancel, refresh this business and check its review state, readiness and administrator access."
+            : C.safeError(error));
+          submit.disabled = false;
+        }
       });
       openDialog(title, form);
       dialog.addEventListener("cancel", () => resolve(null), { once: true });
@@ -365,7 +373,7 @@
       body.replaceChildren(el("h3", current.name));
       if (current.id === "owner") { renderOwner(body, tenant); return; }
       if (current.id === "readiness") { body.append(readinessView(detail.readiness), button("Run readiness checks", async () => { try { detail.readiness = await command("readiness.get", { tenantId: tenant.tenantId }); renderOnboardingStep(); } catch (error) { message(C.safeError(error), true); } })); return; }
-      if (current.id === "activation") { renderLifecycle(body, tenant); return; }
+      if (current.id === "activation") { renderLifecycle(body, tenant, detail.readiness); return; }
       const existing = saved.find(item => item.step === current.id)?.values || {};
       if (["rooms", "menu"].includes(current.id)) { body.append(resourceEditor(current.id, existing, tenant, async () => { const index = steps.findIndex(item => item.id === current.id); state.step = steps[Math.min(index + 1, steps.length - 1)].id; await navigate("onboarding", true); })); return; }
       const fields = stepFields(current.id), form = actionForm(current.name, fields, async values => {
@@ -454,12 +462,54 @@
     body.append(section.node);
   }
 
-  function renderLifecycle(body, tenant) {
+  // Mirror saas_control.execute. The server still checks state, revision,
+  // readiness, authorization and a fresh confirmation on each transition.
+  const reviewTargets = new Map([
+    ["draft", ["configuring", "blocked", "archived"]],
+    ["configuring", ["ready_for_review", "blocked", "suspended", "archived"]],
+    ["ready_for_review", ["approved_for_test", "configuring", "blocked", "suspended", "archived"]],
+    ["approved_for_test", ["configuring", "suspended", "archived", "blocked"]],
+    ["blocked", ["configuring", "archived"]],
+    ["suspended", ["configuring", "approved_for_test", "archived"]]
+  ]);
+  const reviewLabels = {
+    configuring: "Continue configuration", ready_for_review: "Submit for review",
+    approved_for_test: "Approve private test simulation", blocked: "Block pending review",
+    suspended: "Suspend safely", archived: "Archive and retain history"
+  };
+  function renderLifecycle(body, tenant, readiness) {
     privateOwnerControls(body,tenant);
-    body.append(el("p", "Configuration review can authorize a private test simulation. Public activation is unavailable until the separate platform, staging, provider and recovery checkpoints are approved.", "gate-note"));
-    const fields = [{ name: "state", label: "Requested review state", required: true, options: [["configuring", "Continue configuration"], ["ready_for_review", "Submit for review"], ["approved_for_test", "Approve private test simulation"], ["blocked", "Block pending review"], ["suspended", "Suspend safely"], ["archived", "Archive and retain history"]] }, reason];
+    const allowed = reviewTargets.get(tenant.state) || [];
+    const guidance = new Map([
+      ["draft", "Choose Continue configuration to start setting up this business."],
+      ["configuring", "Choose Submit for review first. Once the business is Ready for review, return here to approve the private test."],
+      ["ready_for_review", "Review the saved configuration, then choose Approve private test simulation to allow private access."],
+      ["approved_for_test", "Private testing is already approved. Use Staff Login in Businesses with a valid PIN and an eligible subscription."],
+      ["blocked", "Choose Continue configuration to resolve the review issues."],
+      ["suspended", "Review the suspension reason before restoring any access."],
+      ["archived", "This business is archived. Its history is retained."]
+    ]);
+    body.append(el("p", (guidance.get(tenant.state) || "Refresh to check the current review state.") +
+      " Public activation stays off.", "gate-note"));
+    if (!allowed.length) return;
+    const needsReview = target => target === "ready_for_review" || target === "approved_for_test";
+    const incomplete = readiness?.configurationReady === false && allowed.some(needsReview);
+    if (incomplete) {
+      body.append(el("p", "Complete the missing requirements in Readiness checks, then run the checks again before submitting or approving.", "section-copy"));
+    }
+    const targets = allowed.filter(target => !incomplete || !needsReview(target));
+    const options = [["", "Choose an action"], ...targets.map(target => [target, reviewLabels[target]])];
+    const fields = [{ name: "state", label: "Requested review state", required: true, options },
+      { ...reason, hint: "Use at least 8 characters to explain this change." }];
     body.append(actionForm("Lifecycle review", fields, async values => {
-      const result = await mutation("lifecycle.transition", { tenantId: tenant.tenantId, revision: tenant.revision, state: values.state, reason: values.reason }, "Confirm lifecycle transition"); if (result) { message("Lifecycle review saved. Public activation remains off."); await navigate("onboarding", true); }
+      if (!targets.includes(values.state)) throw new Error("Refresh and choose an available review action.");
+      if (values.reason.length < 8) throw new Error("Enter a reason of at least 8 characters.");
+      const result = await mutation("lifecycle.transition", { tenantId: tenant.tenantId, revision: tenant.revision, state: values.state, reason: values.reason },
+        reviewLabels[values.state] + " · " + tenant.displayName);
+      if (result) {
+        message("Review saved. Public activation remains off.");
+        await navigate("onboarding", true);
+      }
     }, { dialog: false, submit: "Review transition" }));
   }
   async function plans() {

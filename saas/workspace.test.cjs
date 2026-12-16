@@ -329,3 +329,42 @@ test("blocked clipboard gives a selected read-only URL and never announces succe
   assert(field.readOnly&&field.selected);
   assert.equal(field.value,C.staffLoginUrl("garden"));
 });
+
+async function reviewScreen(state, configurationReady=true) {
+  const result=await runWorkspace((url,options)=>{
+    if (url.endsWith("/command") && JSON.parse(options.body).operation==="tenants.get") {
+      return uiData({tenant:{...uiTenant(UI_TENANT),state,revision:12},readiness:{configurationReady}});
+    }
+    return uiResponse(url,options);
+  });
+  await uiNavigate(result,"onboarding");
+  const step=uiWalk(result.ids.content).find(n=>n.tagName==="button"&&n.textContent.endsWith("Authorized private test"));
+  assert.ok(step, result.ids.content.textContent);
+  step.listeners.click();
+  const nodes=uiWalk(result.ids.content);
+  const select=nodes.find(n=>n.tagName==="select"&&n.name==="state");
+  return {options:select?.children.map(n=>n.value)||[],text:result.ids.content.textContent};
+}
+test("private test review offers only permitted next states and never preselects an action",async()=>{
+  for(const [state,targets] of Object.entries({
+    draft:["configuring","blocked","archived"],
+    configuring:["ready_for_review","blocked","suspended","archived"],
+    ready_for_review:["approved_for_test","configuring","blocked","suspended","archived"],
+    approved_for_test:["configuring","suspended","archived","blocked"],
+    blocked:["configuring","archived"],suspended:["configuring","approved_for_test","archived"],
+    archived:[],unknown:[]
+  })){
+    const view=await reviewScreen(state);
+    assert.deepEqual(view.options,targets.length?["",...targets]:[],state);
+    if(state==="configuring")assert.match(view.text,/Submit for review first/);
+  }
+});
+test("missing readiness prevents review and approval without removing suspension controls",async()=>{
+  for(const state of ["configuring","ready_for_review","suspended"]){
+    const view=await reviewScreen(state,false);
+    assert(!view.options.includes("ready_for_review")&&!view.options.includes("approved_for_test"));
+    assert(view.options.includes("archived"));
+    if(state!=="suspended")assert(view.options.includes("suspended"));
+    assert.match(view.text,/Complete the missing requirements/);
+  }
+});
