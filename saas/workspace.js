@@ -353,6 +353,92 @@
     };
     return map[id] || [];
   }
+  function operationControls(tenant, snapshot, firstApproval) {
+    if (!snapshot || snapshot.propertyId !== tenant.propertyId || snapshot.slug !== tenant.propertySlug) return null;
+    const group = el("section", null, "private-ops");
+    const fields = el("div", null, "private-ops-grid"), hint = el("p", "", "gate-note");
+    const eligible = C.privateDefaults(snapshot);
+    const controls = {};
+    const labels = { roomBooking:"Room Booking", staffOrdering:"Staff Ordering", roomService:"Room Service",
+      combinedBilling:"Combined Billing", foodReports:"Food Reports", roomReports:"Room Reports", combinedReports:"Combined Reports" };
+    const original = snapshot.settings;
+    const suggested = firstApproval && !Object.values(original).some(Boolean);
+    const values = () => Object.fromEntries(Object.entries(controls).map(([key, input]) => [key,input.checked]));
+    const toggle = (key, enabled) => { controls[key].checked = enabled && eligible[key]; };
+    function render(key) {
+      if (snapshot.combined && ["roomBooking","roomService","combinedBilling"].includes(key)) {
+        for (const name of ["roomBooking","roomService","combinedBilling"]) toggle(name, controls[key].checked);
+      }
+      const v = values();
+      const changes = Object.keys(v).filter(k => v[k] !== original[k]);
+      const notices = [];
+      if (v.roomBooking && snapshot.combined) notices.push("Room Booking, Room Service and Combined Billing stay together so guests can check out.");
+      if (v.roomService && !v.staffOrdering) notices.push("Staff Ordering is paused. New food orders will be blocked.");
+      if (snapshot.rooms && !v.roomBooking) notices.push("Room bookings will be unavailable.");
+      if (v.roomBooking && !snapshot.taxConfigured) notices.push("Before the first booking, the owner must save the room tax settings under Rooms → Configuration → GST.");
+      if (!snapshot.reporting) notices.push("Reporting is outside the current plan.");
+      if (snapshot.openBookings) notices.push("Finish open stays and reservations before switching off room booking.");
+      hint.textContent = notices.join(" ");
+      hint.hidden = notices.length === 0;
+      status.textContent = changes.length ? "Changes to save · " + changes.map(k => labels[k] + (v[k] ? " ON" : " OFF")).join(", ") : "Saved settings shown.";
+      for (const [k,input] of Object.entries(controls)) {
+        input.disabled = !eligible[k] || (snapshot.openBookings && original.roomBooking && ["roomBooking","roomService","combinedBilling"].includes(k));
+      }
+    }
+    const status = el("p", "", "section-copy");
+    status.setAttribute("role", "status");
+    group.append(el("h3", "Private operations"),
+      el("p", tenant.propertySlug + " · Staff access only. Guest ordering, public activation and payment settings stay unchanged.", "section-copy"));
+    for (const [key,label] of Object.entries(labels)) {
+      const row = el("label", null, "private-ops-option"), input = el("input");
+      input.type = "checkbox"; input.name = key; controls[key] = input;
+      toggle(key, suggested || original[key]);
+      input.addEventListener("change", () => render(key));
+      row.append(input, el("span",label), el("small", eligible[key] ? (original[key] ? "Saved ON" : "Saved OFF") : "Unavailable"));
+      fields.append(row);
+    }
+    const actions = el("div",null,"button-row");
+    actions.append(button("Use plan settings", () => { for (const k of Object.keys(controls)) toggle(k,true); render(); }),
+      button("Reset changes", () => { for (const k of Object.keys(controls)) toggle(k,original[k]); render(); }));
+    group.append(fields, hint, actions, status);
+    render();
+    return {group, payload() {
+      const settings = values();
+      if (snapshot.openBookings && original.roomBooking && !settings.roomBooking) throw new Error("Finish open bookings before switching off Room Booking.");
+      if (settings.roomBooking && snapshot.combined && !(settings.roomService && settings.combinedBilling))
+        throw new Error("Select Room Service and Combined Billing for checkout, or turn off Room Booking.");
+      return {propertyId:snapshot.propertyId, etag:snapshot.etag, settings};
+    }};
+  }
+
+  function renderPrivateSetup(body, tenant, detail) {
+    const snapshot = detail.operations;
+    if (!snapshot) {
+      body.append(el("p", "Complete property details, assign a subscription and save Payment readiness to see private settings.", "gate-note"));
+      return;
+    }
+    const approved = tenant.state === "approved_for_test";
+    const ops = operationControls(tenant,snapshot,!approved);
+    if (!ops) return;
+    body.append(ops.group);
+    if (!approved) {
+      body.append(el("p", "Review these choices in Authorized private test when approving. No public access will be enabled.", "section-copy"));
+      return;
+    }
+    body.append(actionForm("Private operations", [{...reason, label:"Reason for change",hint:"At least 8 characters"}], async values => {
+      if (values.reason.length < 8) throw new Error("Enter a reason of at least 8 characters.");
+      const operations = ops.payload();
+      if (Object.keys(operations.settings).every(k => operations.settings[k] === snapshot.settings[k])) throw new Error("No changes to save.");
+      const result = await mutation("lifecycle.transition", {
+        tenantId:tenant.tenantId, revision:tenant.revision, state:"approved_for_test", reason:values.reason, operations
+      }, "Save private operations · " + tenant.displayName);
+      if (result) {
+        message("Private settings saved. Staff can sign in again to refresh their workspace. Public activation remains off.");
+        await navigate("onboarding", true);
+      }
+    }, {dialog:false,submit:"Save private operations"}));
+  }
+
   async function onboarding(detailOnly = false) {
     setHeading("A confident start for every business.", "A resumable setup shaped around the way this property operates.");
     // A step save changes only the selected draft. Manual refresh still reloads both lists.
@@ -361,6 +447,7 @@
     if (!state.selected?.tenant) { const section = panel("Start onboarding", "Create an inactive business draft to begin.", button("+ Add business", createTenant, "")); section.body.append(empty("No business selected", "Create a business or choose a saved draft.")); content.replaceChildren(section.node); return; }
     if (state.selected.tenant.managed === false) { preservedBusiness(); return; }
     const detail = state.selected, tenant = detail.tenant, steps = C.stepsFor(tenant.businessType), saved = Array.isArray(detail.steps) ? detail.steps : [];
+    if (tenant.state === "approved_for_test") steps.push({id:"operations", name:"Private operations"});
     if (!steps.some(item => item.id === state.step)) state.step = steps[0]?.id || "owner";
     const active = steps.find(item => item.id === state.step), section = panel(tenant.displayName, `${C.label(tenant.businessType)} · ${tenant.propertySlug || "Property draft"} · Revision ${tenant.revision}`, badge(tenant.state));
     const navigation = el("div", null, "step-list");
@@ -371,6 +458,7 @@
     function renderOnboardingStep() {
       const current = steps.find(item => item.id === state.step); for (const [index, buttonNode] of [...navigation.children].entries()) { if (steps[index].id === state.step) buttonNode.setAttribute("aria-current", "step"); else buttonNode.removeAttribute("aria-current"); }
       body.replaceChildren(el("h3", current.name));
+      if (current.id === "operations") { renderPrivateSetup(body,tenant,detail); return; }
       if (current.id === "owner") { renderOwner(body, tenant); return; }
       if (current.id === "readiness") { body.append(readinessView(detail.readiness), button("Run readiness checks", async () => { try { detail.readiness = await command("readiness.get", { tenantId: tenant.tenantId }); renderOnboardingStep(); } catch (error) { message(C.safeError(error), true); } })); return; }
       if (current.id === "activation") { renderLifecycle(body, tenant, detail.readiness); return; }
@@ -383,6 +471,18 @@
       }, { dialog: false, values: existing, submit: "Save & continue", note: ["rooms", "menu", "staff", "tax"].includes(current.id) ? "These checks review existing property configuration. Use the existing hotel workspace to manage operational records; a checkmark cannot override server readiness evidence." : undefined });
       body.append(form);
       if (current.id === "plan") body.append(el("p", "Saving a plan selection does not accept a subscription contract. Assign reviewed terms in Subscriptions before readiness review.", "section-copy"), button("Review subscription →", () => navigate("subscriptions")));
+    }
+    if (tenant.state === "approved_for_test") {
+      const ops = detail.operations, s = ops?.settings;
+      const missing = [];
+      if (ops?.rooms && !s.roomBooking) missing.push("Room Booking off");
+      if (ops?.food && !s.staffOrdering) missing.push("Staff Ordering off");
+      if (ops?.combined && !(s.roomService && s.combinedBilling)) missing.push("Combined checkout unavailable");
+      if (ops?.rooms && !ops.taxConfigured) missing.push("Owner setup pending under Rooms → Configuration → GST");
+      if (ops?.reporting && ((ops.rooms && !s.roomReports) || (ops.food && !s.foodReports) || (ops.combined && !s.combinedReports))) missing.push("Some reports off");
+      const summary = el("div",null,"private-ops-summary");
+      summary.append(el("span",missing.join(" · ") || "Review the settings for private staff access."),button("Manage operations",()=>{state.step="operations";renderOnboardingStep();body.scrollIntoView({block:"nearest"});}));
+      section.body.append(summary);
     }
     section.body.append(navigation, progress, body); content.replaceChildren(scopeSelector(() => navigate("onboarding")), section.node); renderOnboardingStep();
   }
@@ -499,14 +599,20 @@
     }
     const targets = allowed.filter(target => !incomplete || !needsReview(target));
     const options = [["", "Choose an action"], ...targets.map(target => [target, reviewLabels[target]])];
+    const ops = tenant.state === "ready_for_review" && targets.includes("approved_for_test")
+      ? operationControls(tenant,state.selected?.operations,true) : null;
+    if (ops) {
+      body.append(ops.group,el("p","Only approval saves the selected operations. Other review actions leave these settings unchanged.","section-copy"));
+    }
     const fields = [{ name: "state", label: "Requested review state", required: true, options },
       { ...reason, hint: "Use at least 8 characters to explain this change." }];
     body.append(actionForm("Lifecycle review", fields, async values => {
       if (!targets.includes(values.state)) throw new Error("Refresh and choose an available review action.");
       if (values.reason.length < 8) throw new Error("Enter a reason of at least 8 characters.");
-      const result = await mutation("lifecycle.transition", { tenantId: tenant.tenantId, revision: tenant.revision, state: values.state, reason: values.reason },
+      const result = await mutation("lifecycle.transition", { tenantId: tenant.tenantId, revision: tenant.revision, state: values.state, reason: values.reason, ...(ops && values.state === "approved_for_test" ? { operations: ops.payload() } : {}) },
         reviewLabels[values.state] + " · " + tenant.displayName);
       if (result) {
+        if (ops && values.state === "approved_for_test") state.step = "operations";
         message("Review saved. Public activation remains off.");
         await navigate("onboarding", true);
       }

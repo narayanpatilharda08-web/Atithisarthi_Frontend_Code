@@ -9539,6 +9539,9 @@ function buildStaffRoomBookingStatusControls(booking = {}) {
   const bookingId = String(booking.id || "").trim();
   const status = normalizeStatus(booking.booking_status) || "pending";
   const isClosed = ["checked_out", "cancelled", "no_show"].includes(status);
+  const config = getStaffFeatureConfig();
+  const checkoutBlocked = status === "confirmed" && config.commercialActive === true &&
+    !config.canUseCombinedBilling && !config.canFinalizeRoomOnly;
   const selectDisabled = !bookingId || isClosed ? "disabled" : "";
   const allowedOptions = (STAFF_ROOM_BOOKING_STATUS_TRANSITIONS[status] || [status]).filter(value=>value!=="checked_out" || isStaffOwnerSession());
 
@@ -9552,7 +9555,7 @@ function buildStaffRoomBookingStatusControls(booking = {}) {
         data-current-status="${escapeHTML(status)}"
         ${selectDisabled}>
         ${allowedOptions.map((option) => `
-          <option value="${escapeHTML(option)}" ${option === status ? "selected" : ""}>
+          <option value="${escapeHTML(option)}" ${option === status ? "selected" : ""} ${checkoutBlocked && option === "checked_in" ? "disabled" : ""}>
             ${escapeHTML(getStaffRecordStatusLabel(option))}
           </option>
         `).join("")}
@@ -9565,6 +9568,7 @@ function buildStaffRoomBookingStatusControls(booking = {}) {
         disabled>
         Update Room Status
       </button>
+      ${checkoutBlocked ? '<span class="staff-hint">Checkout is unavailable. Ask the administrator to review this hotel’s plan and Private operations before check-in.</span>' : ""}
       ${isClosed ? '<span class="staff-hint">Closed bookings cannot be moved from this status.</span>' : ""}
     </div>
   `;
@@ -11192,7 +11196,7 @@ function getStaffTableOrderCartTotal(entries = getStaffTableOrderCartEntries()) 
 
 function setStaffTableOrderSubmitDisabled(isDisabled) {
   document.querySelectorAll("[data-staff-table-order-submit]").forEach((button) => {
-    button.disabled = !!isDisabled;
+    button.disabled = !!isDisabled || button.dataset.staffActionBusy === "true";
   });
 }
 
@@ -11490,34 +11494,17 @@ async function handleStaffPaymentMethodSettingsSubmit(event) {
 }
 
 function getStaffTableOrderingDisabledMessage() {
-  const ordering = getStaffTableOrderingState();
-  const title = ordering.title || "Staff Ordering is Currently Unavailable";
-  const message =
-    ordering.message ||
-    "This hotel is not accepting staff-assisted orders right now. Please check with the manager and try again later.";
+  return "Staff ordering is paused for this hotel. Ask the platform administrator to enable Staff Ordering in Private operations, then select Refresh Menu.";
+}
 
-  return `${ordering.icon ? `${ordering.icon} ` : ""}${title}: ${message}`;
+function markStaffOrderingPaused() {
+  STAFF_STATE.tableOrdering = { ...getStaffTableOrderingState(), staffOrderingEnabled: false };
+  renderStaffWorkspaceOrderingBadge("table-order");
+  renderStaffTableOrderCart();
 }
 
 function isStaffOrderingDisabledApiError(error) {
   return String(error?.responseData?.code || "").trim().toUpperCase() === "STAFF_ORDERING_DISABLED";
-}
-
-function getStaffOrderingDisabledStatusMessage(error) {
-  const ordering =
-    error?.responseData?.ordering &&
-    typeof error.responseData.ordering === "object" &&
-    !Array.isArray(error.responseData.ordering)
-      ? error.responseData.ordering
-      : {};
-  const title = String(ordering.title || "").trim();
-  const message = String(ordering.message || error?.message || "").trim();
-
-  if (title && message && !message.startsWith(title)) {
-    return `${title}: ${message}`;
-  }
-
-  return message || title || "Staff ordering is unavailable for this hotel right now.";
 }
 
 function setStaffTableOrderMenuLoading(message = "Loading menu...") {
@@ -12717,9 +12704,9 @@ async function loadStaffTableOrderMenu({ silent = false } = {}) {
     STAFF_STATE.tableOrderMenuCategories = nextCategories;
     STAFF_STATE.tableOrderMenuVersion = nextMenuVersion;
     STAFF_STATE.tableOrderMenuLoaded = true;
+    if (menuChanged) resetStaffTableOrderMenuRenderLimit();
+    if (!silent || menuChanged) renderStaffTableOrderMenu();
     if (menuChanged) {
-      resetStaffTableOrderMenuRenderLimit();
-      renderStaffTableOrderMenu();
       renderStaffTableOrderCart();
       renderStaffRoomServiceMenuOptions();
       renderStaffRoomServiceCart();
@@ -12891,6 +12878,7 @@ async function submitStaffOrderItemAddition({ tableNumber, note, entries }) {
       }
     }
   } catch (error) {
+    if (isStaffOrderingDisabledApiError(error)) return markStaffOrderingPaused();
     console.error("Staff active order item addition failed:", error);
     const conflictCodes = new Set([
       "ORDER_VERSION_CONFLICT", "TABLE_CHANGED", "ORDER_CLOSED", "PAYMENT_LOCKED", "BILLING_LOCKED"
@@ -12913,7 +12901,7 @@ async function submitStaffOrderItemAddition({ tableNumber, note, entries }) {
     setStaffTableOrderStatus(error.message || "The new items could not be added.", "warning");
   } finally {
     setStaffTableOrderSubmitBusy(false);
-    setStaffTableOrderSubmitDisabled(!getStaffTableOrderCartEntries().length);
+    setStaffTableOrderSubmitDisabled(!getStaffTableOrderCartEntries().length || !getStaffTableOrderingState().staffOrderingEnabled);
   }
 }
 
@@ -12937,6 +12925,7 @@ async function handleStaffTableOrderSubmit(event) {
     return;
   }
 
+  if (!getStaffTableOrderingState().staffOrderingEnabled) return markStaffOrderingPaused();
   if (STAFF_STATE.tableOrderMode === "add") {
     await submitStaffOrderItemAddition({ tableNumber, note, entries });
     return;
@@ -12993,7 +12982,7 @@ async function handleStaffTableOrderSubmit(event) {
     }
   } catch (error) {
     if (isStaffOrderingDisabledApiError(error)) {
-      setStaffTableOrderStatus(getStaffOrderingDisabledStatusMessage(error), "warning");
+      markStaffOrderingPaused();
       return;
     }
 
@@ -16272,8 +16261,13 @@ function bindStaffOrderActions() {
   }
 
   if (tableOrderRefreshMenuButton) {
-    tableOrderRefreshMenuButton.addEventListener("click", () => {
-      void loadStaffTableOrderMenu();
+    tableOrderRefreshMenuButton.addEventListener("click", async () => {
+      tableOrderRefreshMenuButton.disabled = true;
+      try {
+        await Promise.all([loadStaffTableOrderMenu(), fetchStaffOrderingSettings()]);
+      } catch {
+        setStaffTableOrderStatus("Ordering status could not be refreshed. Check your connection and try Refresh Menu again.", "warning");
+      } finally { tableOrderRefreshMenuButton.disabled = false; }
     });
   }
 

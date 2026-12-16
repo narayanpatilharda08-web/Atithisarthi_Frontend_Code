@@ -368,3 +368,14 @@ test("missing readiness prevents review and approval without removing suspension
     assert.match(view.text,/Complete the missing requirements/);
   }
 });
+
+test("private setup recommends only eligible operations",()=>{
+  const hotel=C.privateDefaults({rooms:true,food:false,reporting:true});
+  assert.deepEqual(hotel,{roomBooking:true,staffOrdering:false,roomService:false,combinedBilling:false,
+    foodReports:false,roomReports:true,combinedReports:false});
+  const cafe=C.privateDefaults({food:true,rooms:false,reporting:false});
+  assert.deepEqual(Object.keys(cafe).filter(k=>cafe[k]),["staffOrdering"]);
+  assert(Object.values(C.privateDefaults({combined:true,food:true,rooms:true,reporting:true})).every(Boolean));
+  assert(!C.privateDefaults({combined:true,rooms:true,food:false}).roomBooking);
+  assert(!Object.values(C.privateDefaults({})).some(Boolean));
+});

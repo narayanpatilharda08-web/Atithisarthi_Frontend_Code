@@ -56,7 +56,15 @@
     const text = [tenant.displayName, tenant.tenantKey, tenant.propertyName, tenant.propertySlug].join(" ").toLocaleLowerCase();
     return (!search || text.includes(search.toLocaleLowerCase())) && (!state || tenant.state === state);
   }
+  function privateDefaults(op) {
+    const rooms = op.rooms === true, food = op.food === true, reports = op.reporting === true;
+    const combined = op.combined === true && rooms && food;
+    return {roomBooking:rooms && (!op.combined || combined),staffOrdering:food,
+      roomService:combined,combinedBilling:combined,foodReports:reports && food,
+      roomReports:reports && rooms,combinedReports:reports && combined};
+  }
   function safeError(error) {
+    if (error?.code === "TASK8_OPEN_STAYS_CONFLICT") return "Complete or cancel open bookings before turning off Room Booking.";
     const code = String(error?.code || "");
     if (error?.status === 429) return "Too many requests. Wait up to 15 minutes before retrying. Your saved steps are preserved.";
     if (error?.status === 503) return "The SaaS control plane is disabled or its local database is not ready. Existing hotel operations are unaffected.";
@@ -98,7 +106,7 @@
     if (!Number.isSafeInteger(Number(amountMinor))) return "Amount unavailable";
     try { return new Intl.NumberFormat("en-IN", { style: "currency", currency: currencyCode }).format(Number(amountMinor) / 100); } catch { return `${amountMinor} minor units`; }
   }
-  const api = Object.freeze({ NAV, SENSITIVE, STEPS, stepsFor, progressFor, unwrap, rows, statusTone, label, matches, staffLoginUrl, safeError, normalizedHost, integer, identity, currency, resourceValues });
+  const api = Object.freeze({ NAV, SENSITIVE, STEPS, privateDefaults, stepsFor, progressFor, unwrap, rows, statusTone, label, matches, staffLoginUrl, safeError, normalizedHost, integer, identity, currency, resourceValues });
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ServeSaas = api;
 }(typeof window !== "undefined" ? window : globalThis));
