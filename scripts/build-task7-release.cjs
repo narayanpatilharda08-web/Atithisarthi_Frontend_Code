@@ -66,6 +66,21 @@ function inlineStartup(html, page, root, files) {
     return '<script data-bundled>'+asset(name)+'</script>';
   }
   if (page==="index.html" && html.includes("<!-- PUBLIC_RUNTIME -->")) {
+    // Stream the platform entry and host lookup first. Hotel-only content
+    // remains inert on www. Avoid blocking on four more CDN round trips.
+    const resources=html.match(/<template id="hotelResources">[\s\S]*?<\/template>/)?.[0];
+    if (resources && html.includes('<template id="publicHotelScripts">')) {
+      const css=asset("css/style.css").replaceAll('url("../img/', 'url("img/');
+      if (/url\(\s*["']?\.\.\//i.test(css)) throw fail("TASK7_UNRESOLVED_STYLE_PATH");
+      const styles=resources.replace(/<link rel="stylesheet" href="css\/style\.css\?v=[a-f0-9]{16}" fetchpriority="high" \/>/,
+        ()=>"<style>"+css+"</style>");
+      if (styles===resources) throw fail("TASK7_STARTUP_FILE_MISSING");
+      html=html.replace(resources,"")
+        .replace("<!-- PUBLIC_RUNTIME -->",()=>"<!-- PUBLIC_RUNTIME -->\n"+styles)
+        .replace(/<link rel="preload" as="(?:script|style)" href="(?:css\/style\.css|js\/(?:main|review-avatar|assistant-action-bridge)\.js)\?v=[a-f0-9]{16}"[^>]*>/g,"")
+        .replace(/<script src="js\/(main|review-avatar|assistant-action-bridge)\.js\?v=[a-f0-9]{16}" defer><\/script>/g,
+          (_,name)=>script("js/"+name+".js"));
+    }
     return html.replace(/<script src="js\/(?:app-config|data-loader)\.js\?v=[a-f0-9]{16}" defer><\/script>/g,"")
       .replace("<!-- PUBLIC_RUNTIME -->",()=>script("js/app-config.js")+script("js/data-loader.js"));
   }

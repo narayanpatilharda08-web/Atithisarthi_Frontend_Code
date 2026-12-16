@@ -1134,8 +1134,13 @@
       for (const source of document.getElementById("publicHotelScripts").content.querySelectorAll("script")) {
         const script = document.createElement("script");
         // The optional WebGL decoration can start before or after app:ready.
-        script.async = source.getAttribute("src").startsWith("js/three-scene.js");
-        script.src = source.getAttribute("src");
+        const src = source.getAttribute("src");
+        if (src) {
+          script.async = src.startsWith("js/three-scene.js");
+          script.src = src;
+        } else if (source.hasAttribute("data-bundled")) {
+          script.textContent = source.textContent;
+        } else continue;
         document.head.append(script);
       }
     }

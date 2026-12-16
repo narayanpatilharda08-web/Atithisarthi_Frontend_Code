@@ -379,3 +379,24 @@ test("private setup recommends only eligible operations",()=>{
   assert(!C.privateDefaults({combined:true,rooms:true,food:false}).roomBooking);
   assert(!Object.values(C.privateDefaults({})).some(Boolean));
 });
+
+test("hotel startup streams after the platform entry and keeps the hotel assets in templates", () => {
+  const {stamp}=require("../scripts/build-task7-release.cjs"), root=path.resolve(__dirname,"..");
+  const files=["js/app-config.js","js/data-loader.js","css/style.css","js/review-avatar.js","js/assistant-action-bridge.js","js/main.js","js/three-scene.js"];
+  const read=name=>fs.readFileSync(path.join(root,name),"utf8");
+  const built=stamp(read("index.html"),"index.html",{backendBaseUrl:"https://backend.example.invalid",apiBaseUrl:"https://backend.example.invalid/api",contactSheetUrl:"",
+    policies:{allowOrderWhatsAppFallbackOnSaveFailure:false,openWhatsAppAfterVerifiedOnlinePayment:false,roomCombinedCheckoutFrontendEnabled:false}},root,files);
+  const template=id=>built.split('<template id="'+id+'">')[1].split('</template>')[0];
+  assert(!template("hotelPreloads").includes("rel="));
+  assert(built.indexOf('id="platformHome"') < built.indexOf(read("js/data-loader.js")));
+  assert(built.indexOf(read("js/data-loader.js")) < built.indexOf('id="hotelResources"'));
+  assert(template("hotelResources").includes('url("img/default-food.v1.webp")'));
+  const scripts=template("publicHotelScripts");
+  assert.equal(scripts.match(/<script src=/g).length,1);
+  assert(scripts.includes('src="js/three-scene.js?v='));
+  let offset=-1;
+  for(const name of files.slice(3,6)) {
+    const current=scripts.indexOf(read(name));
+    assert(current>offset, name); offset=current;
+  }
+});
