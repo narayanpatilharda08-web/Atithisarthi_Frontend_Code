@@ -25,11 +25,12 @@ function isPrivateOwnerCheckout() {
 }
 
 function isStaffRoomOnlyCheckout() {
-  return isStaffOwnerSession() && getStaffFeatureConfig().canFinalizeRoomOnly === true;
+  return staffCan("roomCheckout") && getStaffFeatureConfig().canFinalizeRoomOnly === true;
 }
 
 function isStaffRoomCombinedCheckoutFrontendEnabled() {
   return (
+    staffCan("roomCheckout") &&
     (window.APP_RUNTIME_CONFIG?.ROOM_COMBINED_CHECKOUT_FRONTEND_ENABLED === true || isPrivateOwnerCheckout()) &&
     (canStaffUseFeature("combined_billing") || isStaffRoomOnlyCheckout())
   );
@@ -9281,6 +9282,9 @@ function buildStaffRoomBookingDetailMarkup(detail = {}) {
   const canManage = permissions.canManageBooking === true && staffCan("stays");
   const canViewFinancials = permissions.canViewFinancials === true;
   const hasFinancialFields = canViewFinancials && Object.prototype.hasOwnProperty.call(booking, "total_amount");
+  const owner = isStaffOwnerSession();
+  const canCollect = hasFinancialFields && (owner || (permissions.canCollectRoomPayment && staffCan("roomPay")));
+  const canCheckout = hasFinancialFields && (owner || (permissions.canCheckoutRoom && staffCan("roomCheckout")));
   const sourceLabel = booking.booking_source_label || booking.booking_source || "Legacy / Unknown";
   const roomNumber = room.room_number || booking.room_number || booking.room_id || "Unassigned";
   const roomType = room.title || room.room_type_id || "Not set";
@@ -9299,7 +9303,7 @@ function buildStaffRoomBookingDetailMarkup(detail = {}) {
     ["Email", booking.guest_email],
     ["Company", booking.guest_company_name]
   ];
-  if (canViewFinancials) guestFields.push(["GSTIN", booking.guest_gstin], ["Place of supply", booking.guest_place_of_supply]);
+  if (owner && canViewFinancials) guestFields.push(["GSTIN", booking.guest_gstin], ["Place of supply", booking.guest_place_of_supply]);
   if (permissions.canViewIdentityProof === true) guestFields.push(["Identity proof", booking.guest_id_proof]);
   const guest = buildStaffRoomBookingDetailSection("Guest", guestFields);
   const stay = buildStaffRoomBookingDetailSection("Stay & Room", [
@@ -9319,29 +9323,31 @@ function buildStaffRoomBookingDetailMarkup(detail = {}) {
         ["Total", formatMoney(booking.total_amount || 0)],
         ["Advance paid", formatMoney(booking.advance_paid || 0)],
         ["Balance", formatMoney(booking.balance_amount || 0)],
-        ["Pricing version", booking.pricing_version || "Not set"],
-        ["GST rule", taxSnapshot.ruleName || taxSnapshot.rule_name || booking.tax_rule_id || "Not set"]
+        ...(owner ? [
+          ["Pricing version", booking.pricing_version || "Not set"],
+          ["GST rule", taxSnapshot.ruleName || taxSnapshot.rule_name || booking.tax_rule_id || "Not set"]
+        ] : [])
       ])
-    : buildStaffRoomBookingDetailSection("Pricing & GST", [], '<p class="staff-hint">Financial and GST details are available to Managers only.</p>');
+    : buildStaffRoomBookingDetailSection("Pricing & GST", [], '<p class="staff-hint">Room payment or checkout access is required to view financial details.</p>');
   const payments = buildStaffRoomBookingDetailSection("Payments", [],
     canViewFinancials ? buildStaffRoomBookingPaymentsMarkup(Array.isArray(detail.payments) ? detail.payments : [])
-      : '<p class="staff-hint">Payment history is available to Managers only.</p>');
+      : '<p class="staff-hint">Room payment or checkout access is required to view payments.</p>');
   const specialRequests = buildStaffRoomBookingDetailSection("Special Requests", [],
     booking.notes ? '<p class="staff-order-note">' + escapeHTML(booking.notes) + '</p>'
       : '<p class="staff-hint">No special requests or booking notes.</p>');
   const activity = buildStaffRoomBookingDetailSection("Activity History", [],
     buildStaffRoomBookingActivityMarkup(Array.isArray(detail.activity) ? detail.activity : []));
   let actions = "";
-  if (canManage) {
+  if (canManage || canCollect || canCheckout) {
     const cachedSummary = STAFF_STATE.roomCheckoutSummaries?.[String(booking.id || "")];
     const cachedBill = STAFF_STATE.roomCheckoutBills?.[String(booking.id || "")];
-    const cachedMarkup = cachedSummary && cachedBill ? buildStaffRoomCheckoutSummaryMarkup(cachedSummary, cachedBill) : "";
+    const cachedMarkup = canCheckout && cachedSummary && cachedBill ? buildStaffRoomCheckoutSummaryMarkup(cachedSummary, cachedBill) : "";
     actions = '<section class="staff-room-booking-detail-section"><h5>Management Actions</h5>' +
       '<article class="staff-order-card staff-room-booking-detail-actions-card">' +
-      buildStaffRoomBookingStatusControls(booking) +
-      (hasFinancialFields ? buildStaffRoomBookingPaymentControls(booking) : "") +
-      (hasFinancialFields ? buildStaffRoomBookingRefundControls(booking) : "") +
-      (hasFinancialFields ? buildStaffRoomCheckoutSummaryControls(booking) : "") +
+      (canManage ? buildStaffRoomBookingStatusControls(booking) : "") +
+      (canCollect ? buildStaffRoomBookingPaymentControls(booking) : "") +
+      (owner && hasFinancialFields ? buildStaffRoomBookingRefundControls(booking) : "") +
+      (canCheckout ? buildStaffRoomCheckoutSummaryControls(booking) : "") +
       '<div class="staff-room-checkout-summary" data-staff-room-checkout-summary="' +
       escapeHTML(booking.id || "") + '"' + (cachedMarkup ? "" : " hidden") + '>' +
       cachedMarkup + '</div></article></section>';
@@ -9432,6 +9438,9 @@ async function openStaffRoomBookingDetail(bookingId = "", trigger = null) {
 
 async function refreshStaffRoomBookingAfterAction(bookingId = "") {
   const safeBookingId = String(bookingId || "").trim();
+  delete STAFF_STATE.roomBookingDetails[safeBookingId];
+  delete STAFF_STATE.roomCheckoutSummaries[safeBookingId];
+  delete STAFF_STATE.roomCheckoutBills[safeBookingId];
   await loadStaffRoomBookings({ silent: true });
   const dialog = $("#staffRoomBookingDetailDialog");
   if (safeBookingId && dialog?.open && STAFF_STATE.selectedRoomBookingId === safeBookingId) {
@@ -9484,7 +9493,7 @@ function buildStaffRoomBookingCard(booking = {}) {
     '<details class="staff-room-booking-more"><summary aria-label="More options for booking ' + escapeHTML(booking.id || "") + '"><span>More</span><span aria-hidden="true">&#8942;</span></summary>' +
     '<div class="staff-room-booking-more-menu"><button type="button" data-staff-room-booking-detail="' + escapeHTML(booking.id || "") +
     '" data-staff-room-booking-detail-section="guest">Guest &amp; stay</button>' +
-    (isStaffManagerSession() ? '<button type="button" data-staff-room-booking-detail="' + escapeHTML(booking.id || "") +
+    ((staffCan("roomPay") || staffCan("roomCheckout")) ? '<button type="button" data-staff-room-booking-detail="' + escapeHTML(booking.id || "") +
       '" data-staff-room-booking-detail-section="payments">Payments &amp; actions</button>' : "") +
     '</div></details></div></div></article>';
 }
@@ -9574,6 +9583,10 @@ function buildStaffRoomCombinedCheckoutRequest(summary = {}, options = {}) {
     throw new Error("Room booking id is required for combined checkout.");
   }
 
+  if (!staffCan("roomCheckout") || (!staffCan("roomPay") && totals.finalPayableAmount !== 0)) {
+    throw new Error("Checkout requires permission and a settled balance or room payment access.");
+  }
+
   if (!paymentMethod) {
     throw new Error("Payment method is required for combined checkout.");
   }
@@ -9632,7 +9645,11 @@ async function handleStaffRoomCombinedCheckoutButton(button) {
   }
 
   const confirmed = window.confirm(
-    isPrivateOwnerCheckout()
+    !isStaffOwnerSession()
+      ? 'Check out booking #' + bookingId + '?' + (request.payload.amount > 0
+        ? ' Confirm you have collected ' + formatMoney(request.payload.amount) + ' in cash, including any charges billed to the room.'
+        : ' No balance is due.')
+      : isPrivateOwnerCheckout()
       ? 'Finalize booking #' + bookingId + ' for ' + formatMoney(request.payload.amount) +
         ' (Cash)? This saves the final bill in Supabase and checks out the guest. No online payment will be taken.'
       : `Finalize combined checkout for booking ${bookingId}? This will submit ${formatMoney(request.payload.amount)} to the backend settlement endpoint.`
@@ -9658,7 +9675,7 @@ async function handleStaffRoomCombinedCheckoutButton(button) {
         [bookingId]: result.checkoutBill
       };
     }
-    if (isPrivateOwnerCheckout() && result.checkoutBill) {
+    if ((isPrivateOwnerCheckout() || !isStaffOwnerSession()) && result.checkoutBill) {
       // The transaction has committed. Remove the action even if refreshing fails.
       const panel = button.closest("[data-staff-room-checkout-summary]");
       if (panel) panel.innerHTML = buildStaffRoomCheckoutSummaryMarkup(summary, result.checkoutBill);
@@ -9690,7 +9707,12 @@ function buildStaffRoomCheckoutSummaryMarkup(summary = {}, bill = {}) {
   const bookingId = String(bill.bookingReference || summary.booking?.id || "")
     .split("-")
     .pop();
-  const finalizeButton = bill.provisional && (!isPrivateOwnerCheckout() || summary.booking?.bookingStatus === "checked_in")
+  const needsPayment = !staffCan("roomPay") && summary.totals?.finalPayableAmount !== 0;
+  const canFinalize = bill.provisional && staffCan("roomCheckout") &&
+    ((isStaffOwnerSession() && !isPrivateOwnerCheckout()) || summary.booking?.bookingStatus === "checked_in");
+  const finalizeButton = canFinalize && needsPayment
+    ? '<p class="staff-hint" role="status">Payment outstanding. Ask someone with room payment access to collect the balance, then refresh this summary.</p>'
+    : canFinalize
     ? `<button class="staff-btn secondary" type="button" data-staff-finalize-room-combined-checkout data-booking-id="${escapeHTML(summary.booking?.id || bookingId)}" ${getStaffRoomCombinedCheckoutDisabledAttribute()}>${isStaffRoomOnlyCheckout() ? "Finalize Room Checkout" : "Finalize Combined Checkout"}</button>`
     : "";
   return window.RoomCheckoutReceipt.buildCheckoutPanel({
@@ -9701,6 +9723,7 @@ function buildStaffRoomCheckoutSummaryMarkup(summary = {}, bill = {}) {
 }
 
 async function handleStaffRoomCheckoutSummary(button) {
+  if (!staffCan("roomCheckout")) return;
   const bookingId = String(button?.dataset?.bookingId || "").trim();
   const card = button?.closest(".staff-order-card");
   const target = card?.querySelector(`[data-staff-room-checkout-summary="${CSS.escape(bookingId)}"]`);
@@ -9751,7 +9774,7 @@ function buildStaffRoomBookingPaymentControls(booking = {}) {
   const status = normalizeStatus(booking.booking_status) || "pending";
   const paymentStatus = normalizeStatus(booking.payment_status || "unpaid");
   const balanceAmount = Math.max(0, Number(booking.balance_amount || 0));
-  const isPaymentClosed = status === "cancelled" || paymentStatus === "paid" || balanceAmount <= 0;
+  const isPaymentClosed = status === "cancelled" || (!isStaffOwnerSession() && status === "checked_out") || paymentStatus === "paid" || balanceAmount <= 0;
   const disabled = !bookingId || isPaymentClosed ? "disabled" : "";
 
   return `
@@ -10873,6 +10896,7 @@ async function recordStaffRoomBookingPayment(bookingId, payload) {
 }
 
 async function handleStaffRoomBookingPayment(button) {
+  if (!staffCan("roomPay")) return;
   const bookingId = button?.dataset.bookingId || "";
   const balanceAmount = Number(button?.dataset.balanceAmount || 0);
   const actions = button?.closest(".staff-record-status-actions");

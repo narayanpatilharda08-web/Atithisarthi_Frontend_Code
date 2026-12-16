@@ -19,7 +19,9 @@
     const root=el("teamRights");
     root.replaceChildren();
     const boxes=new Map();
-    for(const [key,[title]] of Object.entries(tasks)){
+    el("teamDeskHint").hidden=fields.job.value!=="receptionist" || !tasks.roomCheckout;
+    for(const [key,[title,,job]] of Object.entries(tasks)){
+      if(job && job!==fields.job.value) continue;
       const label=document.createElement("label"), box=document.createElement("input");
       box.type="checkbox";
       box.value=key;
@@ -32,7 +34,7 @@
         function set(id,on) {
           boxes.get(id).checked=on;
           if(on && tasks[id][1]) set(tasks[id][1],true);
-          if(!on) for(const [child,[,parent]] of Object.entries(tasks)) if(parent===id) set(child,false);
+          if(!on) for(const [child,[,parent]] of Object.entries(tasks)) if(parent===id && boxes.has(child)) set(child,false);
         }
         set(key,box.checked);
         describe();
