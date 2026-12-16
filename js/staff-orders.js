@@ -12680,7 +12680,24 @@ function buildStaffTableOrderCartMetaMarkup(item = {}) {
   return `<div class="staff-table-order-cart-meta">${lines.map((line) => escapeHTML(line)).join("<br>")}</div>`;
 }
 
-async function loadStaffTableOrderMenu({ silent = false } = {}) {
+// Preload when the waiter opens Take Order. The create form and Room Service
+// can join the same in-flight read. Never reuse data across staff sessions.
+let pendingStaffMenu = null;
+function loadStaffTableOrderMenu(options = {}) {
+  const session = getStaffToken();
+  const user = STAFF_STATE.staffUser;
+  if (!session || !user) return Promise.resolve();
+  if (pendingStaffMenu?.session === session && pendingStaffMenu.user === user) return pendingStaffMenu.promise;
+  const request = {session,user};
+  pendingStaffMenu = request;
+  request.promise = readStaffTableOrderMenu(options, () => pendingStaffMenu === request &&
+    STAFF_STATE.staffUser === user && !!getStaffToken()).finally(() => {
+    if (pendingStaffMenu === request) pendingStaffMenu = null;
+  });
+  return request.promise;
+}
+
+async function readStaffTableOrderMenu({ silent = false }, current) {
   try {
     if (!silent) {
       setStaffTableOrderMenuLoading();
@@ -12688,6 +12705,7 @@ async function loadStaffTableOrderMenu({ silent = false } = {}) {
     }
 
     const result = await staffFetchJson(`${STAFF_API_BASE}/menu`);
+    if (!current()) return;
     const nextMenu = Array.isArray(result.items)
       ? result.items.map(normalizeStaffTableOrderMenuItem).filter(Boolean)
       : [];
@@ -12713,8 +12731,9 @@ async function loadStaffTableOrderMenu({ silent = false } = {}) {
     }
     setStaffSectionLastUpdated("#staffTableOrderLastUpdated", getStaffLastUpdatedLabel());
   } catch (error) {
+    if (!current()) return;
     console.error("Staff table order menu load failed:", error);
-    STAFF_STATE.tableOrderMenuLoaded = true;
+    if (!STAFF_STATE.tableOrderMenu.length) STAFF_STATE.tableOrderMenuLoaded = false;
     const content = $("#staffTableOrderMenuContent");
     if (content) {
       content.className = "staff-empty";
@@ -13218,6 +13237,7 @@ function openStaffView(view = "dashboard") {
   if (nextView === "table-order") {
     showStaffTakeOrderSubview("home", { focus: false });
     void loadStaffOrderingSettings();
+    if (!STAFF_STATE.tableOrderMenuLoaded) void loadStaffTableOrderMenu({silent:true});
   }
 
   if (nextView === "gateway" && !STAFF_STATE.paymentGatewayLoaded) {

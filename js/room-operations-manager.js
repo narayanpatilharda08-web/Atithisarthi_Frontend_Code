@@ -96,18 +96,43 @@ function professionalRoomSummaryCard(label, value, detail = "") {
 function professionalRoomBookingRows(title, records = [], kind = "booking") {
   const rows = records.length ? records.map((record) => `
     <div class="professional-room-list-row">
-      <div><strong>${professionalRoomEscape(record.guest_name || `Booking #${record.id}`)}</strong><p>Room ${professionalRoomEscape(record.room_id)} · ${professionalRoomEscape(record.check_in_date)} to ${professionalRoomEscape(record.check_out_date)} · ${professionalRoomEscape(record.booking_status)}</p></div>
+      <div><strong>${professionalRoomEscape(record.guest_name || `Booking #${record.id}`)}</strong><p>Room ${roomLabel(record.room_id)} · ${professionalRoomEscape(record.check_in_date)} to ${professionalRoomEscape(record.check_out_date)} · ${professionalRoomEscape(record.booking_status)}</p></div>
       ${kind === "stay" && isStaffManagerSession() ? professionalRoomStayActions(record) : ""}
     </div>`).join("") : '<div class="professional-room-empty">Nothing in this queue.</div>';
   return `<section class="professional-room-card"><h5>${professionalRoomEscape(title)}</h5>${rows}</section>`;
 }
 
+function roomLabel(id) {
+  const room = PROFESSIONAL_ROOM_STATE.daily?.rooms?.find(r => String(r.id) === String(id));
+  return professionalRoomEscape(room?.room_number || id);
+}
+
+function showRoomShiftPrice(form) {
+  const selected = form.elements.targetRoomId;
+  const info = form.querySelector("[data-shift-price]");
+  const data = PROFESSIONAL_ROOM_STATE.daily;
+  const stay = data?.currentStays?.find(s => String(s.id) === form.dataset.professionalShiftForm);
+  const rate = id => {
+    const room = data?.rooms?.find(r => String(r.id) === String(id));
+    return Number(room?.discount_price ?? room?.base_price ?? NaN);
+  };
+  const source = rate(stay?.room_id), target = rate(selected.value);
+  const difference = target - source;
+  const preview = Number.isFinite(difference)
+    ? "Listed nightly rate " + professionalRoomMoney(source) + " → " + professionalRoomMoney(target) +
+      " · Difference " + professionalRoomMoney(difference) + ". " : "";
+  info.textContent = preview + "The agreed rate, tax, payments and current balance stay unchanged. The previous room goes to housekeeping.";
+}
+
 function professionalRoomStayActions(booking) {
   const rooms = PROFESSIONAL_ROOM_STATE.daily?.rooms || [];
-  const targets = rooms.filter((room) => String(room.id) !== String(booking.room_id) && room.is_active !== false && !["maintenance", "inactive"].includes(room.status));
+  const taken = new Set((PROFESSIONAL_ROOM_STATE.daily?.currentStays || []).map(s => String(s.room_id)));
+  const targets = rooms.filter(room => String(room.id) !== String(booking.room_id) && room.is_active !== false &&
+    !taken.has(String(room.id)) && !["maintenance", "inactive", "cleaning", "occupied"].includes(room.status));
   return `<details><summary>Manage stay</summary>
     <form class="professional-room-inline" data-professional-shift-form="${professionalRoomEscape(booking.id)}">
       <label class="staff-field"><span class="staff-label">Move to</span><select class="staff-select" name="targetRoomId" required><option value="">Choose room</option>${targets.map((room) => `<option value="${professionalRoomEscape(room.id)}">Room ${professionalRoomEscape(room.room_number)}</option>`).join("")}</select></label>
+      <p class="staff-hint" data-shift-price role="status">Choose a clean room to compare rates. The agreed guest rate stays unchanged.</p>
       <label class="staff-field"><span class="staff-label">Reason</span><input class="staff-input" name="reason" minlength="2" maxlength="2000" required></label><button class="staff-btn" type="submit">Shift Room</button>
     </form>
     <form class="professional-room-inline" data-professional-extend-form="${professionalRoomEscape(booking.id)}">
@@ -143,7 +168,7 @@ async function loadProfessionalRoomDaily(view = "daily") {
     PROFESSIONAL_ROOM_STATE.daily = data;
     renderProfessionalRoomDaily(data);
     professionalRoomStatus("staffRoomDailyStatus", `Updated for ${data.date}.`);
-    if (view === "housekeeping") professionalRoomStatus("staffRoomHousekeepingStatus", `${(data.housekeeping || []).length} active housekeeping tasks.`);
+    if (view === "housekeeping") professionalRoomStatus("staffRoomHousekeepingStatus", `${data.summary?.housekeeping || 0} tasks awaiting cleaning.`);
     if (view === "maintenance") professionalRoomStatus("staffRoomMaintenanceStatus", `${(data.maintenance || []).length} active maintenance blocks.`);
   } catch (error) {
     professionalRoomStatus(view === "daily" ? "staffRoomDailyStatus" : view === "housekeeping" ? "staffRoomHousekeepingStatus" : "staffRoomMaintenanceStatus", error.message || "Room Operations could not be loaded.", true);
@@ -160,13 +185,24 @@ function populateProfessionalRoomOptions(rooms = []) {
 function renderProfessionalHousekeeping(tasks) {
   const target = document.getElementById("staffRoomHousekeepingContent");
   if (!target) return;
-  target.innerHTML = tasks.length ? tasks.map((task) => `<article class="professional-room-list-row"><div><strong>Room ${professionalRoomEscape(task.room_id)} · ${professionalRoomEscape(task.status)}</strong><p>${professionalRoomEscape(task.priority)} priority${task.assigned_to ? ` · ${professionalRoomEscape(task.assigned_to)}` : ""}${task.notes ? ` · ${professionalRoomEscape(task.notes)}` : ""}</p></div>${isStaffManagerSession() ? `<div class="staff-actions">${["cleaning", "clean", "inspected"].filter((status) => status !== task.status).map((status) => `<button class="staff-btn secondary" type="button" data-housekeeping-status="${status}" data-housekeeping-id="${professionalRoomEscape(task.id)}">Mark ${status}</button>`).join("")}</div>` : ""}</article>`).join("") : '<div class="professional-room-empty">No active housekeeping tasks.</div>';
+  const renderTask = task => {
+    const statuses = task.status === "clean" ? ["inspected"] : task.status === "dirty" ? ["cleaning","clean"] : ["clean"];
+    const buttons = statuses.map(status => `<button class="staff-btn secondary" type="button" data-housekeeping-status="${status}" data-housekeeping-id="${professionalRoomEscape(task.id)}">Mark ${status}</button>`).join("");
+    const ref = task.booking_id ? " · Booking #" + professionalRoomEscape(task.booking_id) : "";
+    return `<article class="professional-room-list-row"><div><strong>Room ${roomLabel(task.room_id)} · ${professionalRoomEscape(task.status)}${ref}</strong>
+      <p>${professionalRoomEscape(task.priority)} priority · ${professionalRoomEscape(String(task.created_at || "").slice(0,10))} ${professionalRoomEscape(task.notes || "")}</p></div>
+      ${isStaffManagerSession() ? '<div class="staff-actions">' + buttons + '</div>' : ""}</article>`;
+  };
+  const active = tasks.filter(t => t.status !== "clean");
+  const cleaned = tasks.filter(t => t.status === "clean");
+  target.innerHTML = (active.map(renderTask).join("") || '<div class="professional-room-empty">No rooms awaiting cleaning.</div>') +
+    (cleaned.length ? `<details><summary>Clean rooms awaiting inspection (${cleaned.length})</summary>${cleaned.map(renderTask).join("")}</details>` : "");
 }
 
 function renderProfessionalMaintenance(records) {
   const target = document.getElementById("staffRoomMaintenanceContent");
   if (!target) return;
-  target.innerHTML = records.length ? records.map((record) => `<article class="professional-room-list-row"><div><strong>Room ${professionalRoomEscape(record.room_id)} · ${professionalRoomEscape(record.maintenance_type)}</strong><p>${professionalRoomEscape(record.description)} · ${professionalRoomEscape(record.start_at)}${record.end_at ? ` to ${professionalRoomEscape(record.end_at)}` : " · open ended"}</p></div>${isStaffManagerSession() ? `<button class="staff-btn secondary" type="button" data-maintenance-complete="${professionalRoomEscape(record.id)}">Complete</button>` : ""}</article>`).join("") : '<div class="professional-room-empty">No active maintenance blocks.</div>';
+  target.innerHTML = records.length ? records.map((record) => `<article class="professional-room-list-row"><div><strong>Room ${roomLabel(record.room_id)} · ${professionalRoomEscape(record.maintenance_type)}</strong><p>${professionalRoomEscape(record.description)} · ${professionalRoomEscape(record.start_at)}${record.end_at ? ` to ${professionalRoomEscape(record.end_at)}` : " · open ended"}</p></div>${isStaffManagerSession() ? `<button class="staff-btn secondary" type="button" data-maintenance-complete="${professionalRoomEscape(record.id)}">Complete</button>` : ""}</article>`).join("") : '<div class="professional-room-empty">No active maintenance blocks.</div>';
 }
 
 function professionalConfigSection(title, rows) {
@@ -398,11 +434,28 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("staffRoomReportRunBtn")?.addEventListener("click", () => void loadProfessionalRoomReport());
   document.getElementById("staffRoomReportCsvBtn")?.addEventListener("click", exportProfessionalRoomCsv);
 
+  document.addEventListener("change", event => {
+    if (event.target.matches("[data-professional-shift-form] [name=targetRoomId]")) showRoomShiftPrice(event.target.form);
+  });
   document.addEventListener("submit", async (event) => {
     const shiftForm=event.target.closest("[data-professional-shift-form]"),extendForm=event.target.closest("[data-professional-extend-form]"); if(!shiftForm&&!extendForm)return;event.preventDefault();
     const form=shiftForm||extendForm,bookingId=shiftForm?.dataset.professionalShiftForm||extendForm.dataset.professionalExtendForm,data=Object.fromEntries(new FormData(form));
     const path=shiftForm?`/bookings/${bookingId}/shift`:`/bookings/${bookingId}/extend`;if(shiftForm)data.targetRoomId=Number(data.targetRoomId);
-    try{await staffFetchJson(`${STAFF_API_BASE}/room-management${path}`,professionalRoomJsonOptions("POST",data));await Promise.all([loadProfessionalRoomDaily(),loadStaffRoomOperations({silent:true})]);}catch(error){professionalRoomStatus("staffRoomDailyStatus",error.message||"Stay update failed.",true);}
+    const submit = form.querySelector('button[type="submit"]');
+    if (submit.disabled) return;
+    if (shiftForm && !window.confirm("Move booking #" + bookingId + " to " + form.elements.targetRoomId.selectedOptions[0].textContent +
+        "? The guest keeps the agreed rate. The previous room will need cleaning.")) return;
+    submit.disabled = true;
+    try {
+      await staffFetchJson(STAFF_API_BASE+"/room-management"+path,professionalRoomJsonOptions("POST",data));
+      delete STAFF_STATE.roomBookingDetails[bookingId];
+      delete STAFF_STATE.roomCheckoutSummaries[bookingId];
+      delete STAFF_STATE.roomCheckoutBills[bookingId];
+      await Promise.all([loadProfessionalRoomDaily(),loadStaffRoomOperations({silent:true}),loadStaffRoomBookings({silent:true})]);
+      professionalRoomStatus("staffRoomDailyStatus",shiftForm ? "Room moved. The guest keeps the agreed rate." : "Stay extended. Review the updated balance in Room Bookings.");
+    } catch (error) {
+      professionalRoomStatus("staffRoomDailyStatus",error.message||"Stay update failed.",true);
+    } finally { submit.disabled = false; }
   });
   document.addEventListener("click", async (event) => {
     const housekeeping=event.target.closest("[data-housekeeping-id]"),maintenance=event.target.closest("[data-maintenance-complete]"),toggle=event.target.closest("[data-config-toggle]");
