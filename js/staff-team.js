@@ -82,7 +82,7 @@
     el("teamProof").hidden = fields.ownerPin.disabled = !issue;
     if (member && edit) for (const field of ["displayName","department","kitchenRole"]) fields[field].value = member[field];
     el("teamNotice").textContent = issue ? "A new PIN replaces any previous PIN. Existing sessions will end."
-      : edit ? "Changing kitchen role ends existing sessions." : "Revoke access immediately? Past orders and bookings will stay on record.";
+      : edit ? "Changing the kitchen role signs this staff member out. Their PIN stays the same." : "Revoke access immediately? Past orders and bookings will stay on record.";
     form.querySelector("button[type=submit]").textContent = key === "edit" ? "Save" : labels[key];
     (edit ? fields.displayName : issue ? fields.ownerPin : el("teamCancel")).focus();
   }
@@ -106,6 +106,8 @@
         el("teamIssuedFor").textContent = "PIN for " + result.member.displayName;
         el("teamIssued").textContent = result.issuedPin;
         el("teamDone").focus();
+      } else if (action === "edit" && result.member.kitchenRole !== current.kitchenRole) {
+        await reload("Role updated. This staff member can sign in again with the same PIN.");
       } else await reload("Staff account updated.");
     } catch (error) {
       if (ticket === generation) el("teamMessage").textContent = error.message;

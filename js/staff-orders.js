@@ -15206,7 +15206,12 @@ async function loginStaff(hotelSlug, pin) {
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(data.message || "Staff login failed");
+    const error = new Error(data.message || "Staff login failed");
+    if (response.status === 429) {
+      const seconds = Number(data.retryAfterSeconds || response.headers.get("Retry-After"));
+      if (Number.isSafeInteger(seconds) && seconds > 0) error.retryAfterSeconds = seconds;
+    }
+    throw error;
   }
 
   return data;
@@ -15279,6 +15284,27 @@ function prefillStaffHotelSlug() {
   }
 }
 
+function showStaffLoginCooldown(form, seconds) {
+  const button = form.querySelector('button[type="submit"]');
+  if (!button) return;
+  const label = button.dataset.loginButtonLabel || "Login";
+  const until = Date.now() + seconds * 1000;
+  button.disabled = true;
+  function tick() {
+    const left = Math.ceil((until - Date.now()) / 1000);
+    if (left <= 0) {
+      button.disabled = false;
+      button.textContent = label;
+      setStaffLoginStatus("You can sign in again. Enter your PIN.");
+      return;
+    }
+    const time = Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
+    button.textContent = "Retry in " + time;
+    window.setTimeout(tick, 1000);
+  }
+  tick();
+}
+
 function bindStaffLoginForm() {
   const form = $("#staffLoginForm");
   if (!form) return;
@@ -15289,6 +15315,7 @@ function bindStaffLoginForm() {
     if (form.querySelector("button[type=submit]")?.disabled) return;
     const hotelSlug = $("#staffHotelSlugInput")?.value.trim() || "";
     const pin = $("#staffPinInput")?.value.trim() || "";
+    let retryAfterSeconds;
 
     try {
       setStaffFormDisabled(form, true);
@@ -15305,7 +15332,7 @@ function bindStaffLoginForm() {
       setStaffToken(result.token);
       startStaffWorkspace(result.staffUser || {});
     } catch (error) {
-      console.error("Staff login failed:", error);
+      retryAfterSeconds = error.retryAfterSeconds;
       const pinInput = $("#staffPinInput");
       if (pinInput) {
         pinInput.value = "";
@@ -15315,6 +15342,7 @@ function bindStaffLoginForm() {
       setStaffLoginStatus(error.message || "Staff login failed", true);
     } finally {
       setStaffFormDisabled(form, false);
+      if (retryAfterSeconds) showStaffLoginCooldown(form, retryAfterSeconds);
     }
   });
 }
