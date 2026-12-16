@@ -207,6 +207,7 @@ const STAFF_STATE = {
   roomBookingListRequestId: 0,
   roomWebsiteFallbackUnread: 0,
   roomOperationsRooms: [],
+  roomOperationsError: "",
   roomOperationsPeriod: { checkInDate: "", checkOutDate: "" },
   roomOperationsView: "home",
   selectedRoomOperationId: "",
@@ -1738,6 +1739,7 @@ function resetStaffDashboardState() {
   STAFF_STATE.roomBookingDetailRequestId += 1;
   STAFF_STATE.roomBookingListRequestId += 1;
   STAFF_STATE.roomOperationsRooms = [];
+  STAFF_STATE.roomOperationsError = "";
   STAFF_STATE.roomOperationsPeriod = { checkInDate: "", checkOutDate: "" };
   STAFF_STATE.roomOperationsView = "home";
   STAFF_STATE.selectedRoomOperationId = "";
@@ -8817,6 +8819,9 @@ function showStaffRoomOperationsView(view = "home", { focus = true, historyMode 
   if (safeView === "availability") {
     ensureStaffRoomOperationsDates();
     renderStaffRoomAvailabilityGrid();
+    // Staff can return here after the booking setting or inventory has changed.
+    // Identical in-flight reads are shared by staffFetchJson.
+    void loadStaffRoomOperations();
   }
 
   if (focus) {
@@ -8958,16 +8963,38 @@ function updateStaffRoomOperationsHomeSummary() {
   });
 }
 
+function showStaffRoomAvailabilityFailure(error) {
+  STAFF_STATE.roomOperationsError = error?.code === "ROOM_BOOKING_DISABLED"
+    ? "Room Booking is off for this hotel. Ask your platform administrator to enable it, then select Update Room View."
+    : error?.status === 403
+      ? "Room availability is restricted. Check your room permissions and plan with the owner."
+      : "Room availability could not be loaded. Select Update Room View to retry.";
+  STAFF_STATE.roomOperationsRooms = [];
+  STAFF_STATE.roomOperationsPeriod = { checkInDate: "", checkOutDate: "" };
+  renderStaffRoomAvailabilityGrid();
+}
+
 function renderStaffRoomAvailabilityGrid() {
   const grid = $("#staffRoomAvailabilityGrid");
   const status = $("#staffRoomOperationsStatus");
   const period = $("#staffRoomAvailabilityPeriod");
   if (!grid) return;
 
-  const rooms = getVisibleStaffRoomOperations();
   const { checkInDate, checkOutDate } = STAFF_STATE.roomOperationsPeriod;
+  const error = STAFF_STATE.roomOperationsError;
+  if (error || !checkInDate || !checkOutDate) {
+    grid.replaceChildren();
+    if (period) period.textContent = "Select a stay period to view live availability.";
+    if (status) {
+      status.hidden = false;
+      status.className = error ? "staff-status is-error" : "staff-status";
+      status.textContent = error || "Loading room availability…";
+    }
+    return;
+  }
 
-  if (period && checkInDate && checkOutDate) {
+  const rooms = getVisibleStaffRoomOperations();
+  if (period) {
     period.textContent = `${checkInDate} to ${checkOutDate} · check-out is exclusive`;
   }
 
@@ -9024,7 +9051,9 @@ async function loadStaffRoomOperations({ silent = false } = {}) {
       `${STAFF_API_BASE}/room-booking/operations?${params.toString()}`
     );
 
-    STAFF_STATE.roomOperationsRooms = Array.isArray(result.rooms) ? result.rooms : [];
+    if (!Array.isArray(result.rooms)) throw new Error("Invalid room availability response");
+    STAFF_STATE.roomOperationsError = "";
+    STAFF_STATE.roomOperationsRooms = result.rooms;
     STAFF_STATE.roomOperationsPeriod = {
       checkInDate: result.checkInDate || dates.checkInDate,
       checkOutDate: result.checkOutDate || dates.checkOutDate
@@ -9032,16 +9061,7 @@ async function loadStaffRoomOperations({ silent = false } = {}) {
     renderStaffRoomAvailabilityGrid();
   } catch (error) {
     console.error("Staff room operations load failed:", error);
-    if (!silent) {
-      if (status) {
-        status.hidden = false;
-        status.className = "staff-status is-error";
-        status.textContent = error.message || "Failed to load shared room availability.";
-      }
-      if (grid) {
-        grid.innerHTML = '<div class="staff-room-grid-empty">Room availability could not be loaded. Existing booking records remain available below.</div>';
-      }
-    }
+    showStaffRoomAvailabilityFailure(error);
   } finally {
     if (grid) grid.setAttribute("aria-busy", "false");
   }
@@ -14517,9 +14537,9 @@ async function loadStaffRooms({ silent = false } = {}) {
 
     STAFF_STATE.rooms = Array.isArray(roomsResult.rooms) ? roomsResult.rooms : [];
     applyStaffRoomBookingListResult(bookingsResult);
-    STAFF_STATE.roomOperationsRooms = Array.isArray(operationsResult.rooms)
-      ? operationsResult.rooms
-      : [];
+    if (!Array.isArray(operationsResult.rooms)) throw new Error("Invalid room availability response");
+    STAFF_STATE.roomOperationsError = "";
+    STAFF_STATE.roomOperationsRooms = operationsResult.rooms;
     STAFF_STATE.roomOperationsPeriod = {
       checkInDate: operationsResult.checkInDate || operationDates?.checkInDate || "",
       checkOutDate: operationsResult.checkOutDate || operationDates?.checkOutDate || ""
@@ -14538,13 +14558,14 @@ async function loadStaffRooms({ silent = false } = {}) {
     setStaffSectionLastUpdated("#staffRoomsLastUpdated", getStaffLastUpdatedLabel());
   } catch (error) {
     console.error("Staff rooms load failed:", error);
-
+    if (!silent || error?.status === 403 || !STAFF_STATE.roomOperationsPeriod.checkInDate) {
+      showStaffRoomAvailabilityFailure(error);
+    }
     if (!silent) {
       const content = $("#staffRoomsContent");
-      const message =
-        error?.status === 403
-          ? "Room booking is not enabled for this hotel yet."
-          : error.message || "Failed to load room booking records.";
+      const message = error?.status === 403
+        ? STAFF_STATE.roomOperationsError
+        : error.message || "Failed to load room booking records.";
       STAFF_STATE.rooms = [];
       STAFF_STATE.roomBookings = [];
       STAFF_STATE.roomOperationsRooms = [];
@@ -16660,7 +16681,6 @@ function bindStaffOrderActions() {
     const openRoomAvailabilityButton = target.closest("[data-staff-room-open-availability]");
     if (openRoomAvailabilityButton) {
       showStaffRoomOperationsView("availability");
-      if (!STAFF_STATE.roomOperationsRooms.length) void loadStaffRoomOperations();
       return;
     }
 

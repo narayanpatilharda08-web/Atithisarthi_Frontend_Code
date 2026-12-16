@@ -147,6 +147,12 @@
 .professional-room-status.is-inactive { color: #8f2f2f; background: #fff0f0; }
 .professional-room-status.is-cleaning { color: #285f91; background: #edf6ff; }
 
+/* Explicit layout rules must respect the selected inventory and configuration tabs. */
+#staffRoomInventoryManagerView [hidden],
+#staffRoomConfigurationView [data-room-config-section][hidden],
+#staffAddRoomStatus[hidden] { display: none !important; }
+#staffInventoryAddRoomBtn { flex-shrink: 0; }
+#staffRoomInventoryForm { scroll-margin-block: 6rem; }
 .professional-inventory-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.8rem; }
 .professional-inventory-card { display: grid; gap: 0.8rem; padding: 1rem; border: 1px solid var(--staff-border); border-radius: 16px; background: var(--staff-panel-strong); }
 .professional-inventory-card h5 { margin: 0.15rem 0; font-size: 1.25rem; }
@@ -160,6 +166,9 @@
 .professional-room-detail-facts dt { color: var(--staff-muted); font-size: 0.7rem; font-weight: 700; text-transform: uppercase; }
 .professional-inventory-card dd,
 .professional-room-detail-facts dd { margin: 0.2rem 0 0; color: var(--staff-text-strong); font-weight: 800; }
+.professional-inventory-card dl { grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.75rem), 1fr)); }
+.professional-inventory-card dd,
+.professional-room-detail-facts dd { overflow-wrap: anywhere; }
 .professional-inventory-pager { display: flex; align-items: center; justify-content: center; gap: 0.8rem; margin-top: 1rem; }
 
 .professional-room-detail-dialog { width: min(920px, calc(100% - 2rem)); max-height: min(900px, calc(100dvh - 2rem)); padding: 0; overflow: auto; border: 0; border-radius: 20px; background: var(--staff-panel); color: var(--staff-text-strong); box-shadow: 0 28px 90px rgba(12, 26, 47, 0.3); }

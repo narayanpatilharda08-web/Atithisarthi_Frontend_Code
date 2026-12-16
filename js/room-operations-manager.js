@@ -285,7 +285,35 @@ document.addEventListener("DOMContentLoaded", () => {
   window.addEventListener("popstate", () => openProfessionalRoomDeepLink());
   document.getElementById("staffFloorForm")?.addEventListener("submit", (event) => { event.preventDefault(); void submitProfessionalForm(event.currentTarget,"/floors",{floorCode:document.getElementById("staffFloorCodeInput").value,floorName:document.getElementById("staffFloorNameInput").value},"staffRoomConfigurationStatus"); });
   document.getElementById("staffRoomTypeManagerForm")?.addEventListener("submit", (event) => { event.preventDefault(); void submitProfessionalForm(event.currentTarget,"/room-types",{name:document.getElementById("staffManagerRoomTypeNameInput").value,basePrice:Number(document.getElementById("staffManagerRoomTypeRateInput").value)},"staffRoomConfigurationStatus"); });
-  document.getElementById("staffRoomInventoryForm")?.addEventListener("submit", (event) => { event.preventDefault(); const floorId=Number(document.getElementById("staffManagerRoomFloorInput").value)||null,roomTypeId=Number(document.getElementById("staffManagerRoomTypeInput").value)||null; void submitProfessionalForm(event.currentTarget,"/rooms",{roomNumber:document.getElementById("staffManagerRoomNumberInput").value,floorId,roomTypeId,basePrice:Number(document.getElementById("staffManagerRoomRateInput").value)},"staffRoomConfigurationStatus"); });
+  document.getElementById("staffRoomInventoryForm")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!isStaffOwnerSession() || !canStaffAccessView("rooms")) return;
+    const form = event.currentTarget;
+    const submit = form.querySelector('button[type="submit"]');
+    if (submit.disabled) return;
+    const roomNumber = document.getElementById("staffManagerRoomNumberInput").value.trim();
+    const capacity = Number(document.getElementById("staffManagerRoomCapacityInput").value);
+    const payload = {
+      roomNumber,
+      floorId: Number(document.getElementById("staffManagerRoomFloorInput").value) || null,
+      roomTypeId: Number(document.getElementById("staffManagerRoomTypeInput").value) || null,
+      capacity, maxAdults: capacity,
+      basePrice: Number(document.getElementById("staffManagerRoomRateInput").value)
+    };
+    submit.disabled = true;
+    professionalRoomStatus("staffAddRoomStatus", "Saving room…");
+    try {
+      await staffFetchJson(STAFF_API_BASE + "/room-management/rooms", professionalRoomJsonOptions("POST", payload));
+    } catch (error) {
+      professionalRoomStatus("staffAddRoomStatus", error.message || "Could not save room. Check inventory before retrying.", true);
+      return;
+    } finally {
+      submit.disabled = false;
+    }
+    form.reset();
+    professionalRoomStatus("staffAddRoomStatus", "Room " + roomNumber + " saved. Open Inventory & Images to review it.");
+    await Promise.allSettled([loadProfessionalRoomConfiguration(), loadProfessionalRoomDaily(), loadStaffRooms()]);
+  });
   document.getElementById("staffRatePlanForm")?.addEventListener("submit", (event) => {
     event.preventDefault();
     const endDate = document.getElementById("staffRatePlanEndInput").value;

@@ -252,7 +252,6 @@ async function reorderProfessionalRoomImage(imageId, direction) {
 
 function renderProfessionalRoomConfigurationSection() {
   const data = PROFESSIONAL_ROOM_STATE.configuration;
-  if (!data) return;
   const section = PROFESSIONAL_ROOM_STATE.configurationSection || "masters";
   document.querySelectorAll("[data-room-config-section]").forEach((form) => { form.hidden = form.dataset.roomConfigSection !== section; });
   document.querySelectorAll("[data-room-config-view]").forEach((button) => {
@@ -260,6 +259,7 @@ function renderProfessionalRoomConfigurationSection() {
     button.classList.toggle("is-active", active);
     button.setAttribute("aria-pressed", String(active));
   });
+  if (!data) return;
   const row = (primary, secondary, kind, record) => `<div class="professional-room-list-row"><div><strong>${professionalRoomEscape(primary)}</strong><p>${professionalRoomEscape(secondary)}</p></div><button class="staff-btn secondary" type="button" data-config-toggle="${kind}" data-config-id="${record.id}" data-config-active="${record.is_active !== false}">${record.is_active === false ? "Activate" : "Deactivate"}</button></div>`;
   const target = document.getElementById("staffRoomConfigurationContent");
   if (!target) return;
@@ -294,7 +294,16 @@ document.addEventListener("DOMContentLoaded", () => {
       isActive: true
     }, "staffRoomConfigurationStatus");
   });
-  document.querySelectorAll("[data-room-shell-view]").forEach((button) => button.addEventListener("click", () => showProfessionalRoomView(button.dataset.roomShellView)));
+  // The shell tabs already bind in room-operations-manager.js. Reuse the
+  // owner's existing creation form instead of maintaining two submit paths.
+  document.getElementById("staffInventoryAddRoomBtn")?.addEventListener("click", () => {
+    if (!isStaffOwnerSession() || !canStaffAccessView("rooms")) return;
+    PROFESSIONAL_ROOM_STATE.configurationSection = "masters";
+    showProfessionalRoomView("configuration", { focus: false });
+    renderProfessionalRoomConfigurationSection();
+    document.getElementById("staffManagerRoomNumberInput")?.focus({ preventScroll: true });
+    document.getElementById("staffRoomInventoryForm")?.scrollIntoView({ block: "center" });
+  });
   document.querySelectorAll("[data-room-config-view]").forEach((button) => button.addEventListener("click", () => {
     PROFESSIONAL_ROOM_STATE.configurationSection = button.dataset.roomConfigView || "masters";
     renderProfessionalRoomConfigurationSection();
