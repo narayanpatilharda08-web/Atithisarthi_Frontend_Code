@@ -13829,7 +13829,17 @@ function setStaffActionBusyState(button, isBusy) {
   delete button.dataset.staffActionBusy;
 }
 
-async function refreshStaffOperationalData({ silent = false } = {}) {
+// Let the first authorized board render while the live stream connects.
+// Then reconcile once to include tickets sent during the handshake.
+function refreshKitchenBoard(silent, connected) {
+  if (connected && staffKdsRequestController && !STAFF_STATE.kdsOrdersLoaded) {
+    staffKdsRequestController.reconcileOnFinish = true;
+    return;
+  }
+  return loadStaffKdsOrders({ silent });
+}
+
+async function refreshStaffOperationalData({ silent = false, connected = false } = {}) {
   if (
     staffAutoRefreshInFlight ||
     !getStaffToken() ||
@@ -13853,7 +13863,7 @@ async function refreshStaffOperationalData({ silent = false } = {}) {
     refreshTasks.push(loadStaffNotificationSummary({ silent: true }));
 
     if (isStaffKdsDisplayMode() || STAFF_STATE.activeView === "kds") {
-      if (canStaffUseFeature("food")) refreshTasks.push(loadStaffKdsOrders({ silent }));
+      if (canStaffUseFeature("food")) refreshTasks.push(refreshKitchenBoard(silent, connected));
     } else if (
       canStaffUseFeature("food") &&
       ["dashboard", "orders"].includes(STAFF_STATE.activeView)
@@ -14174,6 +14184,8 @@ async function loadStaffKdsOrders({ silent = false } = {}) {
   } finally {
     if (staffKdsRequestController === requestController) {
       staffKdsRequestController = null;
+      if (requestController.reconcileOnFinish && !requestController.signal.aborted &&
+          getStaffToken() && shouldStaffSynchronizeKds()) queueStaffOrderSync();
     }
   }
 }
@@ -17122,7 +17134,7 @@ window.addEventListener("staff:realtime-state", (event) => {
     setStaffLiveRefreshStatus("Live updates connected", "live");
     // A fresh snapshot closes the gap between the initial reads and stream open.
     // refreshStaffOperationalData already includes the notification summary.
-    void refreshStaffOperationalData({ silent: true });
+    void refreshStaffOperationalData({ silent: true, connected: true });
     return;
   }
   if (status === "disconnected") {

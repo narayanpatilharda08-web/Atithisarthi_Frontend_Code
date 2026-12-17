@@ -63,3 +63,32 @@ test("late replies cannot erase or overwrite a different session", async () => {
     assert.deepEqual(state, { token: "new", prompts: 0 });
   }
 });
+
+test("a stream handshake leaves the first kitchen request in flight and schedules reconciliation after render", async () => {
+  const events=[];
+  let finish;
+  const ctx={ AbortController, URLSearchParams, STAFF_API_BASE:"/api/staff",
+    STAFF_STATE:{kdsOrders:[], kdsOrdersLoaded:false}, staffKdsRequestController:null,
+    canStaffAccessView:()=>true,getStaffToken:()=>"test",shouldStaffSynchronizeKds:()=>true,
+    staffFetchJson:()=>new Promise(resolve=>{finish=resolve;events.push("request")}),
+    applyKitchenBoard:()=>events.push("render"),
+    queueStaffOrderSync:()=>events.push("sync") };
+  const helper=source.slice(source.indexOf("function refreshKitchenBoard("),source.indexOf("async function refreshStaffOperationalData"));
+  const loader=source.slice(source.indexOf("async function loadStaffKdsOrders("),source.indexOf("async function loadStaffDashboardTrend"));
+  vm.runInNewContext(helper+loader,ctx);
+  const initial=ctx.loadStaffKdsOrders({silent:true});
+  const controller=ctx.staffKdsRequestController;
+  ctx.refreshKitchenBoard(true,true);
+  ctx.refreshKitchenBoard(true,true);
+  assert.equal(controller.signal.aborted,false);
+  assert.deepEqual(events,["request"]);
+  finish({orders:[]});
+  await initial;
+  assert.deepEqual(events,["request","render","sync"]);
+  const other=ctx.loadStaffKdsOrders({silent:true});
+  ctx.refreshKitchenBoard(true,true);
+  ctx.staffKdsRequestController.abort();
+  finish({orders:[]});
+  await other;
+  assert.deepEqual(events,["request","render","sync","request"]);
+});
