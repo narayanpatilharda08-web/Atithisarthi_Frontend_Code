@@ -186,11 +186,22 @@
   // and reloads the current list. Never apply detail for a different scope.
   async function loadScope({plans = false, extra = null} = {}) {
     const generation = state.navigationGeneration;
+    if (state.scopedTabs) {
+      const scope = state.selectedId ? {tenantId:state.selectedId} : {};
+      const {listing, detail, prices, additional} = await request("/scope", {view:state.view, ...scope});
+      const tenants = C.rows(listing, "tenants");
+      const tenantId = state.selectedId || tenants[0]?.tenantId;
+      if (generation !== state.navigationGeneration || (detail?.tenant?.tenantId || null) !== (tenantId || null)) {
+        throw new Error("Business scope changed");
+      }
+      state.tenants = tenants;
+      if (plans) state.plans = C.rows(prices, "plans");
+      state.selectedId = tenantId;
+      state.selected = detail;
+      return additional;
+    }
     const hint = state.selectedId || state.tenants[0]?.tenantId;
-    const read = (tenantId) => Promise.all([
-      command("tenants.get", {tenantId}),
-      extra ? command(extra, {tenantId}).then(value => ({value}), error => ({error})) : null
-    ]);
+    const read = tenantId => command("tenants.get", {tenantId});
     const [list, prices, detail] = await Promise.all([
       command("tenants.list"),
       plans ? command("plans.list") : null,
@@ -199,15 +210,14 @@
     const tenants = C.rows(list, "tenants");
     const tenantId = state.selectedId || tenants[0]?.tenantId;
     if (hint && hint === tenantId && detail.error) throw detail.error;
-    const [selected, additional] = !tenantId ? [null,null] : hint === tenantId ? detail.value : await read(tenantId);
+    const selected = !tenantId ? null : hint === tenantId ? detail.value : await read(tenantId);
     if (generation !== state.navigationGeneration) throw Object.assign(new Error("View changed"), {status:409});
     if (selected && selected.tenant?.tenantId !== tenantId) throw new Error("Business scope changed");
     state.tenants = tenants;
     if (plans) state.plans = C.rows(prices, "plans");
     state.selectedId = tenantId;
     state.selected = selected;
-    if (selected?.tenant?.managed !== false && additional?.error) throw additional.error;
-    return additional?.value;
+    return extra && tenantId && selected?.tenant?.managed !== false ? command(extra,{tenantId}) : null;
   }
   async function loadSelected() {
     if (!state.selectedId && state.tenants.length) state.selectedId = state.tenants[0].tenantId;
@@ -229,6 +239,7 @@
   async function overview() {
     setHeading("A clear view of every business.", "Onboarding, commercial access and readiness, brought together.");
     const data = await request("/overview");
+    state.scopedTabs = data.scopedTabs === true;
     if (Array.isArray(data.tenants)) state.tenants = data.tenants;
     else await loadTenants();
     const cards = el("div", null, "cards");

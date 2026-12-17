@@ -446,3 +446,20 @@ test("a different first property in the fresh list replaces an outdated detail h
   assert.deepEqual(ids,[UI_TENANT,UI_OTHER]);
   assert.doesNotMatch(result.ids.content.textContent,/Garden House/);
 });
+
+test("current workspaces refresh a scoped tab with one authorized request and no client cache",async()=>{
+  const views=[];
+  const result=await runWorkspace((url,options)=>{
+    if(url.endsWith("/overview"))return uiData({tenants:[uiTenant(UI_TENANT)],scopedTabs:true});
+    assert(url.endsWith("/scope"));
+    assert.equal(options.cache,"no-store");
+    const {view,tenantId}=JSON.parse(options.body);
+    if(views.length)assert.equal(tenantId,UI_TENANT);
+    views.push(view);
+    return uiData({listing:{tenants:[uiTenant(UI_TENANT)]},detail:{tenant:uiTenant(UI_TENANT)},prices:{plans:[]},additional:{resources:[]}});
+  });
+  await uiNavigate(result,"subscriptions");
+  await uiNavigate(result,"usage");
+  assert.deepEqual(views,["subscriptions","usage"]);
+  assert.match(result.ids.content.textContent,/Resource usage/);
+});
