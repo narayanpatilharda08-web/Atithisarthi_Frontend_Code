@@ -676,6 +676,13 @@ function setStaffScopedPreference(baseKey = "", value = "") {
   localStorage.setItem(getStaffScopedPreferenceKey(baseKey), String(value));
 }
 
+function shouldUnlockStaffLoginAudio(slug) {
+  try {
+    const scoped = localStorage.getItem(STAFF_SOUND_ALERT_ENABLED_KEY + "_" + slug.trim().toLowerCase());
+    return (scoped ?? localStorage.getItem(STAFF_SOUND_ALERT_ENABLED_KEY)) === "true";
+  } catch { return true; }
+}
+
 function isStaffSoundAlertEnabled() {
   return getStaffScopedPreference(STAFF_SOUND_ALERT_ENABLED_KEY) === "true";
 }
@@ -12990,6 +12997,7 @@ async function handleStaffTableOrderSubmit(event) {
       createStaffOrderCreationIdempotencyKey("staff-table-order");
     STAFF_STATE.tableOrderIdempotencyKey = idempotencyKey;
     const createResult = await staffFetchJson(`${STAFF_API_BASE}/orders`, {
+      priority: "high",
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -14164,7 +14172,7 @@ async function loadStaffKdsOrders({ silent = false } = {}) {
     });
     const result = await staffFetchJson(
       `${STAFF_API_BASE}/kds/orders?${params.toString()}`,
-      { signal: requestController.signal }
+      { signal: requestController.signal, priority: "high" }
     );
     if (staffKdsRequestController !== requestController || requestController.signal.aborted) return;
     applyKitchenBoard(result, previousOrders, silent);
@@ -15363,11 +15371,21 @@ function startStaffWorkspace(user) {
   const session = STAFF_STATE.staffUser;
   // Start the event stream while the current view loads. Other panels do not
   // determine login success, and their own loaders display their errors.
-  startStaffAutoRefresh();
-  const first = [loadStaffNotificationSummary({ silent: true, suppressAlerts: true })];
-  if (shouldStaffSynchronizeKds()) {
-    if (canStaffAccessView("kds")) first.push(loadStaffKdsOrders());
+  const summary = () => {
+    if (STAFF_STATE.staffUser === session && getStaffToken()) {
+      return loadStaffNotificationSummary({ silent: true, suppressAlerts: true });
+    }
+  };
+  const first = [];
+  if (shouldStaffSynchronizeKds() && canStaffAccessView("kds")) {
+    // Start the ticket request before the stream can request reconciliation.
+    // Keep live events connected while the first ordered list is in flight.
+    const board = loadStaffKdsOrders();
+    startStaffAutoRefresh();
+    first.push(board.then(summary, summary));
   } else {
+    startStaffAutoRefresh();
+    first.push(summary());
     if (canStaffAccessView("orders")) first.push(loadStaffOrders());
     if (STAFF_STATE.activeView === "reports") first.push(loadStaffBusinessReport());
     if (STAFF_STATE.activeView === "reservations") first.push(loadStaffReservations());
@@ -15466,7 +15484,7 @@ function bindStaffLoginForm() {
       // Start the credentialed request before audio initialization. Keep
       // resume inside the user gesture for devices with autoplay controls.
       const pendingLogin = loginStaff(hotelSlug, pin);
-      void unlockStaffSoundAlerts();
+      if (shouldUnlockStaffLoginAudio(hotelSlug)) void unlockStaffSoundAlerts();
       const result = await pendingLogin;
       if (!result.token) {
         throw new Error("Staff login did not return a session token");

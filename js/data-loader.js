@@ -1139,8 +1139,8 @@ function normalizeEventsContent(rawEvents) {
   };
 }
 
-async function fetchJson(url) {
-  const response = await (window.serveFetch || fetch)(url);
+async function fetchJson(url, options) {
+  const response = await (window.serveFetch || fetch)(url, options);
 
   if (!response.ok) {
     const error = new Error(`Failed to fetch ${url}`);
@@ -1445,7 +1445,8 @@ function wantsMobileOffer() {
 
 function loadPublicNotifications(hotelSlug) {
   const mobile = wantsMobileOffer();
-  return fetchJson(`${PUBLIC_API_BASE}/popup-notification/${hotelSlug}${mobile ? "?preview=mobile" : ""}`)
+  return fetchJson(`${PUBLIC_API_BASE}/popup-notification/${hotelSlug}${mobile ? "?preview=mobile" : ""}`,
+    mobile ? {priority:"high"} : undefined)
     .then(result => {
       const rows = Array.isArray(result.notifications) ? result.notifications :
         result.notification ? [result.notification] : [];
@@ -1486,8 +1487,6 @@ if (typeof document !== "undefined" &&
     (document.body?.classList?.contains("public-home-page") || document.body?.classList?.contains("menu-page")) &&
     !isLocalhost(window.location.hostname) && !getOpaqueQrTokenFromQuery()) {
   const lookup = resolveHotelSlug();
-  const content = lookup.then(loadHotelAndMenu);
-  content.catch(() => {}); // loadAppData reports failures when the UI is ready.
   // Do not start any hotel-specific request until the hostname is authorized.
   const promotions = lookup.then(async slug => {
     const items = await loadPublicNotifications(slug);
@@ -1502,5 +1501,7 @@ if (typeof document !== "undefined" &&
     }
     return items;
   }, () => []);
+  const content = lookup.then(loadHotelAndMenu);
+  content.catch(() => {}); // loadAppData reports failures when the UI is ready.
   initialPublicData = {lookup, content, promotions};
 }

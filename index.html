@@ -42,6 +42,19 @@
     if (location.hostname === "www.servehotels.xyz" && !location.search) {
       document.documentElement.classList.add("platform-home");
       document.title = "ServeHotels";
+    } else if (!location.search && !location.hash && location.hostname.endsWith(".servehotels.xyz") &&
+               window.matchMedia("(max-width: 640px)").matches) {
+      // Start only the existing host resolution. The runtime must still
+      // validate this response before requesting any property data.
+      const base = document.querySelector('meta[name="app-api-base-url"]').content;
+      if (base) {
+        const preload = document.createElement("link");
+        preload.rel = "preload";
+        preload.as = "fetch";
+        preload.crossOrigin = "anonymous";
+        preload.href = base.replace(/\/$/, "") + "/tenant/resolve?host=" + encodeURIComponent(location.hostname);
+        document.head.append(preload);
+      }
     }
   </script>
   <template id="hotelPreloads">
@@ -83,7 +96,21 @@
   <!-- PUBLIC_RUNTIME -->
   <script>
     if (!document.documentElement.classList.contains("platform-home")) {
-      document.head.append(document.getElementById("hotelResources").content);
+      const resources = document.getElementById("hotelResources").content;
+      const startup = typeof initialPublicData !== "undefined" && initialPublicData;
+      if (startup && window.matchMedia("(max-width: 640px)").matches) {
+        // Keep layout CSS and origin handshakes immediate. Give the menu
+        // and first offer priority over the two external font stylesheets.
+        const fonts = [...resources.querySelectorAll('link[media="print"]')];
+        fonts.forEach(link => link.remove());
+        const attach = () => document.head.append(...fonts.splice(0));
+        const deadline = setTimeout(attach, 2800);
+        Promise.allSettled([startup.content, startup.promotions]).then(() => {
+          clearTimeout(deadline);
+          attach();
+        });
+      }
+      document.head.append(resources);
     }
   </script>
   <template id="publicHotelShell">

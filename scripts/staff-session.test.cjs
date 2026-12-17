@@ -92,3 +92,39 @@ test("a stream handshake leaves the first kitchen request in flight and schedule
   await other;
   assert.deepEqual(events,["request","render","sync","request"]);
 });
+
+test("login audio respects the chosen property's setting including explicit opt-out", () => {
+  const prefs = new Map([["sound","true"],["sound_a","false"],["sound_b","true"]]);
+  const ctx = {STAFF_SOUND_ALERT_ENABLED_KEY:"sound", localStorage:{getItem:key => prefs.get(key) ?? null}};
+  vm.runInNewContext(source.slice(source.indexOf("function shouldUnlockStaffLoginAudio("),
+    source.indexOf("function isStaffSoundAlertEnabled(")),ctx);
+  assert.equal(ctx.shouldUnlockStaffLoginAudio(" A "),false);
+  assert.equal(ctx.shouldUnlockStaffLoginAudio("c"),true);
+  prefs.clear();
+  assert.equal(ctx.shouldUnlockStaffLoginAudio("b"),false);
+  prefs.set("sound_b","true");
+  assert.equal(ctx.shouldUnlockStaffLoginAudio("b"),true);
+});
+
+test("kitchen starts tickets and stream immediately, with no late summary on logout", async () => {
+  let resolve;
+  const events = [];
+  const ctx = {getAllowedStaffViews:()=>["kds"],showStaffDashboardView:()=>{},
+    STAFF_STATE:{staffUser:{}}, shouldStaffSynchronizeKds:()=>true,canStaffAccessView:()=>true,
+    isStaffKdsDisplayMode:()=>true,getStaffToken:()=>"test",
+    loadStaffKdsOrders:()=>new Promise(done=>{resolve=done;events.push("tickets")}),
+    startStaffAutoRefresh:()=>events.push("stream"), loadStaffNotificationSummary:()=>events.push("summary")};
+  vm.runInNewContext(source.slice(source.indexOf("function startStaffWorkspace("),
+    source.indexOf("async function checkExistingStaffSession(")),ctx);
+  ctx.startStaffWorkspace(ctx.STAFF_STATE.staffUser);
+  assert.deepEqual(events,["tickets","stream"]);
+  resolve();
+  await new Promise(done=>setImmediate(done));
+  assert.deepEqual(events,["tickets","stream","summary"]);
+  events.length=0;
+  ctx.startStaffWorkspace(ctx.STAFF_STATE.staffUser);
+  ctx.STAFF_STATE.staffUser=null;
+  resolve();
+  await new Promise(done=>setImmediate(done));
+  assert.deepEqual(events,["tickets","stream"]);
+});
