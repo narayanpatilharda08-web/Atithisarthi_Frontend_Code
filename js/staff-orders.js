@@ -633,6 +633,8 @@ let staffRefreshPromise = null;
 
 async function refreshStaffAccessToken() {
   if (privateOwnerTab) return false;
+  const token = getStaffToken();
+  if (!token) return false;
   if (staffRefreshPromise) return staffRefreshPromise;
   staffRefreshPromise = (async () => {
     const response = await (window.serveFetch || fetch)(`${STAFF_API_BASE}/refresh`, {
@@ -641,6 +643,13 @@ async function refreshStaffAccessToken() {
       headers: { "X-Auth-Intent": "session-refresh" }
     });
     const data = await response.json().catch(() => ({}));
+    // A late refresh must never reinstate a revoked session or replace a newer login.
+    if (token !== getStaffToken()) return false;
+    if (response.status === 401) {
+      clearStaffToken();
+      showStaffLoginView("Session expired. Please sign in again.");
+      return false;
+    }
     if (!response.ok || !data.token) return false;
     setStaffToken(data.token);
     return true;
@@ -13095,7 +13104,7 @@ function setStaffOrdersLoading(message = "") {
 
 function showStaffLoginView(message = "") {
   pendingStaffReads.clear();
-  document.getElementById("staffTeamDialog")?.close();
+  document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
   const loginWrap = $("#staffLoginWrap");
   const dashboardWrap = $("#staffDashboardWrap");
 
@@ -13540,9 +13549,11 @@ async function requestStaffJson(url, options = {}, authAttempt = 0) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    if (data.code === "TASK8_TENANT_RESTRICTED" && token) {
+    const sessionEnded = response.status === 401 &&
+      (data.code === "AUTH_SESSION_REVOKED" || data.code === "AUTH_SESSION_INVALID");
+    if ((sessionEnded || data.code === "TASK8_TENANT_RESTRICTED") && token && token === getStaffToken()) {
       clearStaffToken();
-      showStaffLoginView(data.message);
+      showStaffLoginView(sessionEnded ? "Session ended. Please sign in again." : data.message);
     }
     if (response.status === 401 && authAttempt === 0 && token && token === getStaffToken() && await refreshStaffAccessToken()) {
       return staffFetchJson(url, options, 1);
