@@ -1491,7 +1491,15 @@ if (typeof document !== "undefined" &&
   // Do not start any hotel-specific request until the hostname is authorized.
   const promotions = lookup.then(async slug => {
     const items = await loadPublicNotifications(slug);
-    preloadHotelNotice(slug, items[0]);
+    // Decode the already-authorized thumbnail in parallel with menu and HTML
+    // startup. Opening it still requires the normal eligibility/dismissal check.
+    if (items[0]?.mobilePreview && document.body.classList.contains("public-home-page")) {
+      const image = new Image();
+      image.src = items[0].mobilePreview;
+      image.decode?.().catch(() => {});
+    } else {
+      preloadHotelNotice(slug, items[0]);
+    }
     return items;
   }, () => []);
   initialPublicData = {lookup, content, promotions};

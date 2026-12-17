@@ -1857,11 +1857,13 @@ const HotelPopupNotificationModal = (() => {
     modal.hidden = false;
     modal.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
-    requestAnimationFrame(() => {
+    const show = () => {
       modal.classList.add("is-visible");
       const initialFocus = modal.querySelector("[data-hotel-popup-close]") || dialog;
-      initialFocus?.focus?.();
-    });
+      initialFocus?.focus?.({preventScroll:true});
+    };
+    if (window.matchMedia?.("(max-width: 520px)").matches) show();
+    else requestAnimationFrame(show);
   }
 
   function renderFromState() {

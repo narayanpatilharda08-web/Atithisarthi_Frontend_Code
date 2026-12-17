@@ -1141,7 +1141,13 @@
         } else if (source.hasAttribute("data-bundled")) {
           script.textContent = source.textContent;
         } else continue;
-        document.head.append(script);
+        if (src?.startsWith("js/three-scene.js") && matchMedia("(max-width: 640px)").matches) {
+          // Keep decorative assets off the initial mobile request queue.
+          script.fetchPriority = "low";
+          document.addEventListener("app:ready", () => document.head.append(script), {once:true});
+        } else {
+          document.head.append(script);
+        }
       }
     }
   </script>

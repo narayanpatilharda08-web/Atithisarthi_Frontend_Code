@@ -4802,6 +4802,9 @@ section[id] {
 
 @media (max-width: 520px) {
   .hotel-popup__dialog {
+    /* Paint the mobile offer immediately with no invisible transition frames. */
+    transition: none;
+    transform: none;
     width: calc(100vw - 20px);
     margin: 20px auto;
     border-radius: 18px;
