@@ -110,7 +110,16 @@ function stamp(source,page,config,root,files){
   let result=replaceMeta(source,"app-backend-base-url",config.backendBaseUrl,true);
   result=replaceMeta(result,"app-api-base-url",config.apiBaseUrl,true);
   if(config.backendBaseUrl.startsWith("https://")) {
-    result=result.replace("</head>",'  <link rel="preconnect" crossorigin href="'+new URL(config.backendBaseUrl).origin+'">\n</head>');
+    const origin = new URL(config.backendBaseUrl).origin;
+    const publicLink = '<link rel="preconnect" crossorigin href="'+origin+'">';
+    if (page === "staff-orders.html") {
+      // Branding and the credentialed sign-in use different connection pools.
+      // Start both handshakes before the large inline staff stylesheet.
+      const loginLink = '<link rel="preconnect" crossorigin="use-credentials" href="'+origin+'">';
+      result=result.replace(/<meta charset="UTF-8" \/>/i, tag=>tag+"\n  "+loginLink+"\n  "+publicLink);
+    } else {
+      result=result.replace("</head>","  "+publicLink+"\n</head>");
+    }
   }
   if(page==="saas/index.html")return inlineStartup(result,page,root,files);
   result=replaceMeta(result,"app-contact-sheet-url",config.contactSheetUrl,page==="index.html");
