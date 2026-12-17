@@ -330,6 +330,19 @@ test("blocked clipboard gives a selected read-only URL and never announces succe
   assert.equal(field.value,C.staffLoginUrl("garden"));
 });
 
+test("fresh onboarding selects the only business model and country but leaves plan selection explicit", async () => {
+  const result = await runWorkspace(uiResponse);
+  await uiNavigate(result, "onboarding");
+  for (const [step, fieldName, expected] of [
+    ["Business details", "businessType", "hotel"], ["Property details", "country", "IN"], ["Plan or trial", "planVersionId", ""]
+  ]) {
+    const node = uiWalk(result.ids.content).find(n => n.tagName === "button" && n.textContent.endsWith(step));
+    node.listeners.click();
+    const field = uiWalk(result.ids.content).find(n => n.tagName === "select" && n.name === fieldName);
+    assert.equal(field.value, expected);
+  }
+});
+
 async function reviewScreen(state, configurationReady=true) {
   const result=await runWorkspace((url,options)=>{
     if (url.endsWith("/command") && JSON.parse(options.body).operation==="tenants.get") {
