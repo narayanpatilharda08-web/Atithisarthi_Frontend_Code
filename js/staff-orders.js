@@ -14569,15 +14569,16 @@ async function loadStaffRooms({ silent = false } = {}) {
       }
     ).toString();
 
-    const [roomsResult, bookingsResult, operationsResult] = await Promise.all([
-      staffFetchJson(`${STAFF_API_BASE}/room-booking/rooms`),
+    const [bookingsResult, operationsResult] = await Promise.all([
       staffFetchJson(`${STAFF_API_BASE}/room-booking/bookings?${bookingQueryString}`),
       staffFetchJson(`${STAFF_API_BASE}/room-booking/operations?${operationQueryString}`)
     ]);
 
-    STAFF_STATE.rooms = Array.isArray(roomsResult.rooms) ? roomsResult.rooms : [];
-    applyStaffRoomBookingListResult(bookingsResult);
     if (!Array.isArray(operationsResult.rooms)) throw new Error("Invalid room availability response");
+    // Operations returns the same role-filtered room fields plus three
+    // stay-specific fields. Keep guest details out of the inventory model.
+    STAFF_STATE.rooms = operationsResult.rooms.map(({operationalStatus, liveStatus, blockingBooking, ...room}) => room);
+    applyStaffRoomBookingListResult(bookingsResult);
     STAFF_STATE.roomOperationsError = "";
     STAFF_STATE.roomOperationsRooms = operationsResult.rooms;
     STAFF_STATE.roomOperationsPeriod = {

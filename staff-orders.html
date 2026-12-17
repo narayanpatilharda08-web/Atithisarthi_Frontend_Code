@@ -10,6 +10,8 @@
 <meta name="app-room-combined-checkout-frontend-enabled" content="false" />
 <meta name="app-contact-sheet-url" content="" />
   <title>Staff Orders</title>
+  <link rel="preload" href="js/staff-orders.js" as="script" />
+  <link rel="preload" href="js/login-branding.js" as="script" />
   <link rel="stylesheet" href="css/room-operations-manager.css" />
   <link rel="stylesheet" href="css/staff-qr-corrections.css" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -12604,24 +12606,6 @@ Streamline operations, delight customers, and grow your business with confidence
     }
 
 
-    /* ==================================================
-       OPTIONAL:
-       Play premium loader only once per browser session.
-
-       Uncomment this block if required.
-    ================================================== */
-
-    /*
-    if (sessionStorage.getItem("atithiLoaderPlayed")) {
-
-        loader.remove();
-        document.body.classList.remove("loader-active");
-
-        return;
-    }
-    */
-
-
     const words =
         kineticList.querySelectorAll(".kinetic-word");
 
@@ -12633,24 +12617,8 @@ Streamline operations, delight customers, and grow your business with confidence
 
     let index = 0;
 
-    const startTime = performance.now();
-
-    /*
-       Premium loaders should be short.
-
-       Enough time for branding,
-       but not enough to annoy the user.
-    */
-
-    const MINIMUM_LOADER_TIME = 2850;
-    const PAGE_LOAD_TIMEOUT = 5000;
-
-
-    /* ==================================================
-       STAGE 1 — KINETIC WORDS
-    ================================================== */
-
     function moveWord() {
+        if (!loader.isConnected) return;
 
         if (index >= words.length - 1) {
 
@@ -12680,6 +12648,7 @@ Streamline operations, delight customers, and grow your business with confidence
     ================================================== */
 
     function showBrand() {
+        if (!loader.isConnected) return;
 
         stageOne.style.opacity = "0";
 
@@ -12697,95 +12666,12 @@ Streamline operations, delight customers, and grow your business with confidence
 
 
 
-    /* ==================================================
-       WAIT FOR PAGE LOAD, WITHOUT BLOCKING FOREVER
-    ================================================== */
-
-    const pageLoaded = new Promise(resolve => {
-
-        if (document.readyState === "complete") {
-            resolve();
-            return;
-        }
-
-        let timeoutId;
-
-        const finishLoading = () => {
-            window.clearTimeout(timeoutId);
-            window.removeEventListener("load", finishLoading);
-            resolve();
-        };
-
-        timeoutId = window.setTimeout(
-            finishLoading,
-            PAGE_LOAD_TIMEOUT
-        );
-
-        window.addEventListener(
-            "load",
-            finishLoading,
-            { once: true }
-        );
-
-    });
-
-
-    const minimumBrandTime = new Promise(resolve => {
-
-        const elapsed =
-            performance.now() - startTime;
-
-        const remaining =
-            Math.max(
-                0,
-                MINIMUM_LOADER_TIME - elapsed
-            );
-
-        setTimeout(resolve, remaining);
-
-    });
-
-    /* ==================================================
-       ENTER APPLICATION
-    ================================================== */
-
-    Promise.all([
-        pageLoaded,
-        minimumBrandTime
-    ])
-    .then(() => {
-
-        loader.classList.add("is-finished");
-
-        document.body.classList.remove(
-            "loader-active"
-        );
-
-        try {
-            sessionStorage.setItem(
-                "atithiLoaderPlayed",
-                "true"
-            );
-        }
-        catch {
-            // Storage can be unavailable in privacy-restricted contexts.
-        }
-
-
-        /*
-           Remove loader from DOM after animation
-           for better performance.
-        */
-
-        setTimeout(() => {
-
-            if (loader.parentNode) {
-                loader.remove();
-            }
-
-        }, 800);
-
-    });
+    // The deferred staff scripts bind the login form on DOMContentLoaded.
+    // Branding runs only while the page is loading, never over a ready form.
+    document.addEventListener("DOMContentLoaded", () => {
+        loader.remove();
+        document.body.classList.remove("loader-active");
+    }, { once: true });
 
 })();
   </script>

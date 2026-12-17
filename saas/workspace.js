@@ -182,6 +182,33 @@
   function selectTenant(tenantId, view = "onboarding") { state.selected = null; state.view = view; state.selectedId = tenantId; state.step = "owner"; return navigate(view); }
   async function loadTenants() { state.tenants = C.rows(await command("tenants.list"), "tenants"); }
   async function loadPlans() { state.plans = C.rows(await command("plans.list"), "plans"); }
+  // Use the last visible ID only as a hint. Every tab rechecks all grants
+  // and reloads the current list. Never apply detail for a different scope.
+  async function loadScope({plans = false, extra = null} = {}) {
+    const generation = state.navigationGeneration;
+    const hint = state.selectedId || state.tenants[0]?.tenantId;
+    const read = (tenantId) => Promise.all([
+      command("tenants.get", {tenantId}),
+      extra ? command(extra, {tenantId}).then(value => ({value}), error => ({error})) : null
+    ]);
+    const [list, prices, detail] = await Promise.all([
+      command("tenants.list"),
+      plans ? command("plans.list") : null,
+      hint ? read(hint).then(value => ({value}), error => ({error})) : null
+    ]);
+    const tenants = C.rows(list, "tenants");
+    const tenantId = state.selectedId || tenants[0]?.tenantId;
+    if (hint && hint === tenantId && detail.error) throw detail.error;
+    const [selected, additional] = !tenantId ? [null,null] : hint === tenantId ? detail.value : await read(tenantId);
+    if (generation !== state.navigationGeneration) throw Object.assign(new Error("View changed"), {status:409});
+    if (selected && selected.tenant?.tenantId !== tenantId) throw new Error("Business scope changed");
+    state.tenants = tenants;
+    if (plans) state.plans = C.rows(prices, "plans");
+    state.selectedId = tenantId;
+    state.selected = selected;
+    if (selected?.tenant?.managed !== false && additional?.error) throw additional.error;
+    return additional?.value;
+  }
   async function loadSelected() {
     if (!state.selectedId && state.tenants.length) state.selectedId = state.tenants[0].tenantId;
     const tenantId = state.selectedId;
@@ -442,8 +469,8 @@
   async function onboarding(detailOnly = false) {
     setHeading("A confident start for every business.", "A resumable setup shaped around the way this property operates.");
     // A step save changes only the selected draft. Manual refresh still reloads both lists.
-    if (!detailOnly) { await Promise.all([loadTenants(), loadPlans()]); }
-    await loadSelected();
+    if (detailOnly) await loadSelected();
+    else await loadScope({plans:true});
     if (!state.selected?.tenant) { const section = panel("Start onboarding", "Create an inactive business draft to begin.", button("+ Add business", createTenant, "")); section.body.append(empty("No business selected", "Create a business or choose a saved draft.")); content.replaceChildren(section.node); return; }
     if (state.selected.tenant.managed === false) { preservedBusiness(); return; }
     const detail = state.selected, tenant = detail.tenant, steps = C.stepsFor(tenant.businessType), saved = Array.isArray(detail.steps) ? detail.steps : [];
@@ -631,7 +658,7 @@
     }, { submit: "Review plan version", note: "The plan records commercial access for supported product features. It does not enable billing collection, engineering rollouts or operational modules." });
   }
   async function subscriptions() {
-    setHeading("Subscriptions, with every decision preserved.", "Review accepted terms, trial boundaries and independent SaaS invoices."); await Promise.all([loadTenants(), loadPlans()]); await loadSelected();
+    setHeading("Subscriptions, with every decision preserved.", "Review accepted terms, trial boundaries and independent SaaS invoices."); await loadScope({plans:true});
     const tenant = state.selected?.tenant, section = panel("Subscription contract", "SaaS company billing is separate from hotel guest payments.");
     content.replaceChildren(scopeSelector(() => navigate("subscriptions")), section.node);
     if (!tenant) { section.body.append(empty("Choose a business", "Select a business to review its commercial contract.")); return; }
@@ -696,8 +723,7 @@
   async function domains() {
     const generation = state.navigationGeneration;
     setHeading("The right address for the right property.", "Unique domain claims, ownership evidence and safe routing review.");
-    await loadTenants(); if (generation !== state.navigationGeneration || state.view !== "domains") return;
-    await loadSelected(); if (generation !== state.navigationGeneration || state.view !== "domains") return;
+    await loadScope(); if (generation !== state.navigationGeneration || state.view !== "domains") return;
     const tenant = state.selected?.tenant;
     if (tenant?.managed === false) { preservedBusiness(); return; }
     const section = panel("Domain claims", "A claim never changes public DNS or grants public activation.", tenant ? button("+ Reserve hostname", () => actionForm("Reserve property hostname", [{ name: "hostname", label: "Hostname", required: true, placeholder: "hotel.example.com" }, { name: "kind", label: "Domain type", options: ["custom", "platform"] }], async values => {
@@ -719,15 +745,15 @@
     })()])); content.replaceChildren(scopeSelector(() => navigate("domains")), section.node);
   }
   async function usage() {
-    setHeading("Resource usage, grounded in real records.", "Tenant-scoped counts, with no write on every page view."); await loadTenants(); await loadSelected();
+    setHeading("Resource usage, grounded in real records.", "Tenant-scoped counts, with no write on every page view."); const usageData = await loadScope({extra:"usage.get"});
     if (state.selected?.tenant?.managed === false) { preservedBusiness(); return; }
     const section = panel("Resource usage", "These counts support reviewed resource limits; historical records remain intact.");
-    if (state.selected?.tenant) { const data = await command("usage.get", { tenantId: state.selected.tenant.tenantId }); const resources = Array.isArray(data.resources) ? data.resources : ["properties", "rooms", "outlets", "staff"].filter(key => data[key] !== undefined).map(key => ({ resource: key, used: typeof data[key] === "object" ? data[key].used : data[key], limit: data[key]?.limit })); section.body.replaceWith(table(["Resource", "Used", "Contract limit"], resources, item => [C.label(item.resource || item.name), item.used ?? item.count, item.limit ?? "Not assigned"])); }
+    if (state.selected?.tenant) { const data = usageData; const resources = Array.isArray(data.resources) ? data.resources : ["properties", "rooms", "outlets", "staff"].filter(key => data[key] !== undefined).map(key => ({ resource: key, used: typeof data[key] === "object" ? data[key].used : data[key], limit: data[key]?.limit })); section.body.replaceWith(table(["Resource", "Used", "Contract limit"], resources, item => [C.label(item.resource || item.name), item.used ?? item.count, item.limit ?? "Not assigned"])); }
     else section.body.append(empty("Choose a business", "Select a business to see its resource counts."));
     content.replaceChildren(scopeSelector(() => navigate("usage")), section.node);
   }
   async function support() {
-    setHeading("Support access with clear boundaries.", "Explicit scope, an expiry and an accountable reason for every grant."); await loadTenants(); await loadSelected(); const tenant = state.selected?.tenant;
+    setHeading("Support access with clear boundaries.", "Explicit scope, an expiry and an accountable reason for every grant."); await loadScope(); const tenant = state.selected?.tenant;
     if (tenant?.managed === false) { preservedBusiness(); return; }
     const section = panel("Support grants", "A recorded grant does not create hidden operational access.", tenant ? button("+ Review grant", () => actionForm("Create a time-limited metadata grant", [{ name: "adminUserId", label: "Platform principal identity", required: true }, { name: "capability", label: "Narrow metadata scope", options: ["configuration.read", "usage.read", "readiness.read"] }, { name: "expiresAt", label: "Expires at (UTC)", required: true, placeholder: "2026-11-03T13:00:00Z", hint: "Must be in the future and within eight hours of server time." }, reason], async values => {
       const { capability, ...payload } = values;
@@ -737,10 +763,10 @@
     section.body.replaceWith(table(["Scope", "Principal", "Expires", "State", ""], grants, grant => [Array.isArray(grant.capabilities) ? grant.capabilities.join(", ") : "Metadata", grant.adminUserId, grant.expiresAt, badge(grant.revokedAt ? "revoked" : "recorded"), button("Revoke", () => actionForm("Revoke support grant", [reason], async values => { const result = await mutation("support.revoke", { tenantId: tenant.tenantId, grantId: grant.grantId || grant.id, ...values }, "Revoke support grant"); if (result) await navigate("support"); }), "secondary small")])); content.replaceChildren(scopeSelector(() => navigate("support")), section.node);
   }
   async function audit() {
-    setHeading("A durable record of platform decisions.", "Safe action evidence, scoped to the selected business."); await loadTenants(); await loadSelected();
+    setHeading("A durable record of platform decisions.", "Safe action evidence, scoped to the selected business."); const auditData = await loadScope({extra:"audit.list"});
     if (state.selected?.tenant?.managed === false) { preservedBusiness(); return; }
     const section = panel("Audit history", "Audit records preserve actor, scope, operation and timestamp without secrets.");
-    const data = await command("audit.list", state.selectedId ? { tenantId: state.selectedId } : {}), rows = Array.isArray(data.events) ? data.events : data.audit || [];
+    const data = auditData || await command("audit.list", {}), rows = Array.isArray(data.events) ? data.events : data.audit || [];
     section.body.replaceWith(table(["When", "Operation", "Actor", "Scope", "Outcome"], rows, event => [event.createdAt || event.timestamp, C.label(event.operation), event.actorId || event.actor || "Recorded actor", event.tenantId || "Platform", badge(event.outcome || "recorded")])); content.replaceChildren(scopeSelector(() => navigate("audit")), section.node);
   }
   async function navigate(view, detailOnly = false) {

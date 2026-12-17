@@ -413,3 +413,36 @@ test("hotel startup streams after the platform entry and keeps the hotel assets 
     assert(current>offset, name); offset=current;
   }
 });
+
+test("the first scoped tab starts its authorized detail read alongside both lists",async()=>{
+  let release;
+  const waiting=new Promise(resolve=>{release=resolve;});
+  const operations=[];
+  const result=await runWorkspace(async (url,options)=>{
+    if(url.endsWith("/command")){
+      const command=JSON.parse(options.body);
+      operations.push(command.operation);
+      if(command.operation==="tenants.list") await waiting;
+      if(command.operation==="tenants.get")assert.equal(command.payload.tenantId,UI_TENANT);
+    }
+    return uiResponse(url,options);
+  });
+  await uiNavigate(result,"subscriptions");
+  assert.deepEqual(operations.sort(),["plans.list","tenants.get","tenants.list"]);
+  release();await uiFlush();
+  assert.match(result.ids.content.textContent,/Subscription contract/);
+});
+test("a different first property in the fresh list replaces an outdated detail hint",async()=>{
+  const ids=[];
+  const result=await runWorkspace((url,options)=>{
+    if(url.endsWith("/command")){
+      const command=JSON.parse(options.body);
+      if(command.operation==="tenants.list")return uiData({tenants:[uiTenant(UI_OTHER)]});
+      if(command.operation==="tenants.get")ids.push(command.payload.tenantId);
+    }
+    return uiResponse(url,options);
+  });
+  await uiNavigate(result,"subscriptions");
+  assert.deepEqual(ids,[UI_TENANT,UI_OTHER]);
+  assert.doesNotMatch(result.ids.content.textContent,/Garden House/);
+});
