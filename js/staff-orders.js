@@ -15332,6 +15332,7 @@ async function handleStaffTestimonialApprovalAction(button) {
 async function loginStaff(hotelSlug, pin) {
   const response = await (window.serveFetch || fetch)(`${STAFF_API_BASE}/login`, {
     method: "POST",
+    priority: "high",
     credentials: "include",
     headers: {
       "Content-Type": "application/json"
@@ -15462,9 +15463,11 @@ function bindStaffLoginForm() {
     try {
       setStaffFormDisabled(form, true);
       setStaffLoginStatus("Checking staff access...");
+      // Start the credentialed request before audio initialization. Keep
+      // resume inside the user gesture for devices with autoplay controls.
+      const pendingLogin = loginStaff(hotelSlug, pin);
       void unlockStaffSoundAlerts();
-
-      const result = await loginStaff(hotelSlug, pin);
+      const result = await pendingLogin;
       if (!result.token) {
         throw new Error("Staff login did not return a session token");
       }
