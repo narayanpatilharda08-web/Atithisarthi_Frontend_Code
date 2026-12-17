@@ -382,26 +382,6 @@
   grid-template-columns: 1fr;
 }
 
-.room-receipt-paper.is-58mm .room-receipt-lines th:nth-child(1),
-.room-receipt-paper.is-58mm .room-receipt-lines td:nth-child(1) {
-  width: 16%;
-}
-
-.room-receipt-paper.is-58mm .room-receipt-lines th:nth-child(2),
-.room-receipt-paper.is-58mm .room-receipt-lines td:nth-child(2) {
-  width: 38%;
-}
-
-.room-receipt-paper.is-58mm .room-receipt-lines th:nth-child(4),
-.room-receipt-paper.is-58mm .room-receipt-lines td:nth-child(4) {
-  display: none;
-}
-
-.room-receipt-paper.is-58mm .room-receipt-lines th:nth-child(5),
-.room-receipt-paper.is-58mm .room-receipt-lines td:nth-child(5) {
-  width: 27%;
-}
-
 .room-bill-format-dialog {
   width: min(1120px, calc(100vw - 24px));
   max-height: calc(100vh - 24px);
@@ -606,3 +586,101 @@
     break-inside: avoid;
   }
 }
+
+/* Printed receipts and the on-screen preview share the same layout. */
+.room-receipt-paper, .room-receipt-paper * { box-sizing: border-box; }
+.room-receipt-paper {
+  padding: max(1mm, var(--receipt-margin, 2mm));
+  font-family: Arial, sans-serif;
+  font-size: calc(11px * var(--receipt-font-scale, 1));
+  line-height: max(1.25, var(--receipt-line-height, 1.2));
+  overflow-wrap: anywhere;
+}
+.room-receipt-paper.is-58mm { padding-inline: max(1mm, var(--receipt-margin, 2mm)); font-size: calc(10px * var(--receipt-font-scale, 1)); }
+.room-receipt-paper .room-receipt-meta { grid-template-columns: 1fr; align-content: start; }
+.room-receipt-paper .room-receipt-logo { max-width: min(100%, var(--receipt-logo-width, 22mm)); }
+.receipt-number { text-align: center; margin: 2mm 0 0; }
+.receipt-number p { margin: .5mm 0 0; }
+.receipt-number > strong { font-size: 1.18em; }
+.room-receipt-paper .receipt-section {
+  margin: 2mm 0 1mm;
+  text-align: left;
+  text-transform: uppercase;
+  font-size: .96em;
+  font-weight: 750;
+  letter-spacing: .07em;
+  break-after: avoid;
+}
+.room-receipt-paper .room-receipt-lines :is(th, td):first-child { width: 60%; text-align: left; }
+.room-receipt-paper.is-58mm .room-receipt-lines th { font-size: .92em; }
+.room-receipt-paper.is-58mm .room-receipt-lines td { font-size: .96em; }
+.room-receipt-paper .room-receipt-header .receipt-id { display: inline-block; margin-right: 1.2mm; }
+.room-receipt-paper .room-receipt-lines :is(th, td):last-child {
+  width: 40%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+}
+.room-receipt-paper .room-receipt-lines td { vertical-align: top; padding: 1mm 0; }
+.room-receipt-lines small { display: block; font-size: .92em; margin-top: .5mm; }
+.room-receipt-paper :is(.room-receipt-total-row,.room-receipt-payment-row) { padding-block: .35mm; gap: 1mm; }
+.room-receipt-paper :is(.room-receipt-total-row,.room-receipt-payment-row) span { text-align: left; }
+.room-receipt-paper :is(.room-receipt-total-row,.room-receipt-payment-row) strong { min-width: 0; }
+.room-receipt-paper .is-net { font-weight: bold; }
+.room-receipt-signatures { margin-top: 8mm; }
+.room-receipt-signatures span { padding-top: 1mm; border-top: 1px solid currentColor; text-align: center; }
+.room-receipt-signatures span:last-child { grid-column: 2; }
+.room-receipt-paper :is(tr, .receipt-identity, .room-receipt-meta, .receipt-settlement, .room-receipt-footer) { break-inside: avoid; }
+.room-receipt-paper.is-a4 {
+  --ink: #183438;
+  --accent: #12645d;
+  --rule: #b0c6c2;
+  width: min(100%, 186mm);
+  font-size: calc(12.5px * var(--receipt-font-scale, 1));
+  line-height: max(1.4, var(--receipt-line-height, 1.4));
+  font-family: "Segoe UI", Arial, sans-serif;
+  color: var(--ink);
+  padding: 5mm;
+}
+.is-a4 .receipt-identity { border-top: 4px solid var(--accent); padding-block: 4mm; }
+.is-a4 .room-receipt-header { text-align: left; }
+.is-a4 .room-receipt-header h1 { margin: 0; font-size: 1.65em; text-transform: none; }
+.is-a4 .room-receipt-logo { margin-left: 0; filter: none; }
+.is-a4 .room-receipt-separator { border: none; border-top: 1px solid var(--rule); margin: 2.5mm 0; }
+.is-a4 .receipt-section { color: var(--accent); font-size: .9em; margin: 1.5mm 0; }
+.is-a4 .receipt-parties { margin: 2mm 0 4mm; }
+.is-a4 .room-receipt-title { font-size: 1.45em; color: var(--accent); letter-spacing: .06em; }
+.is-a4 .room-receipt-lines th { background: #e7f1ee; border-color: var(--rule); padding: 2mm; }
+.is-a4 .room-receipt-lines td { padding: 2mm; font-size: 1.05em; font-weight: 600; }
+.is-a4 .room-receipt-lines small { font-weight: 400; }
+.is-a4 .room-receipt-totals { border-color: var(--rule); padding: 2mm 0 0; }
+.is-a4 .room-receipt-total-row.is-grand {
+  border: 0;
+  border-left: 3px solid var(--accent);
+  color: var(--ink);
+  background: #e7f1ee;
+  padding: 2mm;
+  margin: 2mm 0;
+}
+.is-a4 .room-receipt-payments { border-color: var(--rule); }
+.is-a4 .room-receipt-signatures { gap: 25%; margin: 17mm 0 4mm; }
+.is-a4 .room-receipt-footer { padding-top: 2mm; }
+.is-a4.room-receipt-paper::after { display: none; }
+.room-receipt-preview-canvas, #roomBillFormatPreview { container-type: inline-size; }
+@container (min-width: 520px) {
+  .is-a4 :is(.receipt-parties,.receipt-identity,.room-receipt-meta-grid) {
+    display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); column-gap: 6mm;
+  }
+}
+.room-receipt-print-document .is-a4 { padding: 0; }
+.room-receipt-print-document .is-a4 :is(.receipt-parties,.receipt-identity,.room-receipt-meta-grid) {
+  display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); column-gap: 6mm;
+}
+.room-receipt-print-document .is-a4 .receipt-number, .room-receipt-print-document .is-a4 .room-receipt-title { text-align: right; margin: 0; }
+.room-receipt-print-document .is-a4 .receipt-settlement {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 0 6mm;
+  padding-top: 1mm;
+}
+.room-receipt-print-document .is-a4 .receipt-settlement h3 { grid-column: 1/-1; }
+.room-receipt-print-document .is-a4 .room-receipt-payments { margin-top: 0; border-top: 0; padding: 0; }
+.room-receipt-print-document .is-a4 .room-receipt-totals > .room-receipt-total-row:not(.is-grand) { margin-left: auto; width: 52%; padding-right: 2mm; }

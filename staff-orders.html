@@ -11803,7 +11803,7 @@ Streamline operations, delight customers, and grow your business with confidence
             </button>
             <button id="staffRoomBillFormatBtn" class="staff-room-secondary-action" type="button" data-staff-manager-only hidden>
               <strong>Checkout Bill Format</strong>
-              <span>Configure this hotel's logo, receipt details, privacy, QR, and thermal print size</span>
+              <span>Configure this hotel's logo, receipt details, privacy, QR and A4, 80mm or 58mm printing</span>
             </button>
           </nav>
         </section>
@@ -12129,8 +12129,13 @@ Streamline operations, delight customers, and grow your business with confidence
               </div>
 
               <div class="staff-field">
+                <label class="staff-label" for="staffRoomBookingBillingAddressInput">Billing address for GST invoice</label>
+                <input id="staffRoomBookingBillingAddressInput" class="staff-input" maxlength="350" placeholder="Registered address, state and PIN code" />
+              </div>
+
+              <div class="staff-field">
                 <label class="staff-label" for="staffRoomBookingPlaceOfSupplyInput">Place of Supply / State Code</label>
-                <input id="staffRoomBookingPlaceOfSupplyInput" class="staff-input" maxlength="160" placeholder="Optional" />
+                <input id="staffRoomBookingPlaceOfSupplyInput" class="staff-input" maxlength="160" placeholder="Leave blank for hotel default" />
               </div>
 
               <div class="staff-field">

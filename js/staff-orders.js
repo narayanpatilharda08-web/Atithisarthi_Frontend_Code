@@ -9578,8 +9578,8 @@ function buildStaffRoomCheckoutInvoiceDocument(bill = {}) {
   return window.RoomCheckoutReceipt.buildPrintDocument(bill);
 }
 
-function openStaffRoomCheckoutInvoice(bill = {}) {
-  if (!window.RoomCheckoutReceipt.openPrintWindow(bill)) {
+function openStaffRoomCheckoutInvoice(bill = {}, width) {
+  if (!window.RoomCheckoutReceipt.openPrintWindow(bill, width)) {
     window.alert("Popup blocked. Please allow popups to print or save the checkout bill as PDF.");
   }
 }
@@ -9858,7 +9858,9 @@ function buildStaffRoomBookingPaymentControls(booking = {}) {
 
 function buildStaffRoomBookingRefundControls(booking = {}) {
   const bookingId = String(booking.id || "").trim();
-  const refundableAmount = Math.max(0, Number(booking.advance_paid || 0));
+  const refundableAmount = Math.max(0, booking.booking_status === "checked_out" && booking.balance_amount != null
+    ? Number(booking.total_amount) - Number(booking.balance_amount)
+    : Number(booking.advance_paid || 0));
   const disabled = !bookingId || refundableAmount <= 0 ? "disabled" : "";
   return `
     <div class="staff-order-actions staff-record-status-actions">
@@ -10729,6 +10731,7 @@ function getStaffRoomBookingPayloadFromForm() {
     guestName: $("#staffRoomBookingGuestNameInput")?.value.trim() || "",
     guestPhone: $("#staffRoomBookingGuestPhoneInput")?.value.trim() || "",
     guestEmail: $("#staffRoomBookingGuestEmailInput")?.value.trim() || "",
+    guestBillingAddress: $("#staffRoomBookingBillingAddressInput")?.value.trim() || "",
     guestCompanyName: $("#staffRoomBookingCompanyInput")?.value.trim() || "",
     guestGstin: $("#staffRoomBookingGstinInput")?.value.trim().toUpperCase() || "",
     guestPlaceOfSupply: $("#staffRoomBookingPlaceOfSupplyInput")?.value.trim() || "",
@@ -16932,7 +16935,8 @@ function bindStaffOrderActions() {
           body: JSON.stringify({ action: "bill_printed" })
         }
       ).catch(() => {});
-      openStaffRoomCheckoutInvoice(bill);
+      const width = roomCheckoutPrintButton.closest(".room-receipt-actions")?.querySelector("[data-print-width]")?.value;
+      openStaffRoomCheckoutInvoice(bill, width);
       return;
     }
 

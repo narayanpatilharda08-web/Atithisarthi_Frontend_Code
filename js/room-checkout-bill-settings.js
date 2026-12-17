@@ -39,7 +39,7 @@
           <div class="room-bill-format-head">
             <div>
               <h2>Room Checkout Bill Format</h2>
-              <p>Hotel-owned branding, privacy, QR, and 58/80mm print settings.</p>
+              <p>Hotel-owned branding, privacy, QR, and A4, 80mm or 58mm printing.</p>
             </div>
             <button class="staff-btn secondary" type="button" data-room-bill-format-close>Close</button>
           </div>
@@ -114,11 +114,12 @@
             ${field("footer", "Footer", messages.footer)}
             ${field("legalNote", "Legal note", messages.legalNote)}
 
-            <div class="room-bill-format-group"><h3>Thermal print calibration</h3></div>
+            <div class="room-bill-format-group"><h3>Paper size and print settings</h3></div>
             <label class="room-bill-format-field">
-              <span>Paper width</span>
+              <span>Default print format</span>
               <select name="paperWidth">
-                <option value="80" ${String(format.paperWidth) !== "58" ? "selected" : ""}>80mm</option>
+                <option value="A4" ${format.paperWidth === "A4" ? "selected" : ""}>A4 · Full page</option>
+                <option value="80" ${!["A4", "58"].includes(String(format.paperWidth)) ? "selected" : ""}>80mm</option>
                 <option value="58" ${String(format.paperWidth) === "58" ? "selected" : ""}>58mm</option>
               </select>
             </label>
@@ -142,7 +143,7 @@
             <button class="staff-btn secondary" type="button" data-room-bill-format-reset>Reset to Default</button>
           </div>
         </form>
-        <aside class="room-bill-format-preview" id="roomBillFormatPreview" aria-label="Live thermal receipt preview"></aside>
+        <aside class="room-bill-format-preview" id="roomBillFormatPreview" aria-label="Live bill preview"></aside>
       </div>
     `;
   }
@@ -172,7 +173,7 @@
       licenceNumber: text("licenceNumber"),
       registrationNumber: text("registrationNumber"),
       billTitle: text("billTitle"),
-      paperWidth: text("paperWidth") === "58" ? "58" : "80",
+      paperWidth: ["A4", "58"].includes(text("paperWidth")) ? text("paperWidth") : "80",
       privacy: {
         ...(base.privacy || {}),
         showGuestName: checked("showGuestName"),
@@ -278,12 +279,13 @@
         taxes: [{ label: "Tax", amount: 50 }],
         grandTotal: 1300,
         advancePaid: 300,
+        checkoutPaid: 1000,
         refund: 0,
         paid: 1300,
         balance: 0
       },
       payment: {
-        methods: [{ method: "card", maskedReference: "****1234", amount: 1300 }]
+        methods: [{ kind: "Advance", method: "cash", amount: 300 }, { kind: "Checkout", method: "card", maskedReference: "****1234", amount: 1000 }]
       },
       cashier: "Authorized staff",
       format: {
@@ -449,6 +451,7 @@
     const reprint = target.closest("[data-room-checkout-reprint]");
     if (reprint) {
       const bookingId = String(reprint.dataset.bookingId || reprint.dataset.id || "").trim();
+      const width = reprint.closest(".room-receipt-actions")?.querySelector("[data-print-width]")?.value;
       const reason = global.prompt("Reason for reprint (required):", "Guest copy requested");
       if (!bookingId || !reason?.trim()) return;
       void global.staffFetchJson(`${API_ROOT}/bookings/${encodeURIComponent(bookingId)}/reprint`, {
@@ -456,7 +459,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reason: reason.trim() })
       }).then((result) => {
-        if (!global.RoomCheckoutReceipt.openPrintWindow(result.bill)) {
+        if (!global.RoomCheckoutReceipt.openPrintWindow(result.bill, width)) {
           global.alert("Popup blocked. Please allow popups to print the reissued copy.");
         }
       }).catch((error) => {
