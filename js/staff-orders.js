@@ -15342,11 +15342,10 @@ async function loginStaff(hotelSlug, pin) {
     method: "POST",
     priority: "high",
     credentials: "include",
-    headers: {
-      "Content-Type": "application/json"
-    },
-    // A scheduling hint only. The server derives all access from the verified account.
-    body: JSON.stringify({ hotelSlug, pin, ...(isStaffKdsDisplayMode() ? { kitchenDisplay: true } : {}) })
+    // The existing form parser and origin checks accept this POST body.
+    // Do not place credentials in a URL or follow a redirect with them.
+    redirect: "error",
+    body: new URLSearchParams({ hotelSlug, pin, ...(isStaffKdsDisplayMode() ? { kitchenDisplay: "true" } : {}) })
   });
 
   const data = await response.json().catch(() => ({}));
@@ -15362,7 +15361,7 @@ async function loginStaff(hotelSlug, pin) {
   return data;
 }
 
-function startStaffWorkspace(user) {
+function startStaffWorkspace(user, initialBoard = null) {
   if (!getAllowedStaffViews(user).length) {
     clearStaffToken();
     showStaffLoginView(isStaffKdsDisplayMode() ? "Kitchen access is not assigned. Open your staff login link." : "No available modules. Ask the owner to review your access and plan.");
@@ -15381,7 +15380,11 @@ function startStaffWorkspace(user) {
   if (shouldStaffSynchronizeKds() && canStaffAccessView("kds")) {
     // Start the ticket request before the stream can request reconciliation.
     // Keep live events connected while the first ordered list is in flight.
-    const board = loadStaffKdsOrders();
+    const hasBoard = initialBoard?.success === true && isStaffKdsDisplayMode() &&
+      initialBoard.hotelSlug === session.hotelSlug && session.kdsRole === "kitchen" &&
+      initialBoard.capabilities?.role === "kitchen" && Array.isArray(initialBoard.orders);
+    if (hasBoard) applyKitchenBoard(initialBoard, [], false);
+    const board = hasBoard ? Promise.resolve() : loadStaffKdsOrders();
     startStaffAutoRefresh();
     first.push(board.then(summary, summary));
   } else {
@@ -15494,7 +15497,7 @@ function bindStaffLoginForm() {
       if (pinInput) pinInput.value = "";
 
       setStaffToken(result.token);
-      startStaffWorkspace(result.staffUser || {});
+      startStaffWorkspace(result.staffUser || {}, result.kitchenBoard);
     } catch (error) {
       retryAfterSeconds = error.retryAfterSeconds;
       const pinInput = $("#staffPinInput");

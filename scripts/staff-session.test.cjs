@@ -132,13 +132,31 @@ test("kitchen starts tickets and stream immediately, with no late summary on log
 test("only Kitchen Display includes the optional scheduling hint",async()=>{
   for (const display of [true,false]) {
     let sent;
-    const ctx={window:{serveFetch:async(url,opts)=>{
-      sent=JSON.parse(opts.body);
+    const ctx={URLSearchParams,window:{serveFetch:async(url,opts)=>{
+      assert.equal(opts.redirect,"error");
+      assert.equal(url,"/api/staff/login");
+      sent=Object.fromEntries(opts.body);
       return {ok:true,json:async()=>({success:true})};
     }},STAFF_API_BASE:"/api/staff",isStaffKdsDisplayMode:()=>display};
     vm.runInNewContext(source.slice(source.indexOf("async function loginStaff("),
       source.indexOf("function startStaffWorkspace(")),ctx);
     await ctx.loginStaff("example","fixture");
-    assert.deepEqual(sent,{hotelSlug:"example",pin:"fixture",...(display?{kitchenDisplay:true}:{})});
+    assert.deepEqual(sent,{hotelSlug:"example",pin:"fixture",...(display?{kitchenDisplay:"true"}:{})});
   }
+});
+
+test("first Kitchen render requires a matching hotel and role and still connects the live stream",async()=>{
+  const events=[];
+  const user={hotelSlug:"hotel",kdsRole:"kitchen"};
+  const ctx={STAFF_STATE:{staffUser:user},getAllowedStaffViews:()=>["kds"],showStaffDashboardView:()=>{},
+    shouldStaffSynchronizeKds:()=>true,canStaffAccessView:()=>true,isStaffKdsDisplayMode:()=>true,
+    loadStaffKdsOrders:async()=>{events.push("read")},applyKitchenBoard:()=>events.push("render"),
+    startStaffAutoRefresh:()=>events.push("stream"),getStaffToken:()=>"test",loadStaffNotificationSummary:()=>{}};
+  vm.runInNewContext(source.slice(source.indexOf("function startStaffWorkspace("),
+    source.indexOf("async function checkExistingStaffSession(")),ctx);
+  const initial={success:true,hotelSlug:"hotel",orders:[],capabilities:{role:"kitchen"}};
+  ctx.startStaffWorkspace(user,initial);
+  ctx.startStaffWorkspace(user,{...initial,hotelSlug:"another"});
+  ctx.startStaffWorkspace(user,{...initial,capabilities:{role:"general"}});
+  assert.deepEqual(events,["render","stream","read","stream","read","stream"]);
 });
