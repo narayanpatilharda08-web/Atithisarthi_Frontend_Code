@@ -93,6 +93,8 @@
     const payments = Array.isArray(bill.payment?.methods) ? bill.payment.methods : [];
     const lines = Array.isArray(bill.lines) ? bill.lines : [];
     const taxes = Array.isArray(totals.taxes) ? totals.taxes : [];
+    const food = totals.foodBreakdown;
+    const combined = Boolean(food || Number(totals.foodSubtotal));
     const address = [...new Set(Array.isArray(hotel.addressLines) ? hotel.addressLines.filter(Boolean) : [])];
     const tax = bill.documentType === "tax_invoice" && !bill.provisional;
     const test = tax && /^(?:\d{2})(?:TEST|DUMMY)/i.test(hotel.gstin || "");
@@ -104,6 +106,8 @@
     const booked = [stay.bookedArrival, stay.bookedDeparture].filter(Boolean).map(d => formatDate(d, false, "UTC")).join(" – ");
     const receiptClass = [
       "room-receipt-paper",
+      combined ? "has-food" : "",
+      lines.length > 7 ? "many-items" : "",
       paperWidth === "A4" ? "is-a4" : `is-${paperWidth}mm`,
       bill.provisional ? "is-provisional" : "is-issued",
       Number(bill.reprintCount || 0) > 0 ? "is-reprint" : ""
@@ -140,23 +144,47 @@
             <td>${escapeHTML(formatMoney(line.amount, bill.currency))}</td></tr>`;
         }).join("")}</tbody></table>`;
     }
-    const roomLines = chargeLines(lines.filter(line => !tax || line.category === "room"));
-    const foodLines = tax ? chargeLines(lines.filter(line => line.category !== "room")) : "";
-    const totalsRows = [
+    const roomLines = chargeLines(lines.filter(line => !combined || line.category === "room"));
+    const foodLines = combined ? chargeLines(lines.filter(line => line.category !== "room")) : "";
+    const roomRows = [
       totalRow(totals.taxMode === "inclusive" ? "Room subtotal (incl. tax)" : "Room subtotal", totals.roomSubtotal, bill),
       (tax || display.showDiscount !== false) && Number(totals.discount)
         ? totalRow("Discount", totals.discount, bill, "", true) : "",
-      (tax || taxes.length) && totals.taxableAmount != null ? totalRow("Taxable value", totals.taxableAmount, bill) : "",
+      (tax || taxes.length) && totals.taxableAmount != null ? totalRow(combined ? "Room taxable value" : "Taxable value", totals.taxableAmount, bill) : "",
       ...taxes.map(item => totalRow(item.rate && !String(item.label).includes("%")
         ? `${item.label || "GST"} @ ${item.rate}%` : item.label || "Tax", item.amount, bill)),
       Number(totals.roundingAdjustment) ? totalRow("Rounding", totals.roundingAdjustment, bill) : "",
-      tax && Number(totals.foodSubtotal) ? totalRow("Room invoice total", totals.roomTotal, bill, "is-grand") : "",
-      foodLines ? `<h3 class="receipt-section">Room service · separate from room GST</h3>${foodLines}` : "",
-      Number(totals.foodSubtotal) ? totalRow("Food & beverage", totals.foodSubtotal, bill) : "",
+      combined ? totalRow("Room total", totals.roomTotal ?? (totals.grandTotal - totals.foodSubtotal), bill, "is-section-total") : ""
+    ].join("");
+    const foodTaxes = Array.isArray(food?.taxes) ? food.taxes : [];
+    const mixedRates = new Set(foodTaxes.map(item => item.rate)).size > 1;
+    const foodRows = combined ? [
+      food ? totalRow(food.complete ? "Food taxable value" : "Food subtotal", food.taxableAmount, bill) : "",
+      ...foodTaxes.map(item => totalRow(mixedRates
+        ? `${item.label} on ${formatMoney(item.base, bill.currency)}` : item.label, item.amount, bill)),
+      food && !food.complete ? "<small>Some original orders have no tax breakdown.</small>" : "",
+      Number(food?.adjustment) ? totalRow("Other food charges / credits", food.adjustment, bill) : "",
+      totalRow("Food total", totals.foodSubtotal, bill, "is-section-total")
+    ].join("") : "";
+    const totalsRows = [
       Number(totals.additionalCharges) ? totalRow("Additional charges", totals.additionalCharges, bill) : "",
       Number(totals.serviceCharge) ? totalRow("Service charge", totals.serviceCharge, bill) : "",
-      totalRow(tax ? (Number(totals.foodSubtotal) ? "Combined total" : "Invoice total") : labels.grandTotal || "Grand total", totals.grandTotal, bill, "is-grand")
+      totals.combinedTax != null ? totalRow("Total tax included", totals.combinedTax, bill) : "",
+      totalRow(tax ? (combined ? "Combined total" : "Invoice total") : labels.grandTotal || "Grand total", totals.grandTotal, bill, "is-grand")
     ].join("");
+    const chargeSections = combined ? `
+      <div class="receipt-charges">
+        <section>
+          <h3 class="receipt-section">Room charges</h3>
+          ${roomLines}
+          <div class="receipt-breakdown">${roomRows}</div>
+        </section>
+        <section>
+          <h3 class="receipt-section">Room service</h3>
+          ${foodLines}
+          <div class="receipt-breakdown">${foodRows}</div>
+        </section>
+      </div>` : roomLines;
     const settlement = [
       display.showAdvance !== false ? totalRow(totals.refund ? "Net advance" : "Advance paid", totals.advancePaid, bill) : "",
       Number(totals.priorFoodPaid) ? totalRow("Food paid earlier", totals.priorFoodPaid, bill) : "",
@@ -241,8 +269,9 @@
           <p><strong>Billable nights</strong> ${escapeHTML(stay.nights || 0)}</p>
         </section>
         </div>
-        ${roomLines}
-        <section class="room-receipt-totals">${totalsRows}</section>
+        ${chargeSections}
+        <section class="room-receipt-totals">${combined ? "" : roomRows}${totalsRows}</section>
+        <div class="receipt-closing">
         <section class="receipt-settlement">
           <h3 class="receipt-section">Settlement</h3>
           <div>${settlement}</div>
@@ -265,6 +294,7 @@
           ${messages.footer ? `<p>${escapeHTML(messages.footer)}</p>` : ""}
           ${legalNote ? `<p class="room-receipt-legal">${escapeHTML(legalNote)}</p>` : ""}
         </footer>
+        </div>
       </article>
     `;
   }

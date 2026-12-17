@@ -10206,17 +10206,28 @@ function setStaffRoomServiceStatus(message = "", isError = false) {
 }
 
 function getStaffCheckedInRoomBookings() {
-  const candidates = [
-    ...STAFF_STATE.roomBookings,
-    ...STAFF_STATE.roomOperationsRooms.map((room) => room.blockingBooking).filter(Boolean)
-  ];
-  return Array.from(
-    new Map(
-      candidates
-        .filter((booking) => normalizeStatus(booking.booking_status) === "checked_in")
-        .map((booking) => [String(booking.id), booking])
-    ).values()
-  );
+  // Operations has the live assignment. The filtered list can have extra
+  // guest details or omit this stay entirely.
+  const stays = new Map();
+  const byId = new Map((STAFF_STATE.rooms || []).map(room => [String(room.id), room]));
+  for (const booking of STAFF_STATE.roomBookings || []) {
+    if (normalizeStatus(booking.booking_status) !== "checked_in") continue;
+    const room = byId.get(String(booking.room_id));
+    stays.set(String(booking.id), {
+      ...booking, room_number: room?.room_number || booking.room_number || booking.rooms?.room_number
+    });
+  }
+  for (const room of STAFF_STATE.roomOperationsRooms || []) {
+    const live = room.blockingBooking;
+    if (!live?.id || normalizeStatus(live.booking_status) !== "checked_in") continue;
+    const cached = stays.get(String(live.id));
+    stays.set(String(live.id), {
+      ...cached, ...live,
+      room_number: room.room_number || live.room_number || cached?.room_number,
+      guest_name: live.guest_name || cached?.guest_name || ""
+    });
+  }
+  return Array.from(stays.values());
 }
 
 function renderStaffRoomServiceBookingOptions() {
@@ -10235,9 +10246,12 @@ function renderStaffRoomServiceBookingOptions() {
   select.innerHTML = [
     '<option value="">Select checked-in booking</option>',
     ...bookings.map((booking) => {
-      const roomNumber = booking.rooms?.room_number || booking.room_number || booking.room_id || "";
-      const guestName = booking.guest_name || "Guest";
-      return `<option value="${escapeHTML(booking.id)}">Room ${escapeHTML(roomNumber || "?")} - ${escapeHTML(guestName)}</option>`;
+      const label = [
+        booking.room_number ? "Room " + booking.room_number : "",
+        booking.guest_name,
+        "Booking #" + booking.id
+      ].filter(Boolean).join(" · ");
+      return `<option value="${escapeHTML(booking.id)}">${escapeHTML(label)}</option>`;
     })
   ].join("");
 
@@ -12595,8 +12609,11 @@ function renderStaffTableOrderMenu() {
 function estimateStaffRoundGst(order, subtotal) {
   const rate = getStaffOrderTotals(order).gstPercent;
   if (rate == null || rate === "" || !Number.isFinite(Number(rate))) return null;
-  // Mirror the server's per-round whole-rupee rounding at four decimal rate precision.
-  return Math.round(Math.round(subtotal * 100) * Math.round(Number(rate) * 10000) / 100000000);
+  const current = getStaffOrderTotals(order);
+  const base = Math.round(Number(current.subtotal || 0) * 100) + Math.round(subtotal * 100);
+  const unit = current.gstPrecision === 2 ? 1 : 100;
+  const nextTax = Math.round(base * Math.round(Number(rate) * 10000) / (1000000 * unit)) * unit;
+  return (nextTax - Math.round(Number(current.gst || 0) * 100)) / 100;
 }
 
 function renderStaffTableOrderCart() {

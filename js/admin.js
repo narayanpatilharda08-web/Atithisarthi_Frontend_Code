@@ -3090,7 +3090,7 @@ function bindEditActions() {
       document.getElementById("hotelNameInput").value = hotel.name || "";
       document.getElementById("hotelWhatsappInput").value = hotel.whatsapp_number || "";
       document.getElementById("hotelUpiInput").value = hotel.upi_id || "";
-      document.getElementById("hotelGstInput").value = hotel.gst_percent || 5;
+      document.getElementById("hotelGstInput").value = hotel.gst_percent ?? 5;
       document.getElementById("hotelPrimaryDomainInput").value = hotel.primary_domain || "";
       document.getElementById("hotelSubdomainInput").value = hotel.subdomain || "";
       document.getElementById("hotelIsActiveInput").checked = !!hotel.is_active;

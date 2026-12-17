@@ -684,3 +684,46 @@
 .room-receipt-print-document .is-a4 .receipt-settlement h3 { grid-column: 1/-1; }
 .room-receipt-print-document .is-a4 .room-receipt-payments { margin-top: 0; border-top: 0; padding: 0; }
 .room-receipt-print-document .is-a4 .room-receipt-totals > .room-receipt-total-row:not(.is-grand) { margin-left: auto; width: 52%; padding-right: 2mm; }
+
+/* Separate tax bases, followed by one settlement. Keep the signature block
+   attached to the payment summary when a long bill spans multiple pages. */
+.receipt-breakdown {
+  margin-top: 1mm;
+  padding-top: 1mm;
+  border-top: 1px solid var(--rule, #333);
+  break-inside: avoid;
+}
+.room-receipt-paper .is-section-total {
+  font-weight: 700;
+  border-top: 1px solid var(--rule, #333);
+  margin-top: 1mm;
+  padding-block: 1mm;
+}
+.receipt-closing { break-inside: avoid; }
+.receipt-charges section { min-width: 0; }
+.room-receipt-paper.has-food .room-receipt-totals { break-inside: avoid; break-after: avoid; }
+.is-a4.has-food .room-receipt-lines { margin-top: .5mm; }
+.is-a4.has-food .room-receipt-lines :is(th, td) { padding: 1mm 1.4mm; }
+.is-a4.has-food .receipt-identity { padding-block: 2.5mm; }
+.is-a4.has-food .room-receipt-separator { margin-block: 1.7mm; }
+.is-a4.has-food .receipt-parties { margin-block: 0 1.5mm; }
+.is-a4.has-food .room-receipt-signatures { margin-block: 10mm 1mm; }
+.is-a4.has-food .room-receipt-footer { padding-top: .5mm; }
+.is-a4.has-food .receipt-section { margin-block: 1mm; }
+.is-a4.has-food .room-receipt-totals { padding-top: 1mm; margin-top: 0; }
+.is-a4.has-food .room-receipt-total-row.is-grand { margin-block: 1mm; }
+.room-receipt-print-document .is-a4:not(.many-items) .receipt-charges {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 6mm;
+}
+.is-a4:not(.many-items) .receipt-charges > section { display: flex; flex-direction: column; }
+.is-a4:not(.many-items) .receipt-charges .room-receipt-lines { margin-bottom: 1mm; }
+.is-a4:not(.many-items) .receipt-breakdown { margin-top: auto; }
+@container (min-width: 520px) {
+  .is-a4:not(.many-items) .receipt-charges {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 5mm;
+  }
+}

@@ -1272,7 +1272,7 @@ function mapHotelProfileToFrontendShape(rawHotel) {
     tagline: rawHotel.tagline,
     ownerWhatsAppNumber: rawHotel.owner_whatsapp_number,
     ownerUpiId: rawHotel.owner_upi_id,
-    gstPercent: Number(rawHotel.gst_percent || 5),
+    gstPercent: Number(rawHotel.gst_percent ?? 5),
     contact: rawHotel.contact || {},
     branding: rawHotel.branding || {},
     theme: normalizeTheme(rawHotel.theme),

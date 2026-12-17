@@ -234,7 +234,7 @@ function applyHotelConfigFromState() {
     HOTEL_NAME: hotel.hotelName || "",
     OWNER_WHATSAPP_NUMBER: hotel.ownerWhatsAppNumber || "",
     OWNER_UPI_ID: hotel.ownerUpiId || "",
-    GST_PERCENT: Number(hotel.gstPercent || 5),
+    GST_PERCENT: Number(hotel.gstPercent ?? 5),
     DEFAULT_UPI_DISCOUNT_PERCENT: 10,
     PAYMENT_GATEWAY_ENABLED: getRuntimeBooleanConfig("PAYMENT_GATEWAY_ENABLED", false),
     PAYMENT_GATEWAY_PROVIDER: getRuntimeTextConfig("PAYMENT_GATEWAY_PROVIDER", "razorpay"),
@@ -1286,7 +1286,7 @@ function getFreshStoredTableCartItems(storedCart, orderContext = getActiveOrderC
 
 /* ── Shared Helpers ─────────────────────────────────── */
 function formatCurrency(value) {
-  return `₹${Number(value).toFixed(0)}`;
+  return `₹${Number(value).toFixed(Number.isInteger(Number(value)) ? 0 : 2)}`;
 }
 
 function cleanPhone(value = "") {
@@ -2901,10 +2901,13 @@ function removeFromCart(itemId) {
 function calculateCartTotals(items = CART) {
   const safeItems = normalizeCartItems(items);
   const orderContext = getActiveOrderContext();
-  const subtotal = safeItems.reduce((sum, item) => sum + item.price * item.qty, 0);
-  const gst = Math.round((subtotal * Number(CONFIG.GST_PERCENT || 5)) / 100);
+  const paise = safeItems.reduce((sum, item) => sum + Math.round(item.price * 100) * item.qty, 0);
+  const rate = Math.round(Number(CONFIG.GST_PERCENT ?? 5) * 10000);
+  const tax = Math.round(paise * rate / 1000000);
+  const subtotal = paise / 100;
+  const gst = tax / 100;
   const deliveryCharge = getWebsiteDeliveryCharge(orderContext);
-  const total = subtotal + gst + deliveryCharge;
+  const total = (paise + tax + Math.round(deliveryCharge * 100)) / 100;
   return { subtotal, gst, deliveryCharge, total };
 }
 
@@ -2961,7 +2964,7 @@ function buildUpiLink(amount) {
     pa: CONFIG.OWNER_UPI_ID || "",
     pn: getActiveHotelName() || "Hotel",
     tn: "Food Order",
-    am: Number(amount || 0).toFixed(0),
+    am: Number(amount || 0).toFixed(2),
     cu: "INR",
   });
 
@@ -4477,7 +4480,7 @@ function updateCartUI() {
 
   if (countEl) countEl.textContent = totalQty;
   if (floatingCountEl) floatingCountEl.textContent = totalQty;
-  if (gstPercentLabel) gstPercentLabel.textContent = CONFIG.GST_PERCENT || 5;
+  if (gstPercentLabel) gstPercentLabel.textContent = CONFIG.GST_PERCENT ?? 5;
   if (subtotalEl) subtotalEl.textContent = formatCurrency(subtotal);
   if (gstEl) gstEl.textContent = formatCurrency(gst);
   if (deliveryChargeRowEl) {
