@@ -128,3 +128,17 @@ test("kitchen starts tickets and stream immediately, with no late summary on log
   await new Promise(done=>setImmediate(done));
   assert.deepEqual(events,["tickets","stream"]);
 });
+
+test("only Kitchen Display includes the optional scheduling hint",async()=>{
+  for (const display of [true,false]) {
+    let sent;
+    const ctx={window:{serveFetch:async(url,opts)=>{
+      sent=JSON.parse(opts.body);
+      return {ok:true,json:async()=>({success:true})};
+    }},STAFF_API_BASE:"/api/staff",isStaffKdsDisplayMode:()=>display};
+    vm.runInNewContext(source.slice(source.indexOf("async function loginStaff("),
+      source.indexOf("function startStaffWorkspace(")),ctx);
+    await ctx.loginStaff("example","fixture");
+    assert.deepEqual(sent,{hotelSlug:"example",pin:"fixture",...(display?{kitchenDisplay:true}:{})});
+  }
+});

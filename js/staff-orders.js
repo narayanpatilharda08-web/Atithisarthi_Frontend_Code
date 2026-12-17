@@ -15345,7 +15345,8 @@ async function loginStaff(hotelSlug, pin) {
     headers: {
       "Content-Type": "application/json"
     },
-    body: JSON.stringify({ hotelSlug, pin })
+    // A scheduling hint only. The server derives all access from the verified account.
+    body: JSON.stringify({ hotelSlug, pin, ...(isStaffKdsDisplayMode() ? { kitchenDisplay: true } : {}) })
   });
 
   const data = await response.json().catch(() => ({}));
