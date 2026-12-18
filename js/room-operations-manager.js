@@ -52,6 +52,23 @@ function syncProfessionalRoomNavigation(view, { historyMode = "push" } = {}) {
   window.history[historyMode === "replace" ? "replaceState" : "pushState"](state, "", url);
 }
 
+let roomCapacityRead=0;
+async function updateOwnerRoomCapacity() {
+  const ticket=++roomCapacityRead;
+  if (!isStaffOwnerSession()) return;
+  const controls=[document.getElementById("staffInventoryAddRoomBtn"),
+    document.querySelector('#staffRoomInventoryForm button[type="submit"]')].filter(Boolean);
+  const hints=[document.getElementById("roomUsageInventory"),document.getElementById("roomUsageConfiguration")].filter(Boolean);
+  const session=STAFF_STATE.staffUser;
+  const meta=await staffFetchJson(STAFF_API_BASE+"/catalogue").catch(()=>null);
+  if(ticket!==roomCapacityRead || session!==STAFF_STATE.staffUser || !isStaffOwnerSession())return;
+  const room=meta?.resources?.rooms;
+  const blocked=room && (!room.allowed || room.used>=room.effective);
+  for(const button of controls)button.disabled=!!blocked;
+  const status=!room?"":!room.allowed?"Room creation is disabled for this business.":
+    room.used+" of "+room.effective+" rooms used"+(blocked?" · Room limit reached":"");
+  for(const hint of hints)hint.textContent=status;
+}
 function showProfessionalRoomView(view, { historyMode = "push", focus = true } = {}) {
   const allowed = ["home", "daily", "availability", "bookings", "booking", "housekeeping", "maintenance", "service", "inventory", "configuration", "reports"];
   if (!canStaffAccessView("rooms")) return;
@@ -78,6 +95,7 @@ function showProfessionalRoomView(view, { historyMode = "push", focus = true } =
   if (focus) document.querySelector(`[data-staff-room-operations-view="${safeView}"] h4`)?.focus?.();
   if (["daily", "housekeeping", "maintenance"].includes(safeView)) void loadProfessionalRoomDaily(safeView);
   if (safeView === "inventory") void loadProfessionalRoomInventory();
+  if (safeView === "configuration" || safeView === "inventory") void updateOwnerRoomCapacity();
   if (safeView === "configuration") void loadProfessionalRoomConfiguration();
   if (safeView === "reports") void loadProfessionalRoomReport();
 }
@@ -341,12 +359,14 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       await staffFetchJson(STAFF_API_BASE + "/room-management/rooms", professionalRoomJsonOptions("POST", payload));
     } catch (error) {
+      void updateOwnerRoomCapacity();
       professionalRoomStatus("staffAddRoomStatus", error.message || "Could not save room. Check inventory before retrying.", true);
       return;
     } finally {
       submit.disabled = false;
     }
     form.reset();
+    void updateOwnerRoomCapacity();
     professionalRoomStatus("staffAddRoomStatus", "Room " + roomNumber + " saved. Open Inventory & Images to review it.");
     await Promise.allSettled([loadProfessionalRoomConfiguration(), loadProfessionalRoomDaily(), loadStaffRooms()]);
   });

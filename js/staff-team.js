@@ -85,6 +85,7 @@
           const button = document.createElement("button");
           button.type = "button";
           button.textContent = labels[key];
+          if (key==="activate") button.disabled=el("teamNew").disabled;
           button.onclick = () => begin(key, member);
           controls.append(button);
         }
@@ -98,14 +99,18 @@
     const ticket = ++generation;
     view("", "Loading staff…");
     try {
-      const data = await staffFetchJson(endpoint);
+      const [data,permissions]=await Promise.all([staffFetchJson(endpoint),
+        staffFetchJson(STAFF_API_BASE+"/catalogue").catch(()=>null)]);
       if (!dialog.open || ticket !== generation) return;
       if (!data.presets || !data.tasks) throw new Error("Access settings unavailable. Refresh this page.");
       presets=data.presets;
       tasks=data.tasks;
       members = data.members;
-      el("teamCount").textContent = members.filter(m => m.active).length +
-        (data.limit == null ? "" : " of " + data.limit) + " active accounts, including owners";
+      const active=members.filter(m=>m.active).length, rule=permissions?.resources?.staff;
+      const capacity=rule?.effective??data.limit;
+      el("teamNew").disabled=(!!rule&&!rule.allowed)||(capacity!=null&&active>=capacity);
+      el("teamCount").textContent=active+(capacity==null?"":" of "+capacity)+" active accounts, including owners"+
+        (rule&&!rule.allowed?" · Adding staff disabled":el("teamNew").disabled?" · Staff limit reached":"");
       draw();
       view("teamList",message);
     } catch (error) {

@@ -10833,6 +10833,7 @@ Streamline operations, delight customers, and grow your business with confidence
                   <span class="staff-reference-profile-menu-label">Signed in to</span>
                   <strong id="staffWorkspaceHotelBadge">Hotel: this hotel</strong>
                   <button id="staffTeamBtn" type="button" role="menuitem" data-staff-owner-only hidden>Manage staff</button>
+                  <button id="catalogueBtn" type="button" role="menuitem" data-staff-owner-only hidden>Menu &amp; gallery</button>
                   <button id="offersBtn" type="button" role="menuitem" data-staff-owner-only hidden>Website promotions</button>
                   <button id="staffLogoutBtn" type="button" role="menuitem">Sign out</button>
                 </div>
@@ -11860,6 +11861,7 @@ Streamline operations, delight customers, and grow your business with confidence
           <div class="staff-room-subview-head">
             <button class="staff-btn secondary" type="button" data-staff-room-back-home>Back to Room Operations</button>
             <div><p class="staff-kicker">Room inventory</p><h4 tabindex="-1">Rooms and Images</h4><p>Search rooms, review details and manage room images.</p></div>
+            <span id="roomUsageInventory" class="staff-status"></span>
             <button id="staffInventoryAddRoomBtn" class="staff-btn" type="button" data-staff-manager-only>Add Room</button>
           </div>
           <div class="professional-inventory-toolbar" aria-label="Room inventory filters">
@@ -11910,6 +11912,7 @@ Streamline operations, delight customers, and grow your business with confidence
             <form id="staffRoomAmenityForm" data-room-config-section="masters" class="staff-form professional-config-card"><h5>Add Amenity</h5><label class="staff-field"><span class="staff-label">Code</span><input id="staffRoomAmenityCodeInput" class="staff-input" maxlength="60" required></label><label class="staff-field"><span class="staff-label">Name</span><input id="staffRoomAmenityNameInput" class="staff-input" maxlength="120" required></label><label class="staff-field"><span class="staff-label">Description</span><input id="staffRoomAmenityDescriptionInput" class="staff-input" maxlength="1000"></label><button class="staff-btn" type="submit">Save Amenity</button></form>
             <form id="staffRoomInventoryForm" data-room-config-section="masters" class="staff-form professional-config-card">
               <h5>Add Room</h5>
+              <p id="roomUsageConfiguration" class="staff-status"></p>
               <label class="staff-field"><span class="staff-label">Room Number</span><input id="staffManagerRoomNumberInput" maxlength="80" class="staff-input" required></label>
               <label class="staff-field"><span class="staff-label">Floor</span><select id="staffManagerRoomFloorInput" class="staff-select"></select></label>
               <label class="staff-field"><span class="staff-label">Room Type</span><select id="staffManagerRoomTypeInput" class="staff-select"></select></label>
@@ -12545,6 +12548,12 @@ Streamline operations, delight customers, and grow your business with confidence
   <script src="vendor/chart.umd.js" defer></script>
   <script src="js/review-avatar.js" defer></script>
   <script src="js/staff-notification-cards.js" defer></script>
+  <dialog id="catalogueDialog" aria-labelledby="catalogueHeading">
+    <header><h2 id="catalogueHeading">Menu &amp; gallery</h2><button id="catalogueClose" type="button">Close</button></header>
+    <nav id="catalogueTabs" aria-label="Catalogue sections"></nav>
+    <p id="catalogueStatus" role="status" aria-live="polite"></p>
+    <section id="catalogueBody"></section>
+  </dialog>
   <dialog id="offersDialog" aria-labelledby="offersHeading">
     <header><h2 id="offersHeading">Website promotions</h2><button type="button" id="offersClose">Close</button></header>
     <p role="status" id="offersNotice"></p>
@@ -12609,6 +12618,7 @@ Streamline operations, delight customers, and grow your business with confidence
   <script src="js/staff-orders.js" defer></script>
   <script src="js/staff-team.js" defer></script>
   <script src="js/staff-promotions.js" defer></script>
+  <script src="js/staff-catalogue.js" defer></script>
   <script src="js/staff-qr-corrections.js" defer></script>
   <script src="js/room-operations-manager.js" defer></script>
   <script src="js/room-inventory-manager.js" defer></script>

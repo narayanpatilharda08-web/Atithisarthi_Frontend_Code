@@ -71,3 +71,12 @@
 .site-sample strong{font-size:1.35rem}
 .site-sample>div{display:flex;flex-wrap:wrap;gap:8px}
 .site-sample>div span{border:1px solid currentColor;border-radius:18px;padding:4px 10px;font-size:.8rem}
+
+.permission-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(112px,.8fr) minmax(150px,1fr);align-items:center;gap:18px;border-bottom:1px solid var(--line);padding:16px 0}
+.permission-access{display:flex;gap:12px;align-items:center}
+.permission-row small{display:block;color:#5c6a63;font-size:.78rem;line-height:1.42;margin-top:5px}
+.permission-access input{width:19px;height:19px;accent-color:var(--green);flex:none}
+.permission-usage strong{font-variant-numeric:tabular-nums}
+.permission-row .field input{max-width:100%}
+.permission-row .field input:disabled{background:#f3f5f3}
+@media(max-width:660px){.permission-row{grid-template-columns:1fr 1.25fr;gap:12px}.permission-access{grid-column:1/-1}.permission-row>div{min-width:0}}

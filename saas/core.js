@@ -2,7 +2,7 @@
   "use strict";
   const NAV = Object.freeze([
     ["overview", "Overview", "◈"], ["tenants", "Businesses", "▦"], ["onboarding", "Onboarding", "↗"],
-    ["goLive", "Business Go Live", "◉"], ["website", "Website & promotions", "◫"],
+    ["permissions", "Business permissions", "⊞"], ["goLive", "Business Go Live", "◉"], ["website", "Website & promotions", "◫"],
     ["plans", "Plans & pricing", "▤"], ["subscriptions", "Subscriptions", "◷"], ["domains", "Domains", "◎"],
     ["usage", "Usage", "▥"], ["support", "Support access", "◇"], ["audit", "Audit history", "≡"]
   ]);

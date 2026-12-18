@@ -188,7 +188,7 @@
     const generation = state.navigationGeneration;
     if (state.scopedTabs) {
       const scope = state.selectedId ? {tenantId:state.selectedId} : {};
-      const {listing, detail, prices, additional} = await request("/scope", {view:["goLive","website"].includes(state.view) ? "onboarding" : state.view, ...scope});
+      const {listing, detail, prices, additional} = await request("/scope", {view:["goLive","website","permissions"].includes(state.view) ? "onboarding" : state.view, ...scope});
       const tenants = C.rows(listing, "tenants");
       const tenantId = state.selectedId || tenants[0]?.tenantId;
       if (generation !== state.navigationGeneration || (detail?.tenant?.tenantId || null) !== (tenantId || null)) {
@@ -291,7 +291,7 @@
     copy.setAttribute("aria-live", "polite");
     const login = url ? loginAnchor(url, name) : button("Staff Login", () => resolveProperty(false), "secondary small staff-link");
     login.setAttribute("aria-label", "Staff Login for " + name);
-    if (item.managed !== false) actions.append(button(item.isPubliclyActive ? "Live settings" : "Go Live", () => selectTenant(item.tenantId,"goLive"),"secondary small"));
+    if (item.managed !== false) actions.append(button("Permissions",()=>selectTenant(item.tenantId,"permissions"),"secondary small"),button(item.isPubliclyActive ? "Live settings" : "Go Live", () => selectTenant(item.tenantId,"goLive"),"secondary small"));
     actions.append(login, copy, button("Open →", () => selectTenant(item.tenantId), "secondary small"));
 
     // Unmanaged rows lack a property slug. Resolve only the clicked business,
@@ -952,6 +952,79 @@
       control.addEventListener("change",update);
     }
   }
+  async function permissions() {
+    setHeading("Business permissions","Set owner access and creation limits for one business. Plan restrictions still apply.");
+    await loadScope();
+    const detail=state.selected, tenant=detail?.tenant, resources=detail?.resources;
+    if (tenant?.managed===false) return preservedBusiness();
+    content.replaceChildren(scopeSelector(()=>navigate("permissions")));
+    if (!tenant || !resources) {
+      content.append(empty("Select a managed business","Complete the business setup to manage its permissions."));
+      return;
+    }
+    const approved=tenant.state==="approved_for_test";
+    const info=panel(tenant.displayName,tenant.propertySlug+" · "+C.label(tenant.businessType),badge(tenant.state));
+    const shortcuts=el("div",null,"button-row");
+    shortcuts.append(button("Operations & reports",()=>{state.step=approved?"operations":"activation";navigate("onboarding");}),
+      button("Website & promotions",()=>navigate("website")),button("Business Go Live",()=>navigate("goLive")));
+    info.body.append(shortcuts);
+    content.append(info.node);
+    const box=panel("Owner self-service","Turning off a catalogue section blocks editing. Existing products, photos, bookings and staff remain intact.");
+    content.append(box.node);
+    const form=el("form"), inputs={};
+    const definitions={
+      items:["Menu items","Single dishes, excluding combos"],
+      categories:["Categories","All categories, including hidden ones"],
+      combos:["Combo offers","Choose at least two different dishes"],
+      gallery:["Gallery","Website photo entries"],
+      rooms:["Add rooms","All physical rooms, including inactive rooms"],
+      staff:["Add or reactivate staff","Active accounts, including the owner"]
+    };
+    for (const [key,[label,description]] of Object.entries(definitions)) {
+      const r=resources[key], inherited=key==="rooms"||key==="staff";
+      const row=el("div",null,"permission-row");
+      const access=el("label",null,"permission-access"), toggle=el("input");
+      toggle.type="checkbox";toggle.name="grant-"+key;toggle.checked=r.enabled&&r.eligible;
+      toggle.disabled=!approved||!r.eligible;
+      const copy=el("div");copy.append(el("strong",label),el("small",r.eligible?description:"Unavailable for this business type or plan"));
+      access.append(toggle,copy);
+      const usage=el("div",null,"permission-usage");
+      usage.append(el("strong",r.used+" / "+r.effective),el("small",inherited?"In use · plan max "+r.ceiling:"In use · current limit"));
+      const control=el("div");
+      const limit=field(control,{name:"limit-"+key,label:"Maximum "+label.toLowerCase().replace(/^add (or reactivate )?/,""),type:"number",
+        min:0,max:r.ceiling,required:!inherited,placeholder:inherited?"Plan · "+r.ceiling:"0"},r.limit??"");
+      limit.disabled=toggle.disabled;
+      const note=el("small");control.append(note);
+      function explain() {
+        const target=limit.value===""?r.ceiling:Number(limit.value);
+        note.textContent=!r.eligible?"":target<r.used?"Existing entries kept. New additions blocked.":target===r.used?"No free slots":(target-r.used)+" slots available";
+      }
+      limit.oninput=explain;explain();
+      inputs[key]={toggle,limit};
+      row.append(access,usage,control);form.append(row);
+    }
+    form.append(el("p","Enter 0 to block additions. Leave the room or staff maximum blank to inherit the plan limit. Unavailable items still count until removed.","gate-note"));
+    if (approved) {
+      const save=el("button","Save permissions","button");save.type="submit";form.append(save);
+      form.onsubmit=event=>{
+        event.preventDefault();
+        const rules={};
+        let different=false;
+        for (const [k,{toggle,limit}] of Object.entries(inputs)) {
+          const old=resources[k];
+          const enabled=toggle.disabled?old.enabled:toggle.checked;
+          const n=limit.disabled?old.limit:limit.value===""?null:Number(limit.value);
+          rules[k]={enabled,limit:n};
+          if (enabled!==old.enabled||n!==old.limit) different=true;
+        }
+        if (!different) {errorBox(form,"No changes to save.");return;}
+        const summary=Object.entries(rules).filter(([k,x])=>x.enabled!==resources[k].enabled||x.limit!==resources[k].limit)
+          .map(([k,x])=>definitions[k][0]+" · "+(x.enabled?"on":"off")+" · "+(x.limit??"plan")).join("  /  ");
+        releaseRequest(tenant,"Save permissions",summary,{action:"permissions",rules});
+      };
+    } else form.append(el("p","Private approval is required to change owner permissions.","section-copy"));
+    box.body.append(form);
+  }
   function goLive() { return businessPanel(false); }
   function website() { return businessPanel(true); }
   async function businessPanel(web) {
@@ -997,7 +1070,7 @@
         actions.append(resume);
         if (!ready) head.body.append(el("p","Resolve incomplete setup or an expired subscription before reactivation.","gate-note"));
       }
-      actions.append(button("Onboarding",()=>navigate("onboarding")),button("Website & promotions",()=>navigate("website")),
+      actions.append(button("Permissions",()=>navigate("permissions")),button("Onboarding",()=>navigate("onboarding")),button("Website & promotions",()=>navigate("website")),
         button("Subscription",()=>navigate("subscriptions")));
       head.body.append(actions);
       return;
@@ -1098,7 +1171,7 @@
     state.view = view; state.loading = true; content.setAttribute("aria-busy", "true");
     for (const item of document.querySelectorAll(".nav-item")) { item.disabled = true; if (item.dataset.view === view) item.setAttribute("aria-current", "page"); else item.removeAttribute("aria-current"); }
     document.getElementById("refresh").disabled = true;
-    try { await ({ overview, tenants, onboarding, goLive, website, plans, subscriptions, domains, usage, support, audit }[view] || overview)(detailOnly); if (notice.textContent === "Loading platform workspace…") message("Development workspace. Public activation is off."); }
+    try { await ({ overview, tenants, onboarding, goLive, website, permissions, plans, subscriptions, domains, usage, support, audit }[view] || overview)(detailOnly); if (notice.textContent === "Loading platform workspace…") message("Development workspace. Public activation is off."); }
     catch (error) {
       if (error.status === 401) {
         showLogin();
