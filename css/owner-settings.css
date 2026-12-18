@@ -1,0 +1,49 @@
+#ownerDialog {
+  margin:auto; padding:clamp(16px,3vw,28px); width:min(740px,95vw); max-height:90dvh;
+  box-sizing:border-box; overflow:auto; overscroll-behavior:contain; background:#fffcf7;
+  color:#382619; border:1px solid #e8d9c9; border-radius:20px; box-shadow:0 18px 70px #30201230;
+}
+#ownerDialog::backdrop{background:#2e211a80}
+#ownerDialog [hidden],#ownerSettingsBtn[hidden],#ownerSecurityBtn[hidden]{display:none!important}
+#ownerDialog :is(.os-head,.os-actions,.os-session,.os-image,#ownerSections){
+  display:flex; gap:8px; align-items:center; justify-content:space-between; flex-wrap:wrap;
+}
+#ownerDialog h2{font-size:1.32rem;margin:0}
+#ownerDialog h3{font-size:1rem;margin:14px 0 4px}
+#ownerDialog :is(p,small){display:block;line-height:1.5;color:#705b48;font-size:.87rem;margin:8px 0}
+#ownerDialog #ownerStatus{font-weight:600;color:#29614d}
+#ownerDialog #ownerStatus.os-error{color:#a33519}
+#ownerDialog #ownerSections{justify-content:flex-start;gap:5px;margin:15px 0}
+#ownerDialog :is(button,input,select,textarea){
+  box-sizing:border-box; min-height:42px; min-width:0; padding:9px 10px; font:inherit; font-size:.9rem;
+  background:#fff; color:inherit; border:1px solid #d7c4ae; border-radius:10px; max-width:100%;
+}
+#ownerDialog :is(button,summary){cursor:pointer;font-weight:600}
+#ownerDialog button:hover{border-color:#734321}
+#ownerDialog :is(.os-primary,button[aria-pressed=true]){background:#734321;color:#fff;border-color:transparent}
+#ownerDialog fieldset{border:0;padding:0;margin:0;min-width:0}
+#ownerDialog .os-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+#ownerDialog label{display:grid;min-width:0;gap:5px;font-size:.88rem;font-weight:600}
+#ownerDialog label.os-check{display:flex;align-items:center;gap:7px}
+#ownerDialog :is(input,select,textarea){width:100%;font-weight:400}
+#ownerDialog input[type=checkbox]{width:18px;min-height:18px;height:18px;accent-color:#734321}
+#ownerDialog textarea{min-height:100px;resize:vertical}
+#ownerDialog .os-wide{grid-column:1/-1}
+#ownerDialog .os-day{display:grid;gap:7px;grid-template-columns:1.15fr 1fr 1fr;align-items:end;padding:7px 0}
+#ownerDialog .os-day label:first-child{min-height:42px}
+#ownerDialog .os-actions{justify-content:flex-end;margin-top:16px}
+#ownerDialog :is(.os-session,.os-day){border-bottom:1px solid #ebdfd3}
+#ownerDialog .os-billing{margin-top:18px;border-top:1px solid #e8d9c9;padding-top:6px}
+#ownerDialog .os-billing button{margin:8px 6px 8px 0}
+#ownerDialog .os-session{padding:10px 0}
+#ownerDialog .os-session small{margin:2px 0}
+#ownerDialog .os-image img{width:110px;height:78px;object-fit:contain;border-radius:9px}
+#ownerDialog details{margin-top:14px}
+#ownerDialog :disabled{opacity:.65}
+@media(max-width:570px){
+  #ownerDialog .os-grid{grid-template-columns:minmax(0,1fr)}
+  #ownerDialog .os-day{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #ownerDialog .os-day label:first-child{grid-column:1/-1;min-height:25px}
+  #ownerDialog :is(input,textarea,select){font-size:16px}
+}
+@media print{#ownerDialog{display:none!important}}

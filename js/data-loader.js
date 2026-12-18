@@ -1279,6 +1279,7 @@ function mapHotelProfileToFrontendShape(rawHotel) {
     contact: rawHotel.contact || {},
     branding: rawHotel.branding || {},
     theme: normalizeTheme(rawHotel.theme),
+    business: rawHotel.theme?.business || {},
     ordering: normalizeHotelOrdering(rawHotel.ordering),
     hero,
     about,

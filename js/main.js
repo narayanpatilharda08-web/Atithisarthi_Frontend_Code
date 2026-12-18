@@ -1185,6 +1185,14 @@ function renderHotelContent() {
   applySeoFromHotel(hotel);
   applyContentLabelsFromState();
 
+  const brand = document.getElementById("brandPrimary");
+  document.getElementById("businessLogo")?.remove();
+  if (brand && /^https:\/\//i.test(hotel.branding?.logoUrl)) {
+    const logo = document.createElement("img");
+    logo.id = "businessLogo"; logo.alt = hotel.hotelName || ""; logo.src = hotel.branding.logoUrl;
+    logo.width = 44; logo.height = 44; logo.style.objectFit = "contain";
+    brand.before(logo);
+  }
   setText("brandPrimary", hotel.branding?.logoTextPrimary);
   setText("brandSecondary", hotel.branding?.logoTextSecondary);
 
@@ -8948,8 +8956,9 @@ function renderContactSection() {
     setLink("footerEmail", `mailto:${contact.email}`, contact.email);
   }
 
-  setText("contactAddress", contact?.address || "");
-  setText("footerAddress", contact?.address || "");
+  const address = [...new Set([contact?.address || location?.address,location?.city,location?.state].filter(Boolean))].join(", ");
+  setText("contactAddress", address);
+  setText("footerAddress", address);
 
   const mapFrame = document.getElementById("contactMapEmbed");
   if (mapFrame && location?.mapEmbedUrl) {
@@ -8970,6 +8979,31 @@ function renderFooterSection() {
   setText("footerCopyrightName", hotel.hotelName || "Hotel");
   setText("footerDescription", hotel.footer?.description || "");
   renderFooterOpeningHours(hotel.footer?.openingHours);
+  const social = document.querySelector(".footer-social");
+  if (social) {
+    social.replaceChildren();
+    for (const name of ["instagram","facebook","youtube"]) {
+      const url = hotel.social?.[name];
+      if (!/^https:\/\//i.test(url)) continue;
+      const link = document.createElement("a"), icon = document.createElement("i");
+      link.href=url; link.rel="noopener noreferrer"; link.setAttribute("aria-label",name);
+      icon.className="fab fa-"+name;link.append(icon);social.append(link);
+    }
+  }
+  document.getElementById("businessInformation")?.remove();
+  const info = document.createElement("div"), r=hotel.business?.restaurant, h=hotel.reservation;
+  info.id="businessInformation";
+  for (const [label,value] of [["",hotel.business?.hours?.closed?"Temporarily closed":""],
+    ["Local time zone",hotel.business?.hours?.zone],["Restaurant hours",r?.open?(r.open===r.close?"24 hours":r.open+" – "+r.close):""],
+    ["Restaurant",r?.phone],["Minimum order",r?.minimum?"₹"+r.minimum:""],
+    ["Delivery",r?.delivery===false?"Unavailable":r?.areas?.join(", ")],
+    ["Hotel",h?.hotelPhone],["Check-in",h?.checkInTime],["Check-out",h?.checkOutTime],
+    ["Stay policies",h?.hotelPolicies],["Cancellation",h?.cancellationPolicy],["Guest instructions",h?.guestInstructions]]) {
+    if(!value)continue;
+    const item=document.createElement("p");
+    item.textContent=(label?label+" · ":"")+value;info.append(item);
+  }
+  if(info.childElementCount)document.getElementById("footerDescription")?.after(info);
 }
 
 function normalizeFooterOpeningHourRow(row) {

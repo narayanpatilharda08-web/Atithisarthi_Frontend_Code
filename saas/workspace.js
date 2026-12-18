@@ -952,6 +952,30 @@
       control.addEventListener("change",update);
     }
   }
+  function recoverOwner(tenant) {
+    actionForm("Recover owner PIN",[
+      {name:"identityChecked",label:"I verified the owner independently against the original onboarding records",type:"checkbox",required:true,wide:true},
+      {name:"password",label:"Administrator password",type:"password",required:true}
+    ],async(values,form)=>{
+      const password=form.elements.password;
+      let result;
+      try {
+        result=await request("/owner-recovery",{tenantId:tenant.tenantId,propertyId:String(tenant.propertyId),
+          password:password.value,identityChecked:values.identityChecked});
+      } finally { password.value="";values.password=""; }
+      if(!dialog.open||!form.isConnected)return;
+      const box=el("div");
+      box.append(el("p",tenant.propertySlug+" · Valid once until "+new Date(result.expiresAt).toLocaleTimeString(),"scope-strip"),
+        el("p","Give this code directly to the verified owner through an approved private channel. They must choose Forgot owner PIN and set a new PIN. Closing this window removes the code.","section-copy"));
+      const code=field(box,{label:"One-time recovery code",name:"recoveryCode",wide:true},result.code);
+      code.readOnly=true;code.autocomplete="off";
+      box.append(button("Done",()=>dialog.close()));
+      openDialog("Owner recovery approved",box);
+      const timer=setTimeout(()=>{if(box.isConnected)dialog.close();},Math.max(0,Date.parse(result.expiresAt)-Date.now()));
+      dialog.addEventListener("close",()=>{clearTimeout(timer);code.value="";},{once:true});
+    },{submit:"Issue recovery code",note:tenant.displayName+" · "+tenant.propertySlug+
+      ". This signs out the owner and replaces any earlier code. Never use recently edited business contact details to verify ownership."});
+  }
   async function permissions() {
     setHeading("Business permissions","Set owner access and creation limits for one business. Plan restrictions still apply.");
     await loadScope();
@@ -965,6 +989,7 @@
     const approved=tenant.state==="approved_for_test";
     const info=panel(tenant.displayName,tenant.propertySlug+" · "+C.label(tenant.businessType),badge(tenant.state));
     const shortcuts=el("div",null,"button-row");
+    if(approved)shortcuts.append(button("Recover owner PIN",()=>recoverOwner(tenant),"secondary"));
     shortcuts.append(button("Operations & reports",()=>{state.step=approved?"operations":"activation";navigate("onboarding");}),
       button("Website & promotions",()=>navigate("website")),button("Business Go Live",()=>navigate("goLive")));
     info.body.append(shortcuts);
@@ -1004,6 +1029,21 @@
       row.append(access,usage,control);form.append(row);
     }
     form.append(el("p","Enter 0 to block additions. Leave the room or staff maximum blank to inherit the plan limit. Unavailable items still count until removed.","gate-note"));
+    const preferences=detail.release?.settings, settingsInputs={};
+    const labels={profile:"Business profile & logo",hours:"Weekly hours & closures",hotel:"Stay policies & contacts",
+      restaurant:"Guest ordering & delivery",website:"Website & banner",billing:"GST & invoice formats",advance:"Room advance policy"};
+    if(preferences){
+      form.append(el("h3","Business settings"),el("p","Changes apply to this property. Account security stays available to its owner.","section-copy"));
+      for(const [k,title] of Object.entries(labels)){
+        const eligible=k==="website"?resources.gallery.eligible:k==="restaurant"?resources.items.eligible:
+          ["hotel","advance"].includes(k)?resources.rooms.eligible:k==="billing"?resources.rooms.eligible||resources.items.eligible:true;
+        const row=el("div",null,"permission-row"),label=el("label",null,"permission-access"),toggle=el("input");
+        toggle.type="checkbox";toggle.name="setting-"+k;toggle.checked=eligible&&preferences[k];toggle.disabled=!approved||!eligible;
+        label.append(toggle,el("strong",title));row.append(label);
+        if(!eligible)row.append(el("small","Unavailable on this plan"));
+        form.append(row);settingsInputs[k]=toggle;
+      }
+    }
     if (approved) {
       const save=el("button","Save permissions","button");save.type="submit";form.append(save);
       form.onsubmit=event=>{
@@ -1017,9 +1057,14 @@
           rules[k]={enabled,limit:n};
           if (enabled!==old.enabled||n!==old.limit) different=true;
         }
-        if (!different) {errorBox(form,"No changes to save.");return;}
+        const prefs={...preferences}, changed=[];
+        for(const [k,toggle] of Object.entries(settingsInputs))if(!toggle.disabled&&toggle.checked!==prefs[k]){
+          prefs[k]=toggle.checked;changed.push(labels[k]+(toggle.checked?" on":" off"));
+        }
+        if (!different&&!changed.length) {errorBox(form,"No changes to save.");return;}
         const summary=Object.entries(rules).filter(([k,x])=>x.enabled!==resources[k].enabled||x.limit!==resources[k].limit)
-          .map(([k,x])=>definitions[k][0]+" · "+(x.enabled?"on":"off")+" · "+(x.limit??"plan")).join("  /  ");
+          .map(([k,x])=>definitions[k][0]+" · "+(x.enabled?"on":"off")+" · "+(x.limit??"plan")).concat(changed).join("  /  ");
+        if(changed.length)rules.settings=prefs;
         releaseRequest(tenant,"Save permissions",summary,{action:"permissions",rules});
       };
     } else form.append(el("p","Private approval is required to change owner permissions.","section-copy"));

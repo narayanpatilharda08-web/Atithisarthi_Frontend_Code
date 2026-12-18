@@ -10484,6 +10484,7 @@ body.is-kds-display-mode .staff-kds-card:focus-within {
   <link rel="stylesheet" href="css/room-checkout-receipt.css">
   <link rel="stylesheet" href="css/food-order-receipt.css">
   <link rel="stylesheet" href="css/staff-team.css">
+  <link rel="stylesheet" href="css/owner-settings.css">
 </head>
 <body class="loader-active">
   <div
@@ -10679,6 +10680,7 @@ body.is-kds-display-mode .staff-kds-card:focus-within {
 
           <div class="staff-actions">
             <button class="staff-btn" type="submit">Login</button>
+            <button class="staff-btn secondary" id="forgotOwnerPin" type="button">Forgot owner PIN</button>
           </div>
 
           <p id="staffLoginStatus" class="staff-status">Enter the hotel slug and staff PIN to open this hotel's billing view.</p>
@@ -10833,6 +10835,8 @@ Streamline operations, delight customers, and grow your business with confidence
                   <span class="staff-reference-profile-menu-label">Signed in to</span>
                   <strong id="staffWorkspaceHotelBadge">Hotel: this hotel</strong>
                   <button id="staffTeamBtn" type="button" role="menuitem" data-staff-owner-only hidden>Manage staff</button>
+                  <button id="ownerSettingsBtn" type="button" role="menuitem" data-staff-owner-only hidden>Business settings</button>
+                  <button id="ownerSecurityBtn" type="button" role="menuitem" data-staff-owner-only hidden>Account security</button>
                   <button id="catalogueBtn" type="button" role="menuitem" data-staff-owner-only hidden>Menu &amp; gallery</button>
                   <button id="offersBtn" type="button" role="menuitem" data-staff-owner-only hidden>Website promotions</button>
                   <button id="staffLogoutBtn" type="button" role="menuitem">Sign out</button>
@@ -12548,6 +12552,12 @@ Streamline operations, delight customers, and grow your business with confidence
   <script src="vendor/chart.umd.js" defer></script>
   <script src="js/review-avatar.js" defer></script>
   <script src="js/staff-notification-cards.js" defer></script>
+  <dialog id="ownerDialog" aria-labelledby="ownerHeading">
+    <div class="os-head"><h2 id="ownerHeading">Business settings</h2><button id="ownerClose" type="button">Close</button></div>
+    <div id="ownerSections" role="group" aria-label="Settings sections"></div>
+    <p id="ownerStatus" role="status" aria-live="polite"></p>
+    <div id="ownerBody"></div>
+  </dialog>
   <dialog id="catalogueDialog" aria-labelledby="catalogueHeading">
     <header><h2 id="catalogueHeading">Menu &amp; gallery</h2><button id="catalogueClose" type="button">Close</button></header>
     <nav id="catalogueTabs" aria-label="Catalogue sections"></nav>
@@ -12619,6 +12629,7 @@ Streamline operations, delight customers, and grow your business with confidence
   <script src="js/staff-team.js" defer></script>
   <script src="js/staff-promotions.js" defer></script>
   <script src="js/staff-catalogue.js" defer></script>
+  <script src="js/owner-settings.js" defer></script>
   <script src="js/staff-qr-corrections.js" defer></script>
   <script src="js/room-operations-manager.js" defer></script>
   <script src="js/room-inventory-manager.js" defer></script>
