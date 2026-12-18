@@ -7032,6 +7032,27 @@ function initMenuAndCart() {
         return;
       }
 
+      let checkingOutcome = false;
+      const checkUnsuccessfulCheckout = async (reportedFailure) => {
+        if (checkoutSettled || checkingOutcome) return;
+        checkingOutcome = true;
+        const result = await reconcilePaymentGatewayOrder({ order, gatewayOrderId, paymentIntentId });
+        if (isPaidGatewayOrderResult(result)) {
+          resolveWithPaidGatewayResult(result, {
+            razorpay_order_id: gatewayOrderId,
+            razorpay_payment_id: result.payment.gatewayPaymentId
+          });
+        } else if (result?.payment?.status === "failed") {
+          rejectOnce(new Error("Payment failed. Please try again or select a different payment method."));
+        } else if (!reportedFailure && result?.payment?.status === "pending") {
+          rejectOnce(new Error("Payment was cancelled."), {
+            order, gatewayOrderId, reason: "checkout_dismissed", errorStep: "checkout_modal"
+          });
+        } else {
+          rejectOnce(new Error("Payment status is unconfirmed. Check with the hotel before paying again."));
+        }
+      };
+
       const checkout = new RazorpayCheckout({
         key: payment.keyId,
         amount: payment.amountMinor,
@@ -7054,33 +7075,7 @@ function initMenuAndCart() {
           color: "#c9a84c"
         },
         modal: {
-          ondismiss: async () => {
-            if (checkoutSettled) return;
-            const reconcileResult = await reconcilePaymentGatewayOrder({
-              order,
-              gatewayOrderId,
-              paymentIntentId
-            });
-
-            if (isPaidGatewayOrderResult(reconcileResult)) {
-              resolveWithPaidGatewayResult(reconcileResult, {
-                razorpay_order_id: gatewayOrderId,
-                razorpay_payment_id: reconcileResult.payment?.gatewayPaymentId || ""
-              });
-              return;
-            }
-
-            if (!reconcileResult || reconcileResult.payment?.status === "authorized") {
-              rejectOnce(new Error("Payment status is unconfirmed. Check with the hotel before paying again."));
-              return;
-            }
-            rejectOnce(new Error("Payment was cancelled."), {
-              order,
-              gatewayOrderId,
-              reason: "checkout_dismissed",
-              errorStep: "checkout_modal"
-            });
-          }
+          ondismiss: () => checkUnsuccessfulCheckout(false)
         },
         handler: async (response) => {
           try {
@@ -7114,22 +7109,8 @@ function initMenuAndCart() {
         }
       });
 
-      checkout.on("payment.failed", (response) => {
-        const gatewayError = response?.error || {};
-        const gatewayMetadata = gatewayError.metadata || {};
-        const message =
-          gatewayError.description ||
-          gatewayError.reason ||
-          "Payment failed. Please try again or use COD / manual UPI.";
-        rejectOnce(new Error(message), {
-          order,
-          gatewayOrderId: gatewayMetadata.order_id || gatewayOrderId,
-          gatewayPaymentId: gatewayMetadata.payment_id || "",
-          reason: message,
-          errorCode: gatewayError.code || "",
-          errorSource: gatewayError.source || "",
-          errorStep: gatewayError.step || ""
-        });
+      checkout.on("payment.failed", () => {
+        void checkUnsuccessfulCheckout(true);
       });
 
       checkout.open();

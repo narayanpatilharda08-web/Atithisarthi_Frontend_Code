@@ -80,3 +80,26 @@ test("website guest sees kitchen progress without overriding payment or terminal
     assert.equal(ctx.guestProgress({...order,orderSource:"qr"}).status,"new");
   }
 });
+
+test("failure and dismissal share one provider check and ignore browser payment IDs", async () => {
+  for (const status of ["failed","authorized","pending","captured"]) {
+    const calls = [];
+    const ctx = checkout(async (url,body) => {
+      calls.push([url,body.gatewayOrderId,body.gatewayPaymentId]);
+      return {success:true,orderUpdateReason:"captured_and_bound",payment:{status,captured:status==="captured"}};
+    });
+    class Modal {
+      constructor(options) {this.options=options;}
+      on(name,fn) {this.failed=fn;}
+      open() {
+        this.failed({error:{metadata:{order_id:"other",payment_id:"fake"}}});
+        void this.options.modal.ondismiss();
+      }
+    }
+    const run=ctx.openPaymentGatewayCheckout({RazorpayCheckout:Modal,
+      payment:{keyId:"test",gatewayOrderId:"order_1"},order:{id:1}});
+    if(status==="captured") assert.equal((await run).verifyResult.payment.captured,true);
+    else await assert.rejects(run,status==="failed"?/failed/i:/unconfirmed/i);
+    assert.deepEqual(calls,[["/api/payments/reconcile","order_1",undefined]]);
+  }
+});
