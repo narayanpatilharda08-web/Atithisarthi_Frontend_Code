@@ -276,5 +276,16 @@
     }catch(e){if(current===generation)box.lastChild.textContent=e.message;}
   }
   get("ownerSecurityBtn").onclick=()=>{const current=start("Account security");pinForm(false);devices(current);};
-  get("forgotOwnerPin").onclick=()=>{start("Recover owner PIN");pinForm(true);};
+  // The branded login replaces the fallback form during startup.
+  function attachRecovery(){
+    let forgot=get("forgotOwnerPin");
+    if(!forgot){
+      forgot=button("Forgot owner PIN",null);
+      forgot.id="forgotOwnerPin";
+      get("staffLoginStatus")?.before(forgot);
+    }
+    forgot.onclick=()=>{start("Recover owner PIN");pinForm(true);};
+  }
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",attachRecovery);
+  else attachRecovery();
 })();
