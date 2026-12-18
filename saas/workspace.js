@@ -509,7 +509,7 @@
     const detail = state.selected, tenant = detail.tenant, steps = C.stepsFor(tenant.businessType), saved = Array.isArray(detail.steps) ? detail.steps : [];
     if (tenant.state === "approved_for_test") steps.push({id:"operations", name:"Private operations"});
     if (!steps.some(item => item.id === state.step)) state.step = steps[0]?.id || "owner";
-    const active = steps.find(item => item.id === state.step), section = panel(tenant.displayName, `${C.label(tenant.businessType)} · ${tenant.propertySlug || "Property draft"} · Revision ${tenant.revision}`, badge(detail.operations?.privateClient ? "private_client" : tenant.state));
+    const active = steps.find(item => item.id === state.step), section = panel(tenant.displayName, `${C.label(tenant.businessType)} · ${tenant.propertySlug || "Property draft"} · Revision ${tenant.revision}`, badge(detail.operations?.privateClient && tenant.state==="approved_for_test" ? "private_client" : tenant.state));
     const navigation = el("div", null, "step-list");
     const completion = C.progressFor(tenant.businessType, saved, detail.readiness, tenant.state);
     for (const [index, step] of steps.entries()) { const done = completion.completedIds.includes(step.id); const item = el("button", `${done ? "✓" : index + 1} ${step.name}`, `step-button${done ? " completed" : ""}`); item.type = "button"; if (step.id === state.step) item.setAttribute("aria-current", "step"); item.addEventListener("click", () => { state.step = step.id; renderOnboardingStep(); }); navigation.append(item); }
@@ -643,7 +643,7 @@
   };
   function renderLifecycle(body, tenant, readiness) {
     privateOwnerControls(body,tenant);
-    const client = state.selected?.operations?.privateClient;
+    const client = tenant.privateClient || state.selected?.operations?.privateClient;
     const allowed = (reviewTargets.get(tenant.state) || []).filter(key=>!client || ["suspended","archived","approved_for_test"].includes(key));
     const guidance = new Map([
       ["draft", "Choose Continue configuration to start setting up this business."],
@@ -663,7 +663,8 @@
       body.append(el("p", "Complete the missing requirements in Readiness checks, then run the checks again before submitting or approving.", "section-copy"));
     }
     const targets = allowed.filter(target => !incomplete || !needsReview(target));
-    const options = [["", "Choose an action"], ...targets.map(target => [target, reviewLabels[target]])];
+    const titleFor = target => client && target==="approved_for_test" ? "Resume private client access" : reviewLabels[target];
+    const options = [["", "Choose an action"], ...targets.map(target => [target, titleFor(target)])];
     const ops = tenant.state === "ready_for_review" && targets.includes("approved_for_test")
       ? operationControls(tenant,state.selected?.operations,true) : null;
     if (ops) {
@@ -675,7 +676,7 @@
       if (!targets.includes(values.state)) throw new Error("Refresh and choose an available review action.");
       if (values.reason.length < 8) throw new Error("Enter a reason of at least 8 characters.");
       const result = await mutation("lifecycle.transition", { tenantId: tenant.tenantId, revision: tenant.revision, state: values.state, reason: values.reason, ...(ops && values.state === "approved_for_test" ? { operations: ops.payload() } : {}) },
-        reviewLabels[values.state] + " · " + tenant.displayName);
+        titleFor(values.state) + " · " + tenant.displayName);
       if (result) {
         if (ops && values.state === "approved_for_test") state.step = "operations";
         message("Review saved. Public activation remains off.");

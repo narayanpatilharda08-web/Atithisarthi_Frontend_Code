@@ -463,3 +463,28 @@ test("current workspaces refresh a scoped tab with one authorized request and no
   assert.deepEqual(views,["subscriptions","usage"]);
   assert.match(result.ids.content.textContent,/Resource usage/);
 });
+
+test("new owner creation has no administrator-chosen PIN",async()=>{
+  const result=await runWorkspace(uiResponse);
+  await uiNavigate(result,"onboarding");
+  const create=uiWalk(result.ids.content).find(node=>node.textContent==="Create owner identity");
+  assert.ok(create);create.listeners.click();
+  const inputs=uiWalk(result.ids["dialog-body"]).filter(n=>n.tagName==="input");
+  assert.deepEqual(inputs.map(n=>n.name),["displayName","password"]);
+  assert.match(result.ids["dialog-body"].textContent,/owner sets their own PIN/);
+});
+test("suspension stays visible and resumption retains private client safeguards",async()=>{
+  const tenant={...uiTenant(UI_TENANT),privateClient:true,state:"suspended"};
+  const result=await runWorkspace((url,options)=>{
+    if(url.endsWith("/command") && JSON.parse(options.body).operation==="tenants.get"){
+      return uiData({tenant,operations:{privateClient:true},readiness:{configurationReady:true}});
+    }
+    return uiResponse(url,options);
+  });
+  await uiNavigate(result,"onboarding");
+  assert.match(result.ids.content.textContent,/suspended/i);
+  const review=uiWalk(result.ids.content).find(n=>n.tagName==="button" && /Authorized private test/i.test(n.textContent));
+  assert.ok(review);review.listeners.click();
+  assert.match(result.ids.content.textContent,/Resume private client access/);
+  assert.doesNotMatch(result.ids.content.textContent,/Approve private test simulation/);
+});
