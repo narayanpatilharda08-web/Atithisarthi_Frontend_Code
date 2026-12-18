@@ -48,3 +48,21 @@ test("dismissing checkout after a provider failure rejects the payment", async (
   await assert.rejects(ctx.openPaymentGatewayCheckout({ RazorpayCheckout:Modal,
     payment:{keyId:"test",gatewayOrderId:"order_1"}, order:{id:1} }), /cancelled|failed/i);
 });
+
+test("only a confirmed create rejection releases the website retry key", async () => {
+  const attempts=[];
+  const ctx=checkout(async (_,body,opts)=>{
+    attempts.push(opts.headers["Idempotency-Key"]);
+    if(attempts.length===1) throw new Error("network");
+    if(attempts.length===2) return { pending:true };
+    if(attempts.length===3) throw Object.assign(new Error("declined"),{response:{code:"PAYMENT_INIT_REJECTED"}});
+    return { orderLinked:true };
+  });
+  const send=()=>ctx.initPaymentGatewayDraft({items:[{id:"tea",qty:1}]});
+  await assert.rejects(send(),/network/);
+  assert.equal((await send()).pending,true);
+  await assert.rejects(send(),/declined/);
+  assert.equal((await send()).orderLinked,true);
+  assert.equal(new Set(attempts.slice(0,3)).size,1);
+  assert.notEqual(attempts[3],attempts[0]);
+});

@@ -6846,9 +6846,19 @@ function initMenuAndCart() {
     }
     paymentGatewayIdempotencyKey ||= crypto.randomUUID?.() ||
       `payment-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    return postJSON("/api/payments/init", initPayload, {
-      headers: { "Idempotency-Key": paymentGatewayIdempotencyKey }
-    });
+    const key = paymentGatewayIdempotencyKey;
+    try {
+      return await postJSON("/api/payments/init", initPayload, {
+        headers: { "Idempotency-Key": key }
+      });
+    } catch (error) {
+      // Only a confirmed, persisted create rejection permits a fresh attempt.
+      // Keep the same key on lost replies and uncertain payment outcomes.
+      if (error?.response?.code === "PAYMENT_INIT_REJECTED" && paymentGatewayIdempotencyKey === key) {
+        paymentGatewayIdempotencyKey = "";
+      }
+      throw error;
+    }
   }
 
   function getGatewayLinkedOrderId(order) {
