@@ -7,6 +7,7 @@
     new: "Received",
     confirmed: "Confirmed",
     preparing: "Preparing",
+    ready: "Ready",
     completed: "Completed / Served",
     cancelled: "Cancelled",
     payment_pending: "Payment Pending",
@@ -16,6 +17,7 @@
     new: "Your order has reached the hotel. Staff will confirm it shortly.",
     confirmed: "The hotel has confirmed your order and it is queued for preparation.",
     preparing: "The kitchen is preparing your food now.",
+    ready: "Your food is ready. The hotel will arrange the handoff.",
     completed: "Your order is completed. For table orders, please contact staff if you need anything else.",
     cancelled: "This order has been cancelled by the hotel team.",
     payment_pending: "Your online payment is still being confirmed. Please do not place a duplicate order yet.",
@@ -1249,14 +1251,27 @@
     setText("#trackingStatusDescription", getStatusDetail(status));
   }
 
+  // The KDS changes kitchen status independently until service is complete.
+  // Keep the actual order lifecycle for payment, support and refresh logic.
+  function guestProgress(order) {
+    if (order.orderSource !== "website" || !["new", "confirmed", "preparing"].includes(order.status)) return order;
+    if (order.kitchenStatus === "ready") return { ...order, status: "ready" };
+    if (order.kitchenStatus === "preparing") return { ...order, status: "preparing" };
+    if (order.kitchenStatus === "accepted" && order.status === "new") return { ...order, status: "confirmed" };
+    return order;
+  }
+
   function updateTimeline(order = {}) {
     const timeline = $("#trackingTimeline");
     if (!timeline) return;
 
     const status = normalizeText(order.status || "new", 60).toLowerCase();
     timeline.dataset.status = status;
-    const activeIndex = TRACKING_STEPS.includes(status)
-      ? TRACKING_STEPS.indexOf(status)
+    const currentStep = status === "ready" ? "preparing" : status;
+    const kitchenStep = timeline.querySelector('[data-step="preparing"]');
+    if (kitchenStep) kitchenStep.textContent = status === "ready" ? STATUS_LABELS.ready : STATUS_LABELS.preparing;
+    const activeIndex = TRACKING_STEPS.includes(currentStep)
+      ? TRACKING_STEPS.indexOf(currentStep)
       : status === "cancelled" || status === "payment_failed"
         ? -1
         : 0;
@@ -1686,13 +1701,14 @@
     renderItems(order.items);
     renderAddOns(order.addOns);
     renderBillView(order);
-    updateStatusBadge(order);
-    updateTimeline(order);
+    const progress = guestProgress(order);
+    updateStatusBadge(progress);
+    updateTimeline(progress);
     updateBackToMenuLink(order);
     updateAddMoreItemsLink(order);
     updateTableActions(order);
     syncTrackingAssistantAvailability(order);
-    const statusNoticeShown = updateStatusChangeNotice(order);
+    const statusNoticeShown = updateStatusChangeNotice(progress);
     const closedMessageShown = updateClosedOrderMessage(order);
 
     if (!closedMessageShown && !statusNoticeShown) {

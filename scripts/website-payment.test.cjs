@@ -66,3 +66,17 @@ test("only a confirmed create rejection releases the website retry key", async (
   assert.equal(new Set(attempts.slice(0,3)).size,1);
   assert.notEqual(attempts[3],attempts[0]);
 });
+
+test("website guest sees kitchen progress without overriding payment or terminal states", () => {
+  const src=fs.readFileSync(path.join(__dirname,"../js/order-tracking.js"),"utf8");
+  const ctx={};
+  vm.runInNewContext(src.slice(src.indexOf("function guestProgress("),src.indexOf("function updateTimeline(")),ctx);
+  for(const [kitchenStatus, expected] of [["accepted","confirmed"],["preparing","preparing"],["ready","ready"]]) {
+    const order=Object.freeze({orderSource:"website",status:"new",kitchenStatus});
+    assert.equal(ctx.guestProgress(order).status,expected);
+    for(const status of ["payment_pending","payment_failed","cancelled","completed"]) {
+      assert.equal(ctx.guestProgress({...order,status}).status,status);
+    }
+    assert.equal(ctx.guestProgress({...order,orderSource:"qr"}).status,"new");
+  }
+});
