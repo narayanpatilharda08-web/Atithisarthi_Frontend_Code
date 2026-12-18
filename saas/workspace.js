@@ -337,7 +337,7 @@
   function tenantTable(rows) {
     const list = table(["Business", "Model", "Onboarding", "Subscription", "Actions"], rows, item => [
       nameCell(item.displayName, item.propertySlug || item.tenantKey), C.label(item.businessType),
-      badge(item.isPubliclyActive && item.managed ? "live" : item.state), badge(item.subscriptionStatus || "unassigned"), staffActions(item)
+      badge(item.isPubliclyActive && item.managed ? "live" : item.privateClient && item.state==="approved_for_test" ? "private_client" : item.state), badge(item.subscriptionStatus || "unassigned"), staffActions(item)
     ]);
     if (rows.length) list.className += " business-table";
     return list;
@@ -464,6 +464,27 @@
       body.append(el("p", "Review these choices in Authorized private test when approving. No public access will be enabled.", "section-copy"));
       return;
     }
+    const status = panel(snapshot.privateClient ? "Private client" : "Private test",
+      snapshot.privateClient ? "Operational records are retained. Guest publishing, online payments and simulation billing are disabled." :
+      "Complete owner setup before admitting a client. Use a clean business with no test stays or orders.");
+    if (!snapshot.ownerVerified) status.body.append(button("Set up owner PIN",()=>recoverOwner(tenant),"secondary"));
+    else status.body.append(el("p","Owner PIN setup complete.","section-copy"));
+    if (!snapshot.privateClient && snapshot.ownerVerified) {
+      status.body.append(button("Review private client access",()=>actionForm("Approve private client",[
+        {name:"propertySlug",label:"Enter the exact property slug",required:true},
+        {name:"verified",label:"I verified the owner, subscription, invoice details, tax setup and recovery arrangements",type:"checkbox",required:true,wide:true},
+        {...reason,label:"Approval reason"}
+      ],async values=>{
+        if(values.propertySlug!==tenant.propertySlug || !values.verified) throw new Error("Check the property slug and complete the review.");
+        const operations=ops.payload();
+        if(Object.keys(operations.settings).some(k=>operations.settings[k]!==snapshot.settings[k])) throw new Error("Save pending operation changes separately before approval.");
+        operations.client={propertySlug:values.propertySlug,verified:true};
+        const saved=await mutation("lifecycle.transition",{tenantId:tenant.tenantId,revision:tenant.revision,state:"approved_for_test",
+          reason:values.reason,operations},"Approve staff-only client access · "+tenant.displayName);
+        if(saved){message("Private client approved. Staff must sign in again. Public access stays off.");await navigate("onboarding",true);}
+      },{submit:"Continue to confirmation",note:tenant.propertySlug+" · This permanently separates this business from simulation billing. Only private staff access is permitted."}),"secondary"));
+    }
+    body.append(status.node);
     body.append(actionForm("Private operations", [{...reason, label:"Reason for change",hint:"At least 8 characters"}], async values => {
       if (values.reason.length < 8) throw new Error("Enter a reason of at least 8 characters.");
       const operations = ops.payload();
@@ -488,7 +509,7 @@
     const detail = state.selected, tenant = detail.tenant, steps = C.stepsFor(tenant.businessType), saved = Array.isArray(detail.steps) ? detail.steps : [];
     if (tenant.state === "approved_for_test") steps.push({id:"operations", name:"Private operations"});
     if (!steps.some(item => item.id === state.step)) state.step = steps[0]?.id || "owner";
-    const active = steps.find(item => item.id === state.step), section = panel(tenant.displayName, `${C.label(tenant.businessType)} · ${tenant.propertySlug || "Property draft"} · Revision ${tenant.revision}`, badge(tenant.state));
+    const active = steps.find(item => item.id === state.step), section = panel(tenant.displayName, `${C.label(tenant.businessType)} · ${tenant.propertySlug || "Property draft"} · Revision ${tenant.revision}`, badge(detail.operations?.privateClient ? "private_client" : tenant.state));
     const navigation = el("div", null, "step-list");
     const completion = C.progressFor(tenant.businessType, saved, detail.readiness, tenant.state);
     for (const [index, step] of steps.entries()) { const done = completion.completedIds.includes(step.id); const item = el("button", `${done ? "✓" : index + 1} ${step.name}`, `step-button${done ? " completed" : ""}`); item.type = "button"; if (step.id === state.step) item.setAttribute("aria-current", "step"); item.addEventListener("click", () => { state.step = step.id; renderOnboardingStep(); }); navigation.append(item); }
@@ -553,17 +574,21 @@
   }
   function renderOwner(body, tenant) {
     body.append(el("p", "Assign an active owner identity from this same property, or create an owner using the existing staff PIN identity. This does not grant platform administrator access.", "section-copy"));
+    if (tenant.state === "approved_for_test") {
+      body.append(button("Set up or recover owner PIN",()=>recoverOwner(tenant),"secondary"));
+      return;
+    }
     const form = actionForm("Assign owner", [{ name: "ownerId", label: "Existing owner identity", required: true, hint: "The owner must already belong to this property's canonical tenant and property." }, reason], async values => {
       const result = await mutation("owner.assign", { tenantId: tenant.tenantId, propertyId: C.identity(tenant.propertyId), ownerId: C.identity(values.ownerId), reason: values.reason }, "Assign property owner"); if (result) { message("Owner assignment saved."); await navigate("onboarding", true); }
     }, { dialog: false, submit: "Assign existing owner" });
     body.append(form, button("Create owner identity", () => {
-      const fields = [{ name: "displayName", label: "Owner display name", required: true }, { name: "newPin", label: "New owner PIN", type: "password", required: true, hint: "Uses the existing staff sign-in rules. Share through your approved secure process." }, { name: "password", label: "Administrator password", type: "password", required: true, hint: "Reauthenticate this exact owner-creation action." }];
+      const fields = [{ name: "displayName", label: "Owner display name", required: true }, { name: "password", label: "Administrator password", type: "password", required: true, hint: "Reauthenticate this exact owner-creation action." }];
       const pendingKey = crypto.randomUUID();
       actionForm("Create property owner", fields, async (values, ownerForm) => {
-        try { await request("/owners", { tenantId: tenant.tenantId, propertyId: C.identity(tenant.propertyId), displayName: values.displayName, newPin: values.newPin, password: values.password, idempotencyKey: pendingKey }); }
-        finally { values.newPin = ""; values.password = ""; for (const input of ownerForm.querySelectorAll('input[type="password"]')) input.value = ""; }
-        message("Owner identity created through the existing property staff system."); dialog.close(); await navigate("onboarding", true);
-      }, { submit: "Create owner", note: "The PIN and administrator password are used only for this request and are cleared after the response. No notification is sent." });
+        try { await request("/owners", { tenantId: tenant.tenantId, propertyId: C.identity(tenant.propertyId), displayName: values.displayName, password: values.password, idempotencyKey: pendingKey }); }
+        finally { values.password = ""; for (const input of ownerForm.querySelectorAll('input[type="password"]')) input.value = ""; }
+        message("Identity created. After private approval, verify the owner and issue a one-time setup code in Private operations."); dialog.close(); await navigate("onboarding", true);
+      }, { submit: "Create owner", note: "The owner sets their own PIN after private approval. No temporary PIN or notification is sent." });
     }, "secondary small"));
   }
   function privateOwnerControls(body, tenant) {
@@ -618,12 +643,13 @@
   };
   function renderLifecycle(body, tenant, readiness) {
     privateOwnerControls(body,tenant);
-    const allowed = reviewTargets.get(tenant.state) || [];
+    const client = state.selected?.operations?.privateClient;
+    const allowed = (reviewTargets.get(tenant.state) || []).filter(key=>!client || ["suspended","archived","approved_for_test"].includes(key));
     const guidance = new Map([
       ["draft", "Choose Continue configuration to start setting up this business."],
       ["configuring", "Choose Submit for review first. Once the business is Ready for review, return here to approve the private test."],
       ["ready_for_review", "Review the saved configuration, then choose Approve private test simulation to allow private access."],
-      ["approved_for_test", "Private testing is already approved. Use Staff Login in Businesses with a valid PIN and an eligible subscription."],
+      ["approved_for_test", client ? "Private client approved. Staff access follows the subscription." : "Private testing is already approved. Use Staff Login in Businesses with a valid PIN and an eligible subscription."],
       ["blocked", "Choose Continue configuration to resolve the review issues."],
       ["suspended", "Review the suspension reason before restoring any access."],
       ["archived", "This business is archived. Its history is retained."]
@@ -974,7 +1000,7 @@
       const timer=setTimeout(()=>{if(box.isConnected)dialog.close();},Math.max(0,Date.parse(result.expiresAt)-Date.now()));
       dialog.addEventListener("close",()=>{clearTimeout(timer);code.value="";},{once:true});
     },{submit:"Issue recovery code",note:tenant.displayName+" · "+tenant.propertySlug+
-      ". This signs out the owner and replaces any earlier code. Never use recently edited business contact details to verify ownership."});
+      ". This signs out the owner and blocks PIN login until setup is complete. If a code expires, issue a replacement. Never use recently edited business contact details to verify ownership."});
   }
   async function permissions() {
     setHeading("Business permissions","Set owner access and creation limits for one business. Plan restrictions still apply.");
@@ -987,7 +1013,7 @@
       return;
     }
     const approved=tenant.state==="approved_for_test";
-    const info=panel(tenant.displayName,tenant.propertySlug+" · "+C.label(tenant.businessType),badge(tenant.state));
+    const info=panel(tenant.displayName,tenant.propertySlug+" · "+C.label(tenant.businessType),badge(tenant.privateClient && tenant.state==="approved_for_test" ? "private_client" : tenant.state));
     const shortcuts=el("div",null,"button-row");
     if(approved)shortcuts.append(button("Recover owner PIN",()=>recoverOwner(tenant),"secondary"));
     shortcuts.append(button("Operations & reports",()=>{state.step=approved?"operations":"activation";navigate("onboarding");}),
