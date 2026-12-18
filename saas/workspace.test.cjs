@@ -77,7 +77,7 @@ class Element {
 async function runWorkspace(respond, options={}) {
   const ids = Object.fromEntries(["content", "notice", "action-dialog", "dialog-close", "dialog-title", "dialog-body", "page-title", "page-description", "page-eyebrow", "refresh", "navigation", "main"].map(id => [id, new Element()]));
   ids.notice.textContent = "Loading platform workspace…";
-  const requests = [], writes = [], document = { getElementById: id => ids[id], createElement: name => new Element(name), createTextNode: value => ({ textContent: String(value) }), querySelectorAll: selector => selector === ".nav-item" ? ids.navigation.children : [] };
+  const requests = [], writes = [], document = { body:{classList:{add(){},remove(){},contains(){return false;}}}, getElementById: id => ids[id], createElement: name => new Element(name), createTextNode: value => ({ textContent: String(value) }), querySelectorAll: selector => selector === ".nav-item" ? ids.navigation.children : [] };
   const windowEvents={};let token="existing-admin-token";
   const sandbox = { window: { ServeSaas: C, ServeSaasDomainObservation: options.module, ServeSaasProviderBilling: options.providerModule,
     APP_RUNTIME_CONFIG: { API_BASE_URL: "https://api.example.invalid/api", TASK8_DOMAIN_OBSERVATION_ENABLED:options.flag, TASK8_PROVIDER_BILLING_ENABLED:options.providerFlag === true },
@@ -92,9 +92,9 @@ test("default-off UI fails closed after one read and exposes no credential or pa
   assert.equal(result.requests[0].options.headers.Authorization, "Bearer existing-admin-token"); assert.match(result.ids.content.textContent, /safely disabled/);
   assert(!result.ids.notice.textContent.includes("database diagnostics")); assert.equal(result.writes.length, 0); assert.equal(result.ids.content.attributes["aria-busy"], "false");
 });
-test("revoked administrator session uses existing refresh contract once then presents sign-in handoff", async () => {
+test("revoked administrator session uses existing refresh contract once then presents a direct founder login", async () => {
   const result = await runWorkspace(url => ({ status: url.endsWith("/auth/refresh") ? 401 : 401, body: {} }));
-  assert.equal(result.requests.length, 2); assert.match(result.requests[1].url, /\/api\/auth\/refresh$/); assert.equal(result.requests[1].options.headers["X-Auth-Intent"], "session-refresh"); assert.match(result.ids.notice.textContent, /existing admin workspace/); assert.equal(result.writes.length, 0);
+  assert.equal(result.requests.length, 2); assert.match(result.requests[1].url, /\/api\/auth\/refresh$/); assert.equal(result.requests[1].options.headers["X-Auth-Intent"], "session-refresh"); assert.match(result.ids.content.textContent, /Administrator email.*Password.*Sign in/); assert.equal(result.writes.length, 0);
 });
 test("renewed session stays in the existing token store and overview needs no mutation", async () => {
   const result = await runWorkspace((url, options, count) => count === 1 ? { status: 401, body: {} } : url.endsWith("/auth/refresh") ? { status: 200, body: { token: "renewed-token" } } : { status: 200, body: { result: { tenants: [] } } });

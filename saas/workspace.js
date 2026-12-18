@@ -80,7 +80,7 @@
     if (response.status === 401) {
       const hadObservation = activeDomainObservation !== null || activeProviderBilling !== null;
       disposeDomainObservation(true);
-      if (hadObservation) message("Sign in again through the existing administrator workspace.",true);
+      if (hadObservation) message("Sign in again to continue.",true);
     }
     if (!response.ok || data.success === false) { const error = new Error("Workspace request failed"); error.status = response.status; error.code = data.code; throw error; }
     return C.unwrap(data);
@@ -188,7 +188,7 @@
     const generation = state.navigationGeneration;
     if (state.scopedTabs) {
       const scope = state.selectedId ? {tenantId:state.selectedId} : {};
-      const {listing, detail, prices, additional} = await request("/scope", {view:state.view, ...scope});
+      const {listing, detail, prices, additional} = await request("/scope", {view:["goLive","website"].includes(state.view) ? "onboarding" : state.view, ...scope});
       const tenants = C.rows(listing, "tenants");
       const tenantId = state.selectedId || tenants[0]?.tenantId;
       if (generation !== state.navigationGeneration || (detail?.tenant?.tenantId || null) !== (tenantId || null)) {
@@ -233,7 +233,7 @@
   }
   function preservedBusiness() {
     const section = panel("Existing business preserved", "This business has not been enrolled in the new control plane.");
-    section.body.append(el("p", "Its current tenant ownership, hotel settings, commercial access and operational workflows remain intact. New onboarding or commercial mutations require a separately reviewed enrollment policy.", "gate-note"), button("Open existing admin workspace", () => { window.location.href = "../admin.html"; }));
+    section.body.append(el("p", "Its current tenant ownership, hotel settings, commercial access and operational workflows remain intact. New onboarding or commercial mutations require a separately reviewed enrollment policy.", "gate-note"));
     content.replaceChildren(scopeSelector(() => navigate(state.view)), section.node);
   }
   async function overview() {
@@ -291,6 +291,7 @@
     copy.setAttribute("aria-live", "polite");
     const login = url ? loginAnchor(url, name) : button("Staff Login", () => resolveProperty(false), "secondary small staff-link");
     login.setAttribute("aria-label", "Staff Login for " + name);
+    if (item.managed !== false) actions.append(button(item.isPubliclyActive ? "Live settings" : "Go Live", () => selectTenant(item.tenantId,"goLive"),"secondary small"));
     actions.append(login, copy, button("Open →", () => selectTenant(item.tenantId), "secondary small"));
 
     // Unmanaged rows lack a property slug. Resolve only the clicked business,
@@ -336,7 +337,7 @@
   function tenantTable(rows) {
     const list = table(["Business", "Model", "Onboarding", "Subscription", "Actions"], rows, item => [
       nameCell(item.displayName, item.propertySlug || item.tenantKey), C.label(item.businessType),
-      badge(item.state), badge(item.subscriptionStatus || "unassigned"), staffActions(item)
+      badge(item.isPubliclyActive && item.managed ? "live" : item.state), badge(item.subscriptionStatus || "unassigned"), staffActions(item)
     ]);
     if (rows.length) list.className += " business-table";
     return list;
@@ -709,7 +710,7 @@
     try {
       active.handle = window.ServeSaasProviderBilling.mount({enabled:true,container,tenantId:tenant.tenantId,contractId,
         planVersions:state.plans,isCurrent,request:(path,body) => request(path,body,false,isCurrent),
-        onError:error => { if (error?.status === 401 && isCurrent()) { disposeProviderBilling(true); message("Sign in again through the existing administrator workspace.",true); } }});
+        onError:error => { if (error?.status === 401 && isCurrent()) { disposeProviderBilling(true); message("Sign in again to continue.",true); } }});
       if (!active.handle || typeof active.handle.dispose !== "function") throw new Error("Provider view unavailable");
     } catch { disposeProviderBilling(true); message("Provider billing is unavailable. Refresh the workspace.",true); }
   }
@@ -727,7 +728,7 @@
       active.handle = window.ServeSaasDomainObservation.mount({container,tenantId:tenant.tenantId,
         domainId:domain.domainId || domain.id,hostname:domain.hostname,enabled:true,
         request:(path,body) => request(path,body,true,isCurrent),
-        onError:error => { if (error?.status === 401 && isCurrent()) { disposeDomainObservation(true); message("Sign in again through the existing administrator workspace.",true); } }});
+        onError:error => { if (error?.status === 401 && isCurrent()) { disposeDomainObservation(true); message("Sign in again to continue.",true); } }});
       if (!active.handle || typeof active.handle.dispose !== "function") throw new Error("Domain checks unavailable");
     } catch { disposeDomainObservation(true); message("Domain checks are unavailable. Refresh the workspace before trying again.",true); }
   }
@@ -780,36 +781,222 @@
     const data = auditData || await command("audit.list", {}), rows = Array.isArray(data.events) ? data.events : data.audit || [];
     section.body.replaceWith(table(["When", "Operation", "Actor", "Scope", "Outcome"], rows, event => [event.createdAt || event.timestamp, C.label(event.operation), event.actorId || event.actor || "Recorded actor", event.tenantId || "Platform", badge(event.outcome || "recorded")])); content.replaceChildren(scopeSelector(() => navigate("audit")), section.node);
   }
+  function showLogin() {
+    document.body.classList.add("founder-login");
+    setHeading("Sign in to ServeHotels", "One administrator account for all your businesses.");
+    notice.hidden = true;
+    const form = el("form", null, "panel founder-form");
+    form.id = "adminLoginForm";
+    const email = field(form,{name:"email",type:"email",label:"Administrator email",required:true});
+    email.autocomplete = "username";
+    const password = field(form,{name:"password",type:"password",label:"Password",required:true});
+    password.autocomplete = "current-password";
+    const submit = el("button","Sign in","button");
+    submit.type = "submit";
+    form.append(submit);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      submit.disabled = true;
+      try {
+        const response = await (window.serveFetch || fetch)(API+"/auth/login",{
+          method:"POST", credentials:"include", cache:"no-store",
+          headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({email:email.value.trim(),password:password.value})
+        });
+        password.value = "";
+        const data = await response.json();
+        if (!response.ok || !data.token) {
+          errorBox(form,response.status === 429 ? "Too many attempts. Please try again later." : "Sign-in failed. Check your administrator email and password.");
+          return;
+        }
+        localStorage.setItem(TOKEN_KEY,data.token);
+        document.body.classList.remove("founder-login");
+        await navigate("overview");
+      } catch { errorBox(form,"Unable to connect. Check your connection and try again."); }
+      finally { submit.disabled = false; password.value = ""; }
+    };
+    content.replaceChildren(form);
+    email.focus();
+  }
+  async function signOut() {
+    const token = localStorage.getItem(TOKEN_KEY);
+    invalidateDomainView();
+    const control = document.getElementById("founderLogout");
+    control.disabled = true;
+    try {
+      const res = await (window.serveFetch || fetch)(API+"/auth/logout", {
+        method:"POST",credentials:"include",cache:"no-store",
+        headers:{"X-Auth-Intent":"session-logout",...(token ? {Authorization:"Bearer "+token} : {})}
+      });
+      if (!res.ok && res.status!==401) throw new Error();
+      localStorage.removeItem(TOKEN_KEY);
+      location.replace("./");
+    } catch {
+      message("Session sign-out could not be confirmed. Reconnect and try again.", true);
+      control.disabled = false;
+    }
+  }
+  function releaseRequest(tenant, title, help, data, nextState=tenant.state) {
+    actionForm(title,[{...reason,hint:"At least 8 characters. Do not enter credentials."}],async values=>{
+      if (values.reason.length<8) throw new Error("Give a reason of at least 8 characters.");
+      const result = await mutation("lifecycle.transition",{
+        tenantId:tenant.tenantId, revision:tenant.revision, state:nextState, reason:values.reason,
+        ...(data ? {release:{...data,propertyId:String(tenant.propertyId)}} : {})
+      }, title+" · "+tenant.displayName+" / "+tenant.propertySlug);
+      if (result) {
+        message(title+" saved for "+tenant.displayName+". "+(result.isPubliclyActive ? "Public website live." : "Public access is off."));
+        await navigate(state.view);
+      }
+    },{note:tenant.displayName+" · "+tenant.propertySlug+" — "+help,submit:"Review change"});
+  }
+  function goLive() { return businessPanel(false); }
+  function website() { return businessPanel(true); }
+  async function businessPanel(web) {
+    setHeading(web ? "Website & promotions" : "Business Go Live",
+      web ? "Choose the guest homepage and delegate offers to the owner." : "Review one business at a time. Reactivation restores private access only.");
+    await loadScope();
+    const detail = state.selected, tenant=detail?.tenant, config=detail?.release;
+    if (tenant?.managed === false) return preservedBusiness();
+    content.replaceChildren(scopeSelector(()=>navigate(state.view)));
+    if (!tenant || !config) {
+      content.append(empty("Select a managed business","Choose an enrolled business to see the controls."));
+      return;
+    }
+    const live=tenant.isPubliclyActive===true, approved=tenant.state==="approved_for_test";
+    const ready=detail.readiness?.configurationReady===true;
+    const status=live ? "Live" : !approved ? C.label(tenant.state) : config.reviewed && ready && config.website ? "Ready for Live · private" : "Private test";
+    const head=panel(tenant.displayName,tenant.propertySlug+" · "+C.label(tenant.businessType),badge(status));
+    content.append(head.node);
+    const actions=el("div",null,"button-row");
+    const go=button("Go Live",()=>releaseRequest(tenant,"Go Live","Publish this business only.",{action:"publish"}),"");
+    // The development build has no publication switch. The API and database independently enforce this lock.
+    go.disabled=config.publicEnabled!==true || !approved || !config.reviewed || !ready || !config.website || live;
+    if (!web) {
+      const list=el("div",null,"release-checks");
+      for (const [label,ok] of [["Private approval",approved],["Owner assigned",detail.readiness?.ownerAssigned],
+        ["Eligible subscription",detail.readiness?.subscriptionEligible],["Property setup",ready && config.profileExists],
+        ["Website included",config.website],["Founder review",config.reviewed],["Public activation",config.publicEnabled]]) {
+        const row=el("div"); row.append(el("span",label),badge(ok?"On":"Off")); list.append(row);
+      }
+      head.body.append(list);
+      if (!config.publicEnabled) head.body.append(el("p","Public activation is OFF. A readiness review never publishes a website or starts customer orders.","gate-note"));
+      const canReview=approved && !live && ready && config.website && config.profileExists;
+      if (canReview && !config.reviewed) actions.append(button("Mark ready for live",()=>releaseRequest(tenant,
+        "Mark ready for live","Record a private readiness review. This does not publish the property.",{action:"review"}),""));
+      if (!live) actions.append(go);
+      if (live || config.reviewed) actions.append(button(live?"Take offline":"Withdraw review",()=>releaseRequest(tenant,
+        live?"Take offline":"Withdraw review","Clear the review and keep staff access private.",{action:"withdraw"})));
+      if (["approved_for_test","ready_for_review","configuring"].includes(tenant.state)) actions.append(button("Suspend",
+        ()=>releaseRequest(tenant,"Suspend","Close guest access and sign out staff. Records and subscription are preserved.",null,"suspended"),"secondary caution"));
+      if (tenant.state==="suspended") {
+        const resume=button("Reactivate",()=>releaseRequest(tenant,"Reactivate","Restore eligible private staff access. A new review is required before publication.",null,"approved_for_test"),"");
+        resume.disabled=!ready;
+        actions.append(resume);
+        if (!ready) head.body.append(el("p","Resolve incomplete setup or an expired subscription before reactivation.","gate-note"));
+      }
+      actions.append(button("Onboarding",()=>navigate("onboarding")),button("Website & promotions",()=>navigate("website")),
+        button("Subscription",()=>navigate("subscriptions")));
+      head.body.append(actions);
+      return;
+    }
+    head.body.append(el("p","Owner website promotions · "+(config.ownerPromotions?"Allowed":"Off"),"scope-strip"),
+      el("p","Owners manage website popups from their profile menu. Revocation ends editing access. No texts, emails or push messages are sent.","section-copy"));
+    const grant=button(config.ownerPromotions?"Revoke promotions":"Allow promotions",
+      ()=>releaseRequest(tenant,config.ownerPromotions?"Revoke promotions":"Allow promotions",
+        "Change this owner's website popup permission only.",{action:"promotions",allow:!config.ownerPromotions}),"");
+    grant.disabled=!approved || (!config.ownerPromotions && (!ready || !config.website || !config.profileExists));
+    actions.append(grant,button("Business Go Live",()=>navigate("goLive")));
+    head.body.append(actions);
+    if (!config.website || !approved || !ready || !config.profileExists) {
+      head.body.append(el("p",!config.website?"The current plan does not include a website.":"Complete onboarding and private approval with an eligible plan to edit this site.","gate-note"));
+      return;
+    }
+    const section=panel("Guest homepage","Set the brand and arrange sections from top to bottom. Room and order settings still apply.");
+    content.append(section.node);
+    const form=el("form"), grid=el("div",null,"form-grid");
+    for (const [key,label] of [["brand","Logo text"],["tagline","Tagline"],["headline","Hero headline"]]) {
+      field(grid,{name:key,label,maxLength:160}, config[key]||"");
+    }
+    field(grid,{name:"layout",label:"Hero layout",options:["default","split","stacked"]},config.layout || "default");
+    const palette=el("div",null,"site-palette"), colors={};
+    for (const [key,label,base] of [["primary","Primary","#70452b"],["primaryLight","Light","#dcb388"],["primaryDark","Dark","#432818"],
+      ["background","Background","#fffaf2"],["backgroundAlt","Contrast","#f5eadc"],["text","Text","#261e16"],["textMuted","Secondary","#796655"]]) {
+      const saved=config.colors?.[key], valid=/^#[0-9a-f]{6}$/i.test(saved);
+      const pick=field(palette,{name:key,label,type:"color"},valid?saved:base);
+      pick.oninput=()=>{colors[key]=pick.value;};
+    }
+    const labels={about:"About",menu:"Menu",rooms:"Rooms",reservation:"Table reservation",events:"Events",gallery:"Gallery",testimonials:"Testimonials",contact:"Contact"};
+    const order=[...new Set([...(Array.isArray(config.sections?.order)?config.sections.order:[]),...Object.keys(labels)])].filter(k=>Object.hasOwn(labels,k));
+    const rows=el("div",null,"site-order"), checks={};
+    function renderOrder(focus) {
+      rows.replaceChildren();
+      order.forEach((key,i)=>{
+        const row=el("div",null,"site-section"),label=el("label");
+        const show=checks[key] || el("input");
+        const supported=key==="rooms"?config.rooms:["menu","reservation"].includes(key)?config.food:true;
+        if (!checks[key]) {
+          show.type="checkbox"; show.name="show-"+key; show.disabled=!supported;
+          show.checked=!!supported && config.sections?.[key]!==false;
+          checks[key]=show;
+        }
+        label.append(show,document.createTextNode(labels[key]+(supported?"":" · unavailable")));
+        row.append(label);
+        for (const dir of [-1,1]) {
+          const move=button(dir<0?"↑":"↓",()=>{
+            order.splice(i,1); order.splice(i+dir,0,key); renderOrder(key);
+          },"secondary small");
+          move.setAttribute("aria-label","Move "+labels[key]+(dir<0?" up":" down"));
+          move.disabled=!supported || i+dir<0 || i+dir>=order.length;
+          row.append(move);
+        }
+        rows.append(row);
+      });
+      if (focus) checks[focus].focus();
+    }
+    renderOrder();
+    const save=el("button","Save website","button");save.type="submit";
+    form.append(grid,el("h3","Theme colours"),palette,el("h3","Section order & visibility"),rows,save);
+    form.onsubmit=event=>{
+      event.preventDefault();
+      const site={colors,sections:{order}};
+      for (const key of ["brand","tagline","headline","layout"]) site[key]=form.elements.namedItem(key).value.trim();
+      for (const key of order) site.sections[key]=checks[key].checked;
+      releaseRequest(tenant,"Save website",live?"Update the public homepage.":"Save the private homepage and clear any prior readiness review.",{action:"website",site});
+    };
+    section.body.append(form);
+  }
   async function navigate(view, detailOnly = false) {
     state.navigationGeneration++;
     disposeDomainObservation(true);
     state.view = view; state.loading = true; content.setAttribute("aria-busy", "true");
     for (const item of document.querySelectorAll(".nav-item")) { item.disabled = true; if (item.dataset.view === view) item.setAttribute("aria-current", "page"); else item.removeAttribute("aria-current"); }
     document.getElementById("refresh").disabled = true;
-    try { await ({ overview, tenants, onboarding, plans, subscriptions, domains, usage, support, audit }[view] || overview)(detailOnly); if (notice.textContent === "Loading platform workspace…") message("Development workspace. Public activation is off."); }
+    try { await ({ overview, tenants, onboarding, goLive, website, plans, subscriptions, domains, usage, support, audit }[view] || overview)(detailOnly); if (notice.textContent === "Loading platform workspace…") message("Development workspace. Public activation is off."); }
     catch (error) {
       if (error.status === 401) {
-        message(C.safeError(error), true);
-        const box = empty("Sign in required", C.safeError(error));
-        box.append(button("Open existing admin", () => { window.location.href = "../admin.html"; }, "secondary"));
-        content.replaceChildren(box);
+        showLogin();
         return;
       }
-      message(C.safeError(error), true); const box = empty(error.status === 503 ? "Control plane is safely disabled" : "Workspace unavailable", C.safeError(error)); box.append(el("p", "Existing hotel and restaurant workflows remain available in their normal workspace."), button("Open existing admin", () => { window.location.href = "../admin.html"; }, "secondary")); content.replaceChildren(box); }
+      message(C.safeError(error), true);
+      content.replaceChildren(empty(error.status === 503 ? "Control plane is safely disabled" : "Workspace unavailable", C.safeError(error)));
+    }
     finally { state.loading = false; content.setAttribute("aria-busy", "false"); document.getElementById("refresh").disabled = false; for (const item of document.querySelectorAll(".nav-item")) item.disabled = false; }
   }
   const nav = document.getElementById("navigation");
   for (const [id, title, symbol] of C.NAV) { const item = el("button", null, "nav-item"); item.type = "button"; item.dataset.view = id; item.append(el("span", symbol, "nav-symbol"), el("span", title)); item.addEventListener("click", () => { navigate(id); document.getElementById("main").focus(); }); nav.append(item); }
   document.getElementById("refresh").addEventListener("click", () => navigate(state.view));
   const invalidateDomainView = () => { state.sessionGeneration++; state.navigationGeneration++; disposeDomainObservation(true); };
+  document.getElementById("founderLogout")?.addEventListener("click", signOut);
   window.addEventListener?.("pagehide", invalidateDomainView);
   window.addEventListener?.("storage", event => {
     if ((event.key === TOKEN_KEY || event.key === null) && (!event.storageArea || event.storageArea === localStorage)) {
       invalidateDomainView();
+      if (!localStorage.getItem(TOKEN_KEY)) { location.replace("./"); return; }
+      if (document.body?.classList?.contains("founder-login")) { location.reload(); return; }
       if (state.view === "domains") message("Administrator session changed. Refresh the workspace before continuing.",true);
     }
   });
-  if (!API || API.includes("__runtime_config_missing__")) { message("The existing administrator API configuration needs review.", true); content.replaceChildren(empty("Runtime configuration required", "Open the existing administrator workspace to review its configured API address.")); content.setAttribute("aria-busy", "false"); return; }
+  if (!API || API.includes("__runtime_config_missing__")) { message("The existing administrator API configuration needs review.", true); content.replaceChildren(empty("Runtime configuration required", "Check the configured API address.")); content.setAttribute("aria-busy", "false"); return; }
   window.workspaceStarted = true;
   if (window.workspaceDeadline) window.clearTimeout(window.workspaceDeadline);
   navigate("overview");

@@ -1127,6 +1127,12 @@ function applySectionVisibilityFromState() {
   const sectionTheme = window.APP_STATE?.theme?.sections || {};
   const reservationVisible = sectionTheme.reservation !== false;
 
+  for (const id of ["menu","contact"]) {
+    if (typeof sectionTheme[id] !== "boolean") continue;
+    setSectionVisibility(id, sectionTheme[id]);
+    setSectionLinkVisibility(id, sectionTheme[id]);
+  }
+  if (sectionTheme.rooms === false) setPublicRoomsSectionVisible(false);
   setSectionVisibility("about", sectionTheme.about !== false);
   setSectionVisibility("events", sectionTheme.events !== false);
   setSectionVisibility("gallery", sectionTheme.gallery !== false);
@@ -9272,6 +9278,7 @@ function getPublicRoomsHotelSlug() {
 }
 
 function setPublicRoomsSectionVisible(isVisible) {
+  if (window.APP_STATE?.theme?.sections?.rooms === false) isVisible = false;
   const section = document.getElementById("rooms");
   const navItems = document.querySelectorAll("[data-room-booking-nav]");
 
@@ -10223,6 +10230,7 @@ function renderPublicRoomTypes(items = []) {
 }
 
 async function loadPublicRooms(options = {}) {
+  if (window.APP_STATE?.theme?.sections?.rooms === false) return setPublicRoomsSectionVisible(false);
   const hotelSlug = getPublicRoomsHotelSlug();
   if (!hotelSlug) {
     setPublicRoomsSectionVisible(false);

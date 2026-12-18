@@ -44,6 +44,6 @@
     notice.className = "notice error";
     notice.textContent = error.message || "Workspace configuration is unavailable.";
     document.getElementById("content").setAttribute("aria-busy", "false");
-    document.getElementById("content").textContent = "Open the existing administrator workspace to review configuration and sign in.";
+    document.getElementById("content").textContent = "Refresh this page to retry the connection.";
   }
 }());

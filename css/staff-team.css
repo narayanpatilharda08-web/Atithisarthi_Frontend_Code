@@ -47,3 +47,18 @@
 #staffTeamDialog #teamSummary {font-weight:600}
 #staffTeamDialog #teamForm footer {position:sticky;bottom:0;background:#fffcf7;padding:9px 0}
 #staffDashboardWrap [data-job-denied], #staffDashboardWrap [data-staff-view][hidden]{display:none!important}
+
+#offersDialog{box-sizing:border-box;width:min(620px,96vw);max-height:88dvh;overflow:auto;border:1px solid #ead8c7;border-radius:20px;padding:clamp(14px,3vw,24px);background:#fffbf6;color:#392516}
+#offersDialog::backdrop{background:#291b1166}
+#offersDialog [hidden]{display:none!important}
+#offersDialog header,#offersDialog footer,#offersList>div{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#offersDialog h2{margin:0;font-size:1.25rem}
+#offersDialog button,#offersDialog input:not([type=checkbox]),#offersDialog select,#offersDialog textarea{font:inherit;border:1px solid #d9c3af;color:inherit;background:white;border-radius:10px;padding:10px;min-height:42px;box-sizing:border-box;max-width:100%}
+#offersDialog button{cursor:pointer;font-weight:bold}
+#offersDialog button[type=submit],#offersList>button{background:#75421f;color:white}
+#offersDialog input:not([type=checkbox]),#offersDialog textarea,#offersDialog select{width:100%;margin-top:5px}
+#offersDialog label{display:block;font-size:14px;margin-bottom:12px;min-width:0}
+#offersNotice{font-size:.92rem;color:#774b2a;margin:14px 0}
+#offersList>div{border-top:1px solid #ead8c7;padding:14px 0;margin-top:12px}
+#offersList strong{flex:1;overflow-wrap:anywhere}
+#offerForm>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));column-gap:14px}

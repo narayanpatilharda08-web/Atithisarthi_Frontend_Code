@@ -10833,6 +10833,7 @@ Streamline operations, delight customers, and grow your business with confidence
                   <span class="staff-reference-profile-menu-label">Signed in to</span>
                   <strong id="staffWorkspaceHotelBadge">Hotel: this hotel</strong>
                   <button id="staffTeamBtn" type="button" role="menuitem" data-staff-owner-only hidden>Manage staff</button>
+                  <button id="offersBtn" type="button" role="menuitem" data-staff-owner-only hidden>Website promotions</button>
                   <button id="staffLogoutBtn" type="button" role="menuitem">Sign out</button>
                 </div>
               </div>
@@ -12544,6 +12545,26 @@ Streamline operations, delight customers, and grow your business with confidence
   <script src="vendor/chart.umd.js" defer></script>
   <script src="js/review-avatar.js" defer></script>
   <script src="js/staff-notification-cards.js" defer></script>
+  <dialog id="offersDialog" aria-labelledby="offersHeading">
+    <header><h2 id="offersHeading">Website promotions</h2><button type="button" id="offersClose">Close</button></header>
+    <p role="status" id="offersNotice"></p>
+    <section id="offersList" hidden></section>
+    <form id="offerForm" hidden>
+      <label>Offer title<input name="title" minlength="2" maxlength="160" required></label>
+      <label>Description<textarea name="description" maxlength="4000" rows="3"></textarea></label>
+      <label>Image address (HTTPS)<input name="imageUrl" type="url" maxlength="2000" placeholder="https://"></label>
+      <div>
+        <label>Button label<input name="ctaText" maxlength="120"></label>
+        <label>Button link<input name="ctaLink" maxlength="2000" placeholder="/menu or HTTPS address"></label>
+        <label>Starts · local time<input name="startAt" type="datetime-local"></label>
+        <label>Ends · local time<input name="endAt" type="datetime-local"></label>
+        <label>Frequency<select name="displayMode"><option value="once_per_session">Once per session</option><option value="once_per_day">Once per day</option><option value="every_visit">Every visit</option></select></label>
+        <label>Priority<input name="priority" type="number" value="0" min="0" max="100000" required></label>
+      </div>
+      <label><input name="active" type="checkbox"> Enable on website when public</label>
+      <footer><button type="button" id="offerCancel">Cancel</button><button type="submit">Save offer</button></footer>
+    </form>
+  </dialog>
   <dialog id="staffTeamDialog" aria-labelledby="teamTitle">
     <header><h2 id="teamTitle">Manage staff</h2><button type="button" id="teamClose" aria-label="Close staff management">Close</button></header>
     <p role="status" id="teamMessage"></p>
@@ -12587,6 +12608,7 @@ Streamline operations, delight customers, and grow your business with confidence
   </dialog>
   <script src="js/staff-orders.js" defer></script>
   <script src="js/staff-team.js" defer></script>
+  <script src="js/staff-promotions.js" defer></script>
   <script src="js/staff-qr-corrections.js" defer></script>
   <script src="js/room-operations-manager.js" defer></script>
   <script src="js/room-inventory-manager.js" defer></script>

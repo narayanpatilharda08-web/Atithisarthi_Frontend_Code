@@ -149,6 +149,7 @@ async function fetchSecureQrBootstrap() {
 const SUPPORTED_THEME_SECTION_ORDER = [
   "about",
   "menu",
+  "rooms",
   "reservation",
   "events",
   "gallery",
@@ -588,6 +589,7 @@ function normalizeTheme(rawTheme) {
   const eventsVisibility = normalizeThemeBoolean(rawTheme.sections?.events);
   const galleryVisibility = normalizeThemeBoolean(rawTheme.sections?.gallery);
   const sectionOrder = normalizeThemeSectionOrder(rawTheme.sections?.order);
+  const extraSections = ["menu","rooms","contact"].filter(key=>typeof rawTheme.sections?.[key]==="boolean");
   const reservationVisibility = normalizeThemeBoolean(rawTheme.sections?.reservation);
   const testimonialsVisibility = normalizeThemeBoolean(rawTheme.sections?.testimonials);
   const loadingScreen = normalizeLoadingScreenConfig(rawTheme.loadingScreen);
@@ -699,7 +701,7 @@ function normalizeTheme(rawTheme) {
     aboutVisibility !== null ||
     eventsVisibility !== null ||
     galleryVisibility !== null ||
-    sectionOrder.length ||
+    extraSections.length || sectionOrder.length ||
     reservationVisibility !== null ||
     testimonialsVisibility !== null
   ) {
@@ -717,6 +719,7 @@ function normalizeTheme(rawTheme) {
       normalizedTheme.sections.gallery = galleryVisibility;
     }
 
+    for (const key of extraSections) normalizedTheme.sections[key] = rawTheme.sections[key];
     if (sectionOrder.length) {
       normalizedTheme.sections.order = sectionOrder;
     }

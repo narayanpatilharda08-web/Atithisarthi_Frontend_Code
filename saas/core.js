@@ -2,6 +2,7 @@
   "use strict";
   const NAV = Object.freeze([
     ["overview", "Overview", "◈"], ["tenants", "Businesses", "▦"], ["onboarding", "Onboarding", "↗"],
+    ["goLive", "Business Go Live", "◉"], ["website", "Website & promotions", "◫"],
     ["plans", "Plans & pricing", "▤"], ["subscriptions", "Subscriptions", "◷"], ["domains", "Domains", "◎"],
     ["usage", "Usage", "▥"], ["support", "Support access", "◇"], ["audit", "Audit history", "≡"]
   ]);
@@ -68,7 +69,7 @@
     const code = String(error?.code || "");
     if (error?.status === 429) return "Too many requests. Wait up to 15 minutes before retrying. Your saved steps are preserved.";
     if (error?.status === 503) return "The SaaS control plane is disabled or its local database is not ready. Existing hotel operations are unaffected.";
-    if (error?.status === 401) return "Your administrator session needs renewal. Open the existing admin workspace and sign in again.";
+    if (error?.status === 401) return "Your administrator session needs renewal. Sign in again to continue.";
     if (error?.status === 403) return "Your session is not authorized for this action. Review administrator access and any required security confirmation.";
     if (error?.status === 409 || /revision|conflict|stale/i.test(code)) return "This record changed or the request conflicts with an existing action. Refresh the record before trying again.";
     if (error?.status === 400 || error?.status === 422) return "The configuration could not be accepted. Check the required fields and the saved business scope.";
