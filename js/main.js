@@ -1064,6 +1064,7 @@ function renderHeroBackgroundImage(hero = {}) {
 const ORDERABLE_HOMEPAGE_SECTION_IDS = [
   "about",
   "menu",
+  "rooms",
   "reservation",
   "events",
   "gallery",
@@ -1151,9 +1152,13 @@ function applySectionOrderFromState() {
   const heroSection = document.getElementById("hero");
   const parent = heroSection?.parentElement;
   const sectionTheme = window.APP_STATE?.theme?.sections || {};
-  const configuredOrder = Array.isArray(sectionTheme.order) ? sectionTheme.order : [];
+  const configuredOrder = Array.isArray(sectionTheme.order) ? [...sectionTheme.order] : [];
+  // Older saved menus had no rooms entry. Keep rooms next to the menu by default.
+  if (!configuredOrder.includes("rooms") && configuredOrder.includes("menu")) {
+    configuredOrder.splice(configuredOrder.indexOf("menu")+1,0,"rooms");
+  }
 
-  if (!heroSection || !parent) return;
+  if (!heroSection || !parent || !configuredOrder.length) return;
 
   const orderedSectionIds = [
     ...configuredOrder,

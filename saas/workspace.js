@@ -1029,7 +1029,9 @@
       pick.oninput=()=>{colors[key]=pick.value;};
     }
     const labels={about:"About",menu:"Menu",rooms:"Rooms",reservation:"Table reservation",events:"Events",gallery:"Gallery",testimonials:"Testimonials",contact:"Contact"};
-    const order=[...new Set([...(Array.isArray(config.sections?.order)?config.sections.order:[]),...Object.keys(labels)])].filter(k=>Object.hasOwn(labels,k));
+    const savedOrder=Array.isArray(config.sections?.order)?[...config.sections.order]:[];
+    if (savedOrder.includes("menu") && !savedOrder.includes("rooms")) savedOrder.splice(savedOrder.indexOf("menu")+1,0,"rooms");
+    const order=[...new Set([...savedOrder,...Object.keys(labels)])].filter(k=>Object.hasOwn(labels,k));
     const rows=el("div",null,"site-order"), checks={};
     function renderOrder(focus) {
       rows.replaceChildren();

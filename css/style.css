@@ -6010,3 +6010,10 @@ body.room-gallery-is-open {
     transition: none;
   }
 }
+
+/* A themed button or list layout must not revive a hidden homepage link. */
+.public-home-page :is(a, li, section)[hidden][aria-hidden="true"],
+.public-home-page [data-room-booking-nav][hidden],
+.public-home-page #rooms[hidden] {
+  display: none !important;
+}
