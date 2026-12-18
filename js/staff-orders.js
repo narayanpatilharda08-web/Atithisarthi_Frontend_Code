@@ -629,6 +629,7 @@ function clearStaffToken() {
   (privateOwnerTab ? sessionStorage : localStorage).removeItem(STAFF_TOKEN_KEY);
 }
 
+let staffWorkspaceToken = "";
 let staffRefreshPromise = null;
 
 async function refreshStaffAccessToken() {
@@ -636,26 +637,37 @@ async function refreshStaffAccessToken() {
   const token = getStaffToken();
   if (!token) return false;
   if (staffRefreshPromise) return staffRefreshPromise;
-  staffRefreshPromise = (async () => {
+  const rotate = async () => {
+    if (token !== getStaffToken()) return sameStaffSession(token, getStaffToken());
     const response = await (window.serveFetch || fetch)(`${STAFF_API_BASE}/refresh`, {
       method: "POST",
       credentials: "include",
-      headers: { "X-Auth-Intent": "session-refresh" }
+      redirect: "error",
+      headers: { "X-Auth-Intent": "session-refresh", Authorization: `Bearer ${token}` }
     });
     const data = await response.json().catch(() => ({}));
     // A late refresh must never reinstate a revoked session or replace a newer login.
     if (token !== getStaffToken()) return false;
-    if (response.status === 401) {
+    if (response.status === 401 || data.code === "auth_refresh_disabled") {
       clearStaffToken();
       showStaffLoginView("Session expired. Please sign in again.");
+      // A blocked or missing cookie can leave the signed session active on
+      // the server. Surrender only this tab's session, with no refresh loop.
+      if (["AUTH_REFRESH_REJECTED", "AUTH_REFRESH_INVALID", "auth_refresh_disabled"].includes(data.code)) {
+        void finishStaffLogout(token, true);
+      }
       return false;
     }
     if (!response.ok || !data.token) return false;
     setStaffToken(data.token);
     return true;
-  })().catch(() => false).finally(() => {
-    staffRefreshPromise = null;
-  });
+  };
+  // A refresh credential can only be rotated once, even across two open tabs.
+  const locks = window.navigator?.locks;
+  staffRefreshPromise = (locks ? locks.request("staff-session-refresh", rotate) : rotate())
+    .catch(() => false).finally(() => {
+      staffRefreshPromise = null;
+    });
   return staffRefreshPromise;
 }
 
@@ -13115,6 +13127,7 @@ function setStaffOrdersLoading(message = "") {
 }
 
 function showStaffLoginView(message = "") {
+  staffWorkspaceToken = "";
   pendingStaffReads.clear();
   document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
   const loginWrap = $("#staffLoginWrap");
@@ -13142,6 +13155,7 @@ function showStaffLoginView(message = "") {
 }
 
 function showStaffDashboardView(staffUser = {}) {
+  staffWorkspaceToken = getStaffToken();
   const loginWrap = $("#staffLoginWrap");
   const dashboardWrap = $("#staffDashboardWrap");
   const hotelLabel = $("#staffSessionHotel");
@@ -13162,11 +13176,9 @@ function showStaffDashboardView(staffUser = {}) {
         if (STAFF_STATE.staffUser === resolvedStaffUser && JSON.stringify(next) !== JSON.stringify(featureConfig)) {
           window.location.reload();
         }
-      } catch (error) {
-        if (error.status === 401 && STAFF_STATE.staffUser === resolvedStaffUser) {
-          clearStaffToken();
-          showStaffLoginView("Session expired. Please sign in again.");
-        }
+      } catch {
+        // The request and refresh handlers end invalid sessions. A temporary
+        // refresh failure must leave the session available for the next check.
       }
     }, 30000);
   }
@@ -15481,15 +15493,20 @@ async function checkExistingStaffSession() {
 
   try {
     const result = await staffFetchJson(`${STAFF_API_BASE}/me`);
+    if (!sameStaffSession(token, getStaffToken())) {
+      showStaffLoginView("This tab’s session changed. Refresh to check the current sign-in.");
+      return false;
+    }
     startStaffWorkspace(result.staffUser || {});
     updateStaffSoundAlertToggle();
     updateStaffSoundVolumeControl();
     updateStaffBrowserAlertToggle();
     return true;
-  } catch (error) {
-    console.warn("Staff session invalid:", error);
-    clearStaffToken();
-    showStaffLoginView(error.code === "TASK8_TENANT_RESTRICTED" ? error.message : "Staff session expired. Please login again.");
+  } catch {
+    if (token === getStaffToken()) {
+      // Do not discard the only session reference on a network or service error.
+      showStaffLoginView("Could not check the session. Check your connection and refresh to retry.");
+    }
     return false;
   }
 }
@@ -15579,27 +15596,82 @@ function bindStaffLoginForm() {
   });
 }
 
+// Same-origin tabs share a token. Compare IDs for UI coordination only.
+// The server verifies the signature and owns every authorization decision.
+function sameStaffSession(left, right) {
+  if (!left || !right) return false;
+  if (left === right) return true;
+  try {
+    const id = token => JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).sid;
+    const current = id(left);
+    return !!current && current === id(right);
+  } catch {
+    return false;
+  }
+}
+
+async function requestStaffLogout(token) {
+  // Never refresh on logout. Keep the request alive if the tab navigates away.
+  const response = await (window.serveFetch || fetch)(`${STAFF_API_BASE}/logout`, {
+    method: "POST", credentials: "include", redirect: "error", keepalive: true,
+    headers: { Authorization: `Bearer ${token}`, "X-Auth-Intent": "session-logout" }
+  });
+  return response.ok && (await response.json()).success === true;
+}
+
+async function finishStaffLogout(token, expired = false) {
+  const submit = $("#staffLoginForm button[type=submit]");
+  if (submit) submit.disabled = true;
+  setStaffLoginStatus("Signing out…");
+  let confirmed = false;
+  try {
+    confirmed = await requestStaffLogout(token);
+  } catch {
+    // An interrupted response cannot confirm server-side revocation.
+  } finally {
+    if (submit) submit.disabled = false;
+  }
+  if (getStaffToken()) return;
+  if (confirmed) {
+    if (expired) setStaffLoginStatus("Session expired. Please sign in again.");
+    else showStaffLoginView("Logged out.");
+    return;
+  }
+  setStaffLoginStatus("Signed out locally. Server logout is unconfirmed. Check your connection and retry.", true);
+  const retry = document.createElement("button");
+  retry.type = "button";
+  retry.className = "staff-btn secondary";
+  retry.textContent = "Retry logout";
+  // Keep the retry only in this view. Never persist a pending bearer.
+  retry.addEventListener("click", () => {
+    if (!getStaffToken()) void finishStaffLogout(token, expired);
+  }, { once: true });
+  $("#staffLoginStatus")?.append(" ", retry);
+}
+
 function bindStaffLogout() {
   const button = $("#staffLogoutBtn");
   if (!button) return;
 
-  button.addEventListener("click", async () => {
-    stopStaffRealtimeUpdates();
-    try {
-      if (getStaffToken()) {
-        await staffFetchJson(`${STAFF_API_BASE}/logout`, {
-          method: "POST",
-          headers: { "X-Auth-Intent": "session-logout" }
-        });
-      }
-    } catch (error) {
-      console.warn("Staff logout revocation failed:", error);
-    } finally {
-      clearStaffToken();
-      const pinInput = $("#staffPinInput");
-      if (pinInput) pinInput.value = "";
-      showStaffLoginView("Logged out.");
+  if (!privateOwnerTab) window.addEventListener("storage", event => {
+    if (event.key !== STAFF_TOKEN_KEY || !staffWorkspaceToken) return;
+    if (!sameStaffSession(staffWorkspaceToken, getStaffToken())) {
+      showStaffLoginView("This tab’s session changed. Refresh to check the current sign-in.");
     }
+  });
+
+  button.addEventListener("click", async () => {
+    const token = getStaffToken();
+    if (!sameStaffSession(staffWorkspaceToken, token)) {
+      showStaffLoginView("This tab’s session changed. Refresh to check the current sign-in.");
+      return;
+    }
+    // Lock the dashboard first. A late refresh can no longer restore this token.
+    clearStaffToken();
+    const pinInput = $("#staffPinInput");
+    if (pinInput) pinInput.value = "";
+    showStaffLoginView("Signing out…");
+    await finishStaffLogout(token);
   });
 }
 
