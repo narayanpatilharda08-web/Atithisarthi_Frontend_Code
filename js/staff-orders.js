@@ -8832,6 +8832,9 @@ function showStaffRoomOperationsView(view = "home", { focus = true, historyMode 
     window.syncProfessionalRoomNavigation(safeView, { historyMode });
   }
 
+  // Reception can check in a guest while this tab is on another screen.
+  if (safeView === "service") renderStaffRoomServiceBookingOptions();
+
   if (safeView === "availability") {
     ensureStaffRoomOperationsDates();
     renderStaffRoomAvailabilityGrid();
@@ -9074,6 +9077,7 @@ async function loadStaffRoomOperations({ silent = false } = {}) {
       checkInDate: result.checkInDate || dates.checkInDate,
       checkOutDate: result.checkOutDate || dates.checkOutDate
     };
+    if (STAFF_STATE.roomOperationsView === "service") renderStaffRoomServiceBookingOptions();
     renderStaffRoomAvailabilityGrid();
   } catch (error) {
     console.error("Staff room operations load failed:", error);
@@ -14608,6 +14612,7 @@ async function loadStaffRooms({ silent = false } = {}) {
     STAFF_STATE.roomsLoaded = true;
     updateStaffViewTabCounts();
     if (silent && isStaffActionInProgress()) {
+      if (STAFF_STATE.roomOperationsView === "service") renderStaffRoomServiceBookingOptions();
       setStaffSectionLastUpdated("#staffRoomsLastUpdated", getStaffLastUpdatedLabel());
       return;
     }
