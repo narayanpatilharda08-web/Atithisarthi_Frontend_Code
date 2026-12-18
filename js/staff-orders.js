@@ -7791,7 +7791,7 @@ function buildStaffOrderCard(order = {}) {
   const itemSummary = getStaffOrderItemSummary(order);
   const elapsedLabel = formatStaffElapsedTime(order.createdAt);
   const isExpanded = STAFF_STATE.expandedOrderIds.has(String(orderId));
-  const canManageBilling = canViewFinancials && (isStaffOwnerSession() || !getStaffOrderRoomServiceMeta(order).chargeToRoom);
+  const canManageBilling = !paymentExceptionMeta.visible && canViewFinancials && (isStaffOwnerSession() || !getStaffOrderRoomServiceMeta(order).chargeToRoom);
   const markBilledDisabled =
     !orderId || normalizeStatus(billingStatus) === "billed" ? "disabled" : "";
   const markPaidDisabled =
@@ -7907,7 +7907,7 @@ function buildStaffOrderCard(order = {}) {
             ${addMoreItemsButton}
             ${billingActionButtons}
             ${
-              canViewFinancials
+              canViewFinancials && (!paymentExceptionMeta.visible || order.billNumber)
                 ? `<button class="staff-btn secondary" type="button" data-staff-view-bill data-order-id="${safeOrderId}">View Bill</button>`
                 : ""
             }
