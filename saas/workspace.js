@@ -849,6 +849,109 @@
       }
     },{note:tenant.displayName+" · "+tenant.propertySlug+" — "+help,submit:"Review change"});
   }
+  // Only touched overrides are submitted, so untouched customisations stay intact.
+  function websiteAppearance(section, saved, changes) {
+    const fields={
+      "typography.preset": [
+        "default",
+        "system"
+      ],
+      "layout.containerPreset": [
+        "default",
+        "compact",
+        "wide"
+      ],
+      "buttons.preset": [
+        "default",
+        "solid",
+        "crisp"
+      ],
+      "radius.base": "px",
+      "radius.small": "px",
+      "loadingScreen.logoPrimaryText": 40,
+      "loadingScreen.logoSecondaryText": 80,
+      "loadingScreen.tagline": 160,
+      "loadingScreen.backgroundColor": "color",
+      "loadingScreen.accentColor": "color",
+      "loadingScreen.textColor": "color",
+      "aiAssistant.enabled": "boolean",
+      "aiAssistant.title": 160,
+      "aiAssistant.intro": 320,
+      "aiAssistant.tone": [
+        "default",
+        "friendly",
+        "formal"
+      ],
+      "aiAssistant.examplePrompt": 160,
+      "content.navLabels.about": 80,
+      "content.navLabels.menu": 80,
+      "content.navLabels.rooms": 80,
+      "content.navLabels.gallery": 80,
+      "content.navLabels.events": 80,
+      "content.navLabels.testimonials": 80,
+      "content.navLabels.contact": 80,
+      "content.navLabels.reservation": 80,
+      "content.menuCategories.starters": 80,
+      "content.menuCategories.mains": 80,
+      "content.menuCategories.desserts": 80,
+      "content.menuCategories.drinks": 80,
+      "content.menuSection.eyebrow": 320,
+      "content.menuSection.title": 320,
+      "content.menuSection.subtitle": 320,
+      "content.menuSection.fullEyebrow": 320,
+      "content.menuSection.fullTitle": 320,
+      "content.menuSection.fullSubtitle": 320,
+      "content.menuSection.viewFullMenu": 320,
+      "content.ctaLabels.heroPrimary": 160,
+      "content.ctaLabels.heroReservation": 160,
+      "content.ctaLabels.aboutReservation": 160,
+      "content.ctaLabels.cartButton": 160,
+      "content.ctaLabels.menuScrollHint": 160,
+      "content.ctaLabels.loadMore": 160,
+      "content.ctaLabels.loadMoreHint": 160,
+      "content.footerLabels.exploreHeading": 160,
+      "content.footerLabels.about": 160,
+      "content.footerLabels.menu": 160,
+      "content.footerLabels.gallery": 160,
+      "content.footerLabels.events": 160,
+      "content.footerLabels.reviews": 160,
+      "content.footerLabels.reservationsHeading": 160,
+      "content.footerLabels.bookTable": 160,
+      "content.footerLabels.privateDining": 160,
+      "content.footerLabels.contact": 160,
+      "content.footerLabels.openingHoursHeading": 160,
+      "content.footerLabels.findUsHeading": 160,
+      "content.footerLabels.copyrightSuffix": 160
+    };
+    const titles = { typography:"Type, buttons & layout",layout:"Type, buttons & layout",buttons:"Type, buttons & layout",radius:"Type, buttons & layout",
+      aiAssistant:"Website assistant",loadingScreen:"Loading screen",navLabels:"Navigation links",
+      menuSection:"Menu headings",menuCategories:"Menu categories",ctaLabels:"Buttons & hints",footerLabels:"Footer links"};
+    const groups=new Map();
+    for (const [key,kind] of Object.entries(fields)) {
+      const [,group,name]=key.match(/(?:^|\.)([^.]+)\.([^.]+)$/);
+      const title=titles[group];
+      if (!groups.has(title)) {
+        const box=el("details",null,"appearance-group"), area=el("div",null,"form-grid");
+        box.append(el("summary",title),area);section.append(box);groups.set(title,area);
+      }
+      const current=saved?.[key], choices=Array.isArray(kind);
+      const label=C.label((name==="preset" ? group : group==="radius" ? name+" corner radius" : name).replace(/([A-Z])/g," $1"));
+      const spec={name:key,label};
+      let value=current;
+      if (choices) {spec.options=kind;value=kind.includes(current)?current:kind[0];}
+      else if (kind==="boolean") {spec.type="checkbox";value=current!==false;}
+      else if (kind==="color") {spec.type="color";value=/^#[0-9a-f]{6}$/i.test(current)?current:"#ffffff";}
+      else if (kind==="px") {spec.type="number";spec.max=99;spec.hint="Pixels";value=/^[0-9]{1,2}px$/.test(current)?parseInt(current,10):"";}
+      else {spec.maxLength=kind;spec.placeholder="Use default";if (kind>160) spec.type="textarea";}
+      const control=field(groups.get(title),spec,value);
+      const update=()=>{
+        if (kind==="px" && control.value==="") delete changes[key];
+        else changes[key]=kind==="boolean" ? control.checked : kind==="px" ? control.value+"px" : control.value.trim();
+      };
+      control.addEventListener("input",update);
+      control.addEventListener("change",update);
+    }
+  }
   function goLive() { return businessPanel(false); }
   function website() { return businessPanel(true); }
   async function businessPanel(web) {
@@ -919,8 +1022,8 @@
     }
     field(grid,{name:"layout",label:"Hero layout",options:["default","split","stacked"]},config.layout || "default");
     const palette=el("div",null,"site-palette"), colors={};
-    for (const [key,label,base] of [["primary","Primary","#70452b"],["primaryLight","Light","#dcb388"],["primaryDark","Dark","#432818"],
-      ["background","Background","#fffaf2"],["backgroundAlt","Contrast","#f5eadc"],["text","Text","#261e16"],["textMuted","Secondary","#796655"]]) {
+    for (const [key,label,base] of [["primary","Primary","#c9a84c"],["primaryLight","Light","#e8d08a"],["primaryDark","Dark","#a07830"],
+      ["background","Background","#fbf8f3"],["backgroundAlt","Contrast","#f3ede3"],["text","Text","#333333"],["textMuted","Secondary","#6b6b6b"]]) {
       const saved=config.colors?.[key], valid=/^#[0-9a-f]{6}$/i.test(saved);
       const pick=field(palette,{name:key,label,type:"color"},valid?saved:base);
       pick.oninput=()=>{colors[key]=pick.value;};
@@ -943,7 +1046,7 @@
         row.append(label);
         for (const dir of [-1,1]) {
           const move=button(dir<0?"↑":"↓",()=>{
-            order.splice(i,1); order.splice(i+dir,0,key); renderOrder(key);
+            order.splice(i,1); order.splice(i+dir,0,key); renderOrder(key); reflect();
           },"secondary small");
           move.setAttribute("aria-label","Move "+labels[key]+(dir<0?" up":" down"));
           move.disabled=!supported || i+dir<0 || i+dir>=order.length;
@@ -954,11 +1057,33 @@
       if (focus) checks[focus].focus();
     }
     renderOrder();
+    const preview=el("section",null,"site-preview"), sample=el("div",null,"site-sample");
+    preview.append(el("small","HOMEPAGE LAYOUT PREVIEW"),sample);
+    function reflect() {
+      const text=key=>grid.querySelector('[name="'+key+'"]').value.trim();
+      const color=key=>palette.querySelector('[name="'+key+'"]').value;
+      sample.style.background=color("background");sample.style.color=color("text");
+      const heading=el("strong",text("brand") || tenant.displayName);
+      heading.style.color=color("primary");
+      sample.replaceChildren(heading,el("span",text("headline") || text("tagline")));
+      const links=el("div");
+      for (const key of order) if (checks[key]?.checked) links.append(el("span",
+        options["content.navLabels."+key] || config.options?.["content.navLabels."+key] || labels[key]));
+      sample.append(links);
+    }
+    const options={};
+    const advanced=el("div");
+    websiteAppearance(advanced,config.options,options);
+    form.addEventListener("input",reflect);
     const save=el("button","Save website","button");save.type="submit";
-    form.append(grid,el("h3","Theme colours"),palette,el("h3","Section order & visibility"),rows,save);
+    const saveRow=el("div",null,"button-row");saveRow.append(save);
+    if (config.canRestore) saveRow.append(button("Restore previous website",()=>releaseRequest(tenant,
+      "Restore previous website","Undo the last saved homepage for this property. This consumes its restore point and clears private review.",{action:"restore"})));
+    form.append(grid,el("h3","Theme colours"),palette,preview,el("h3","Section order & visibility"),rows,advanced,saveRow);
+    reflect();
     form.onsubmit=event=>{
       event.preventDefault();
-      const site={colors,sections:{order}};
+      const site={colors,options,sections:{order}};
       for (const key of ["brand","tagline","headline","layout"]) site[key]=form.elements.namedItem(key).value.trim();
       for (const key of order) site.sections[key]=checks[key].checked;
       releaseRequest(tenant,"Save website",live?"Update the public homepage.":"Save the private homepage and clear any prior readiness review.",{action:"website",site});

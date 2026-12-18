@@ -540,7 +540,7 @@ function normalizeTheme(rawTheme) {
   const contentSource = isPlainObject(rawTheme.content) ? rawTheme.content : {};
   const navLabels = normalizeThemeTextGroup(
     contentSource.navLabels,
-    ["about", "menu", "gallery", "events", "testimonials", "contact", "reservation"],
+    ["about", "menu", "rooms", "gallery", "events", "testimonials", "contact", "reservation"],
     80
   );
   const menuCategories = normalizeThemeTextGroup(
