@@ -13612,12 +13612,15 @@ function renderStaffPaymentGateway(gateway = {}) {
   const active = gateway.status === "ACTIVE";
   const values = {
     "#staffGatewayConfiguredValue": configured ? "Configured" : "Not configured",
-    "#staffGatewayRoutingValue": usingPropertyGateway ? "Per-property Razorpay" : "Legacy global gateway",
+    "#staffGatewayRoutingValue": usingPropertyGateway ? "Per-property Razorpay" :
+      !configured && gateway.explicitPolicyRequired ? "Not configured" : "Legacy global gateway",
     "#staffGatewayModeValue": gateway.mode || "TEST",
     "#staffGatewayKeyValue": gateway.keyIdMasked || "Not saved",
     "#staffGatewayMerchantValue": gateway.merchantRef || "Not assigned",
     "#staffGatewayCredentialValue": gateway.credentialRef || "Not assigned",
-    "#staffGatewayWebhookValue": gateway.webhookPath || "Available after configuration",
+    "#staffGatewayWebhookValue": gateway.webhookPath
+      ? new URL(gateway.webhookPath, new URL(STAFF_API_BASE, window.location.origin)).href
+      : "Available after configuration",
     "#staffGatewayFeatureValue": gateway.perHotelFeatureEnabled ? "Enabled on server" : "Not enabled on server",
     "#staffGatewayPolicyDefaultValue": gateway.explicitPolicyRequired
       ? "Fail closed until explicitly configured"
@@ -13628,6 +13631,10 @@ function renderStaffPaymentGateway(gateway = {}) {
     if (element) element.textContent = value;
   });
 
+  const saved = $("#staffGatewaySavedTestBtn");
+  if (saved) saved.hidden = !(active && usingPropertyGateway && gateway.mode === "TEST" && gateway.perHotelFeatureEnabled);
+  const savedStatus = $("#staffGatewaySavedTestStatus");
+  if (savedStatus) savedStatus.hidden = true;
   const cutoverButton = $("#staffGatewayCutoverBtn");
   if (cutoverButton) {
     cutoverButton.hidden = !configured || usingPropertyGateway;
@@ -13649,8 +13656,31 @@ function renderStaffPaymentGateway(gateway = {}) {
         ? "The server rollout flag is enabled. Cutover remains an explicit owner action."
       : "Credentials can be staged, but cutover is locked until the Railway feature flag is enabled and deployed.";
   }
-  const saveButton = $("#staffGatewaySaveBtn");
-  if (saveButton) saveButton.textContent = configured ? "Replace Credentials" : "Save TEST Credentials";
+  const liveChoice = $("#staffGatewayLiveChoice");
+  const liveInput = $("#staffGatewayLiveInput");
+  if (liveChoice && liveInput) {
+    liveChoice.hidden = !(gateway.liveConfigurationAllowed && usingPropertyGateway && active && gateway.mode === "TEST");
+    liveInput.checked = false;
+    clearStaffGatewaySecretInputs();
+    $("#staffGatewayKeyIdInput").value = "";
+  }
+  updateGatewayEntryMode();
+}
+
+function gatewayEntryMode() {
+  const gateway = STAFF_STATE.paymentGateway;
+  return gateway?.liveConfigurationAllowed && (gateway.mode === "LIVE" ||
+    ($("#staffGatewayLiveChoice")?.hidden === false && $("#staffGatewayLiveInput")?.checked)) ? "LIVE" : "TEST";
+}
+
+function updateGatewayEntryMode() {
+  const mode = gatewayEntryMode();
+  const replacing = STAFF_STATE.paymentGateway?.configured && STAFF_STATE.paymentGateway.mode === mode;
+  $("#staffGatewayEntryMode").textContent = "Razorpay " + mode + " mode";
+  $("#staffGatewayIdLabel").textContent = mode + " key ID";
+  $("#staffGatewaySecretLabel").textContent = mode + " key secret";
+  $("#staffGatewayKeyIdInput").placeholder = "rzp_" + mode.toLowerCase() + "_...";
+  $("#staffGatewaySaveBtn").textContent = replacing ? "Replace Credentials" : "Save " + mode + " Credentials";
 }
 
 async function loadStaffPaymentGateway({ announce = false } = {}) {
@@ -13671,7 +13701,7 @@ async function loadStaffPaymentGateway({ announce = false } = {}) {
 function getStaffGatewayCredentialPayload({ includeWebhook = false } = {}) {
   const payload = {
     provider: "razorpay",
-    mode: "TEST",
+    mode: gatewayEntryMode(),
     keyId: $("#staffGatewayKeyIdInput")?.value.trim() || "",
     keySecret: $("#staffGatewayKeySecretInput")?.value || ""
   };
@@ -13688,15 +13718,15 @@ async function testStaffGatewayConnection() {
   try {
     setStaffFormDisabled(form, true);
     if (button) button.textContent = "Testing...";
-    setStaffGatewayStatusMessage("Checking Razorpay TEST authentication...", "muted");
+    setStaffGatewayStatusMessage("Checking Razorpay " + payload.mode + " authentication...", "muted");
     await staffFetchJson(`${STAFF_API_BASE}/payment-gateway/test-connection`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
     });
-    setStaffGatewayStatusMessage("TEST credentials authenticated successfully. No payment was created.", "success");
+    setStaffGatewayStatusMessage(payload.mode + " credentials authenticated successfully. No payment was created.", "success");
   } catch (error) {
-    setStaffGatewayStatusMessage(error.message || "TEST credential check failed.", "error");
+    setStaffGatewayStatusMessage(error.message || "Credential check failed.", "error");
   } finally {
     payload.keySecret = "";
     clearStaffGatewaySecretInputs();
@@ -13710,17 +13740,19 @@ async function saveStaffGatewayCredentials(event) {
   const form = event.currentTarget;
   const button = $("#staffGatewaySaveBtn");
   const payload = getStaffGatewayCredentialPayload({ includeWebhook: true });
-  const replacing = STAFF_STATE.paymentGateway?.configured === true;
-  if (replacing && !window.confirm(
-    "Replace the active TEST credential version? Existing PaymentIntents will remain bound to the historical version."
-  )) {
+  const live = payload.mode === "LIVE";
+  const replacing = STAFF_STATE.paymentGateway?.configured && STAFF_STATE.paymentGateway.mode === payload.mode;
+  if ((live || replacing) && !window.confirm(live
+    ? "Confirm this property's LIVE account and bank details. Keep online payment off until the LIVE webhook is verified. Continue?"
+    : "Replace the active TEST credential version? Existing payments retain their original credential.")) {
     clearStaffGatewaySecretInputs();
     return;
   }
   try {
     setStaffFormDisabled(form, true);
+    if (live) payload.confirmLive = true;
     if (button) button.textContent = replacing ? "Replacing..." : "Saving...";
-    setStaffGatewayStatusMessage("Validating and storing write-only TEST credentials...", "muted");
+    setStaffGatewayStatusMessage("Validating and storing write-only " + payload.mode + " credentials...", "muted");
     const result = await staffFetchJson(`${STAFF_API_BASE}/payment-gateway`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -13733,7 +13765,8 @@ async function saveStaffGatewayCredentials(event) {
     setStaffGatewayStatusMessage(
       replacing
         ? "Credential rotation completed. Existing payments keep their original credential binding."
-        : "TEST credentials saved. Payment routing was not changed.",
+        : live ? "LIVE credentials saved. Configure the LIVE webhook before enabling online payment."
+          : "TEST credentials saved. Payment routing was not changed.",
       "success"
     );
   } catch (error) {
@@ -13743,7 +13776,7 @@ async function saveStaffGatewayCredentials(event) {
     payload.webhookSecret = "";
     clearStaffGatewaySecretInputs();
     setStaffFormDisabled(form, false);
-    if (button) button.textContent = replacing ? "Replace Credentials" : "Save TEST Credentials";
+    updateGatewayEntryMode();
   }
 }
 
@@ -13789,7 +13822,34 @@ async function changeStaffGatewayEnabled() {
   }
 }
 
+async function testSavedPropertyGateway(event) {
+  const button = event.currentTarget;
+  const status = $("#staffGatewaySavedTestStatus");
+  if (button.disabled || !status) return;
+  button.disabled = true;
+  status.hidden = false;
+  status.textContent = "Checking this property's Razorpay TEST account…";
+  try {
+    const result = await staffFetchJson(`${STAFF_API_BASE}/payment-gateway/test-connection`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ useSavedTestAccount: true })
+    });
+    if (result.mode !== "TEST" || result.success !== true) throw new Error("Connection could not be verified.");
+    status.textContent = "Razorpay accepted this property's TEST credentials. Check payment capture and webhook delivery separately.";
+  } catch (error) {
+    status.textContent = error.message || "TEST connection failed. Refresh Status and try again.";
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function bindStaffPaymentGatewayControls() {
+  $("#staffGatewayLiveInput")?.addEventListener("change", () => {
+    clearStaffGatewaySecretInputs();
+    $("#staffGatewayKeyIdInput").value = "";
+    updateGatewayEntryMode();
+  });
+  $("#staffGatewaySavedTestBtn")?.addEventListener("click", testSavedPropertyGateway);
   const form = $("#staffGatewayCredentialsForm");
   if (form && form.dataset.boundSubmit !== "true") {
     form.addEventListener("submit", saveStaffGatewayCredentials);

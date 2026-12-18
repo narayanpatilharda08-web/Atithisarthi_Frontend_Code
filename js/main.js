@@ -5073,6 +5073,8 @@ function initMenuAndCart() {
   let pendingMenuGridFocusSelectors = [];
   let paymentGatewayScriptPromise = null;
   let paymentGatewayIdempotencyKey = "";
+  let paymentGatewayDraft = "";
+  let paymentGatewayBusy = false;
   const MENU_ASSISTANT_STATE = {
     loading: false,
     open: false,
@@ -6837,6 +6839,11 @@ function initMenuAndCart() {
   }
 
   async function initPaymentGatewayDraft(initPayload) {
+    const draft = JSON.stringify(initPayload);
+    if (draft !== paymentGatewayDraft) {
+      paymentGatewayDraft = draft;
+      paymentGatewayIdempotencyKey = "";
+    }
     paymentGatewayIdempotencyKey ||= crypto.randomUUID?.() ||
       `payment-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     return postJSON("/api/payments/init", initPayload, {
@@ -6913,16 +6920,12 @@ function initMenuAndCart() {
       return false;
     }
 
-    if (result.orderUpdated) {
-      return true;
-    }
-
     const updateReason = String(result.orderUpdateReason || "").trim().toLowerCase();
     const payment = result.payment && typeof result.payment === "object" ? result.payment : {};
 
     return (
-      ["already_paid_by_other_request", "already_paid_same_payment", "captured_and_bound"].includes(updateReason) &&
-      (payment.verified === true || payment.captured === true)
+      result.success === true && payment.captured === true && payment.status === "captured" &&
+      ["already_paid_by_other_request", "already_paid_same_payment", "captured_and_bound"].includes(updateReason)
     );
   }
 
@@ -6941,17 +6944,17 @@ function initMenuAndCart() {
         "https://checkout.razorpay.com/v1/checkout.js";
       let script = document.querySelector('script[data-payment-gateway="razorpay"]');
 
-      const handleLoad = () => {
-        if (window.Razorpay) {
-          resolve(window.Razorpay);
-          return;
-        }
-
-        reject(new Error("Payment gateway checkout did not load correctly."));
-      };
       const handleError = () => {
+        window.clearTimeout(timer);
+        script?.remove();
         paymentGatewayScriptPromise = null;
-        reject(new Error("Unable to load payment gateway checkout."));
+        reject(new Error("Unable to load payment checkout. Check your connection and try again."));
+      };
+      const timer = window.setTimeout(handleError, 20000);
+      const handleLoad = () => {
+        window.clearTimeout(timer);
+        if (window.Razorpay) resolve(window.Razorpay);
+        else handleError();
       };
 
       if (!script) {
@@ -7025,6 +7028,7 @@ function initMenuAndCart() {
         currency: payment.currency || "INR",
         name: getActiveHotelName() || "Hotel",
         description: "Food order payment",
+        retry: { enabled: false },
         order_id: gatewayOrderId,
         prefill: {
           name: customerName,
@@ -7041,6 +7045,7 @@ function initMenuAndCart() {
         },
         modal: {
           ondismiss: async () => {
+            if (checkoutSettled) return;
             const reconcileResult = await reconcilePaymentGatewayOrder({
               order,
               gatewayOrderId,
@@ -7055,6 +7060,10 @@ function initMenuAndCart() {
               return;
             }
 
+            if (!reconcileResult || reconcileResult.payment?.status === "authorized") {
+              rejectOnce(new Error("Payment status is unconfirmed. Check with the hotel before paying again."));
+              return;
+            }
             rejectOnce(new Error("Payment was cancelled."), {
               order,
               gatewayOrderId,
@@ -7144,15 +7153,18 @@ function initMenuAndCart() {
     const initResult = await initPaymentGatewayDraft(initPayload);
     const linkedOrder = initResult?.order || null;
 
-    if (!initResult?.orderLinked || !linkedOrder?.id) {
-      throw new Error(
-        "Secure payment could not prepare the order. Please use COD or Google Pay / UPI."
-      );
+    if (initResult?.pending || initResult?.requiresReconciliation || !initResult?.orderLinked || !linkedOrder?.id) {
+      throw new Error("Payment status is pending. Do not pay again. Contact the hotel to confirm your order.");
     }
 
-    const RazorpayCheckout = await loadPaymentGatewayScript();
-    const checkoutResult = await openPaymentGatewayCheckout({
-      RazorpayCheckout,
+    const alreadyPaid = initResult.idempotent && linkedOrder.payment_status === "paid";
+    const checkoutResult = alreadyPaid ? {
+      verifyResult: await reconcilePaymentGatewayOrder({
+        order: linkedOrder, gatewayOrderId: initResult.payment.gatewayOrderId,
+        paymentIntentId: initResult.paymentIntentId
+      })
+    } : await openPaymentGatewayCheckout({
+      RazorpayCheckout: await loadPaymentGatewayScript(),
       payment: initResult.payment,
       order: linkedOrder,
       customerName,
@@ -7166,11 +7178,12 @@ function initMenuAndCart() {
 
     if (!isPaidGatewayOrderResult(checkoutResult?.verifyResult)) {
       throw new Error(
-        "Payment was verified, but the order could not be marked paid. Please contact the hotel."
+        "Payment could not be confirmed. Do not pay again. Contact the hotel to check this order."
       );
     }
 
     paymentGatewayIdempotencyKey = "";
+    paymentGatewayDraft = "";
 
     CART = [];
     saveCart();
@@ -8017,6 +8030,7 @@ function initMenuAndCart() {
 
 async function handleCheckoutSubmit(e) {
   e.preventDefault();
+  if (paymentGatewayBusy) return;
 
   if (!isCustomerOrderingEnabled()) {
     HotelOrderingUnavailableModal.open();
@@ -8113,6 +8127,8 @@ async function handleCheckoutSubmit(e) {
   }
 
   if (paymentMethod === "ONLINE_GATEWAY") {
+    paymentGatewayBusy = true;
+    checkoutForm?.setAttribute("aria-busy", "true");
     try {
       await handlePaymentGatewayCheckout({
         normalizedCart,
@@ -8134,8 +8150,10 @@ async function handleCheckoutSubmit(e) {
         HotelOrderingUnavailableModal.open(error.response?.ordering || null);
         return;
       }
-      console.error("Secure payment checkout failed:", error);
-      showToast(error.message || "Secure payment failed. Please use COD or Google Pay / UPI.");
+      showToast(error.message || "Check your payment status with the hotel before paying again.");
+    } finally {
+      paymentGatewayBusy = false;
+      checkoutForm?.removeAttribute("aria-busy");
     }
     return;
   }

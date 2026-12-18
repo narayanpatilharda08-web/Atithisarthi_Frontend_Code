@@ -11005,7 +11005,7 @@ Streamline operations, delight customers, and grow your business with confidence
           <div>
             <p class="staff-kicker">Owner-only settings</p>
             <h3>Razorpay Payment Gateway</h3>
-            <p class="staff-section-copy">Stage this property's own Razorpay TEST account. Credentials are write-only and are never shown again after submission.</p>
+            <p class="staff-section-copy">Use this property's own Razorpay account. Credentials are write-only and are never shown again after submission.</p>
           </div>
           <button id="staffGatewayRefreshBtn" class="staff-btn secondary" type="button">Refresh Status</button>
         </div>
@@ -11017,25 +11017,29 @@ Streamline operations, delight customers, and grow your business with confidence
           <article><span>Public key</span><strong id="staffGatewayKeyValue">Not saved</strong></article>
           <article><span>Merchant binding</span><strong id="staffGatewayMerchantValue">Not assigned</strong></article>
           <article><span>Credential version</span><strong id="staffGatewayCredentialValue">Not assigned</strong></article>
-          <article class="is-wide"><span>Webhook path</span><strong id="staffGatewayWebhookValue">Available after configuration</strong></article>
+          <article class="is-wide"><span>Webhook URL</span><strong id="staffGatewayWebhookValue" style="overflow-wrap:anywhere">Available after configuration</strong></article>
           <article class="is-wide"><span>Rollout flag</span><strong id="staffGatewayFeatureValue">Checking...</strong></article>
           <article class="is-wide"><span>Unconfigured-property default</span><strong id="staffGatewayPolicyDefaultValue">Checking...</strong></article>
         </div>
 
         <p id="staffGatewayRolloutHint" class="staff-gateway-notice">Credentials may be staged without changing payment routing.</p>
+        <p class="staff-hint">In the matching Razorpay mode, add this property's webhook URL with the same webhook secret. Select payment.authorized, payment.captured, payment.failed and order.paid. Check delivery in Razorpay after checkout.</p>
+        <button id="staffGatewaySavedTestBtn" class="staff-btn secondary" type="button" hidden>Test saved connection</button>
+        <p id="staffGatewaySavedTestStatus" role="status" aria-live="polite" hidden></p>
 
         <form id="staffGatewayCredentialsForm" class="staff-form staff-gateway-form" autocomplete="off">
           <div>
-            <p class="staff-kicker">Razorpay Test Mode</p>
+            <p id="staffGatewayEntryMode" class="staff-kicker">Razorpay TEST mode</p>
             <h4>Write-only credentials</h4>
-            <p>Use the TEST key ID, full TEST key secret, and a dedicated webhook secret. Never paste these secrets into chat.</p>
+            <p>Use a matching key pair and a dedicated webhook secret. Never paste these secrets into chat.</p>
           </div>
+          <label id="staffGatewayLiveChoice" hidden><input id="staffGatewayLiveInput" type="checkbox" /> Set up LIVE keys after approval. Keep Secure Online Payment off until the new webhook is ready.</label>
           <label class="staff-field">
-            <span class="staff-label">TEST key ID</span>
+            <span class="staff-label" id="staffGatewayIdLabel">TEST key ID</span>
             <input id="staffGatewayKeyIdInput" class="staff-input" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="rzp_test_..." required minlength="10" maxlength="160" />
           </label>
           <label class="staff-field">
-            <span class="staff-label">TEST key secret</span>
+            <span class="staff-label" id="staffGatewaySecretLabel">TEST key secret</span>
             <input id="staffGatewayKeySecretInput" class="staff-input" type="password" autocomplete="new-password" spellcheck="false" required minlength="8" maxlength="500" />
           </label>
           <label class="staff-field">
