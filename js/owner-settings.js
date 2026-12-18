@@ -244,38 +244,56 @@
       });
     };
   }
-  async function devices(current){
+  async function devices(current,initial=false){
     const box=node("div",null,"os-billing");body.append(box);
     box.append(node("h3","Active sessions"),node("p","Loading sessions…"));
     try{
-      const {sessions}=await api("/sessions");if(generation!==current)return;
+      const {sessions,sessionsOnly}=await api("/sessions");if(generation!==current)return;
+      const active=sessions.filter(v=>v.active);
       box.lastChild.remove();
-      const stamp=value=>new Date(value).toLocaleString();
-      async function revoke(action,id){
-        if(busy||!confirm(action==="all"?"Sign out on all devices, including this one?":"Sign out this device?"))return;
+      if(initial&&!sessionsOnly){pinForm(false);body.append(box);}
+      const stamp=value=>new Date(value).toLocaleString(undefined,{
+        day:"numeric",month:"short",year:"numeric",hour:"numeric",minute:"2-digit",second:"2-digit",timeZoneName:"short"
+      });
+      async function revoke(action,session){
+        if(busy)return;
+        const prompt=action==="all"?"Sign out on all devices, including this one?":
+          "Sign out the session started "+stamp(session.started)+"? Other sessions will stay signed in.";
+        if(!confirm(prompt))return;
         busy=true;note("Signing out…");
         try{
-          await api("/sessions",post({action,id}));if(generation!==current)return;
+          await api("/sessions",post({action,id:session?.id}));if(generation!==current)return;
           if(action==="all")return signedOut("Signed out on all devices.");
-          box.remove();note("Device signed out.");await devices(current);
-        }catch(e){if(current===generation)note(e.message,true);}
-        finally{if(generation===current)busy=false;}
+          box.remove();note("Selected session signed out.");await devices(current);
+        }catch(e){
+          if(current!==generation)return;
+          if(e.status===404){box.remove();await devices(current);}
+          if(current===generation)note(e.message,true);
+        }finally{if(generation===current)busy=false;}
       }
-      for(const session of sessions.filter(v=>v.active)){
+      for(const [index,session] of active.entries()){
         const row=node("div",null,"os-session"),copy=node("div");
-        copy.append(node("strong",session.current?"This device":"Other device"),node("small","Signed in "+stamp(session.started)),
+        copy.id="ownerSession"+index;
+        copy.append(node("strong",session.current?"This session":"Other session"),node("small","Signed in "+stamp(session.started)),
           node("small","Last active "+stamp(session.lastSeen||session.started)));
-        row.append(copy,session.current?button("Sign out",()=>{if(!busy){dialog.close();get("staffLogoutBtn").click();}}):
-          button("Revoke",()=>revoke("revoke",session.id)));
-        box.append(row);
+        const action=session.current?button("Sign out",()=>{if(!busy){dialog.close();get("staffLogoutBtn").click();}}):
+          button(sessionsOnly?"Sign out":"Revoke",()=>revoke("revoke",session));
+        action.setAttribute("aria-describedby",copy.id);
+        row.append(copy,action);box.append(row);
       }
+      if(sessionsOnly)return;
       box.append(button("Sign out all devices",()=>revoke("all")));
       const details=node("details");details.append(node("summary","Recent sign-ins"));
       for(const s of sessions.slice(0,15))details.append(node("p",stamp(s.started)+" · "+(s.active?"Active":"Ended")));
       box.append(details);
-    }catch(e){if(current===generation)box.lastChild.textContent=e.message;}
+    }catch(e){
+      if(current!==generation)return;
+      box.replaceChildren(node("h3","Active sessions"),node("p",e.message),button("Retry",()=>{
+        if(!busy){box.remove();devices(current,initial);}
+      }));
+    }
   }
-  get("ownerSecurityBtn").onclick=()=>{const current=start("Account security");pinForm(false);devices(current);};
+  get("ownerSecurityBtn").onclick=()=>devices(start("Account security"),true);
   // The branded login replaces the fallback form during startup.
   function attachRecovery(){
     let forgot=get("forgotOwnerPin");
