@@ -13947,8 +13947,10 @@ function bindPaymentReview() {
     for (const p of data.payments) {
       const card = document.createElement("article");
       card.append(text("span",(p.order ? "Order #" + p.order : "Unlinked attempt") + " · " + new Date(p.createdAt).toLocaleString()),
-        text("strong",amount(p.amountMinor) + " · " + p.status),
+        text("strong",amount(p.amountMinor) + " · " + (p.closedAt ? "Closed · unpaid TEST" : p.status)),
         text("p","Refunded " + amount(p.refundedMinor) + " · Settlement " + (p.settlement || "unverified")));
+      if (p.closedAt) card.append(text("p","Closed in ServeHotels on "+new Date(p.closedAt).toLocaleString()+
+        ". Original checkout remains unpaid. No payment or refund was made."));
       if (p.needsReview) card.append(text("p","Review required"));
       for (const r of p.refunds) card.append(text("p",amount(r.amountMinor) + " · " + r.status + " · " + r.reason.replaceAll("_"," ")));
       const actions = text("div","","staff-actions");
@@ -13959,6 +13961,32 @@ function bindPaymentReview() {
         if (p.status !== "PAID" && !window.confirm("Apply verified "+mode+" payment evidence for #" + p.order + " to the order and kitchen?")) return;
         void run(state.offset,"reconcile",{intentId:p.intentId});
       }));
+      if (p.canCloseTest && data.mode==="TEST" && !p.closedAt) {
+        const close=text("form","","staff-form");
+        close.hidden=true;
+        close.autocomplete="off";
+        const label=text("label","Current owner PIN","staff-field");
+        const pin=document.createElement("input");
+        pin.type="password";pin.inputMode="numeric";pin.required=true;pin.className="staff-input";
+        pin.autocomplete="off";pin.pattern="[0-9]{4,12}";pin.maxLength=12;
+        label.append(pin);
+        const confirm=text("button","Confirm TEST closure","staff-btn");
+        confirm.type="submit";
+        close.append(text("strong","Close unpaid TEST #"+p.order+" · "+amount(p.amountMinor)),
+          text("p","Only unused TEST checkouts can be closed. This permanently blocks checkout in ServeHotels. The original order and Razorpay history stay unchanged. No money moves."),
+          label,confirm,button("Cancel",()=>{close.reset();close.hidden=true;}));
+        close.addEventListener("submit",e=>{
+          e.preventDefault();
+          if(close.hidden || panel.reviewState!==state || state.session!==STAFF_STATE.staffUser ||
+             !getStaffToken() || !close.reportValidity() || load.disabled)return;
+          const currentPin=pin.value;
+          close.reset();close.hidden=true;
+          void run(state.offset,"close-test",{intentId:p.intentId,orderId:String(p.order),
+            amountMinor:p.amountMinor,confirmCloseTest:true,currentPin});
+        });
+        actions.append(button("Close unpaid TEST",()=>{closeRefund();close.hidden=false;pin.focus();}));
+        card.append(close);
+      }
       if(p.canCompare){
         const compare=text("form","","staff-form");
         compare.autocomplete="off";
