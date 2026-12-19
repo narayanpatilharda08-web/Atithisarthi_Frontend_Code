@@ -719,6 +719,7 @@
       state.selected.subscription?.contractId===subscription.contractId;
     actions.append(button("Preview two terms",()=>actionForm("Preview subscription and renewal",[
       {name:"planVersionId",label:"Plan including tax",required:true,wide:true,options:choices,default:choices[0][0]},
+      {name:"includePrivateReview",type:"checkbox",label:"Also rehearse suspension, reactivation and website review with a temporary hostname. No public access or DNS changes.",wide:true},
       {name:"password",label:"Administrator password",type:"password",required:true}
     ],async(values,form)=>{
       const plan=eligible.find(p=>p.planVersionId===values.planVersionId);
@@ -727,7 +728,8 @@
       form.elements.password.value="";
       try{
         const preview=await request("/preview-terms",{tenantId:tenant.tenantId,contractId:subscription.contractId,
-          planVersionId:plan.planVersionId,amountMinor:total(plan),password:values.password},false,current);
+          planVersionId:plan.planVersionId,amountMinor:total(plan),password:values.password,
+          ...(values.includePrivateReview?{includePrivateReview:true}:{})},false,current);
         if(!form.isConnected||!current())return;
         if(!preview.rolledBack||!preview.duplicateBlocked||preview.customerCharged!==false||preview.terms?.length!==2)
           throw Error("Preview incomplete. Refresh the subscription before proceeding.");
@@ -735,6 +737,9 @@
         list.append(el("p",tenant.displayName+" · "+plan.name,"scope-strip"));
         preview.terms.forEach((t,n)=>list.append(el("p",(n?"Renewal":"Next term")+" · "+
           C.currency(t.totalMinor,"INR")+" · "+new Date(t.periodStart).toLocaleDateString()+" – "+new Date(t.periodEndsAt).toLocaleDateString())));
+        if(preview.privateReview?.suspended && preview.privateReview.resumed)
+          list.append(el("p","Private suspension and reactivation passed."+
+            (preview.privateReview.reviewWithdrawn?" Website settings, review and withdrawal passed.":"")));
         list.append(el("p","Duplicate receipt rejected. Preview rolled back. No invoice, payment or access change saved.","gate-note"),
           button("Done",()=>dialog.close()));
         openDialog("Subscription preview",list);
