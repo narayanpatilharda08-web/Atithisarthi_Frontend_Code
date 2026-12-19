@@ -13916,8 +13916,11 @@ function bindPaymentReview() {
       ["Property routing",data.routed ? "Active" : "Check routing"],
       ["Webhook secret",data.webhook ? "Saved" : "Missing"],
       ["Last confirmed capture webhook",data.lastCapture ? new Date(data.lastCapture).toLocaleString() : "No evidence for these keys"],
-      ["Last refund webhook",data.lastRefund ? new Date(data.lastRefund).toLocaleString() : "No confirmed refund event"],
-      ["Unresolved webhook events",String(data.unresolved)]
+      ["Last processed refund webhook",data.lastRefund ? new Date(data.lastRefund).toLocaleString() : "No matched refund.processed event"],
+      ["Unresolved webhook events",String(data.unresolved)],
+      ["Open payments",String(data.openPayments ?? "Check status")],
+      ["Pending or unknown refunds",String(data.openRefunds ?? "Check status")],
+      ["TEST payment and refund checks",mode==="LIVE" ? "Separate LIVE account" : data.testCycleVerified ? "Verified for these TEST keys" : "Review required"]
     ]) {
       const card = document.createElement("article");
       card.append(text("span",label),text("strong",value));
@@ -13925,7 +13928,8 @@ function bindPaymentReview() {
     }
     $("#staffReviewWarnings").textContent = (data.conflicts.length ?
       "Paid orders marked failed • " + data.conflicts.map(id => "#" + id).join(", ") + ". Review manually. " : "") +
-      "Check status retrieves the original merchant's payment and refunds. A verified capture can release a waiting order to the kitchen. Payout checks compare the statement details you enter. They never update the invoice.";
+      "Inspect payment only reads the merchant order. Check status can release a verified payment to the kitchen. Payout checks compare the statement details you enter. They never update the invoice. " +
+      "Before LIVE, verify merchant activation, KYC and the settlement bank in Razorpay. LIVE needs separate keys and a separate webhook. TEST results cannot verify a LIVE payout.";
     const list = $("#staffReviewList");
     list.replaceChildren();
     if (state.offset === 0) for (const row of data.legacyRetries || []) {
@@ -13948,6 +13952,9 @@ function bindPaymentReview() {
       if (p.needsReview) card.append(text("p","Review required"));
       for (const r of p.refunds) card.append(text("p",amount(r.amountMinor) + " · " + r.status + " · " + r.reason.replaceAll("_"," ")));
       const actions = text("div","","staff-actions");
+      if (p.canCheck && p.status!=="PAID") actions.append(button("Inspect payment",() => {
+        void run(state.offset,"inspect",{intentId:p.intentId});
+      }));
       if (p.canCheck) actions.append(button("Check status",() => {
         if (p.status !== "PAID" && !window.confirm("Apply verified "+mode+" payment evidence for #" + p.order + " to the order and kitchen?")) return;
         void run(state.offset,"reconcile",{intentId:p.intentId});

@@ -947,11 +947,19 @@
     }
   }
   function releaseRequest(tenant, title, help, data, nextState=tenant.state) {
-    actionForm(title,[{...reason,hint:"At least 8 characters. Do not enter credentials."}],async values=>{
+    const publish=data?.action==="publish";
+    const confirmation=publish?[
+      {name:"hostname",label:"Type "+data.hostname+" to confirm",required:true},
+      {name:"ownerApproved",label:"I verified owner approval for this hostname and order setting",type:"checkbox",required:true}
+    ]:[];
+    actionForm(title,[...confirmation,{...reason,hint:"At least 8 characters. Do not enter credentials."}],async values=>{
+      if (publish && (values.hostname!==data.hostname || values.ownerApproved!==true)) {
+        throw new Error("Confirm the exact hostname and owner approval.");
+      }
       if (values.reason.length<8) throw new Error("Give a reason of at least 8 characters.");
       const result = await mutation("lifecycle.transition",{
         tenantId:tenant.tenantId, revision:tenant.revision, state:nextState, reason:values.reason,
-        ...(data ? {release:{...data,propertyId:String(tenant.propertyId)}} : {})
+        ...(data ? {release:{...data,propertyId:String(tenant.propertyId),...(publish?{ownerApproved:true}:{})}} : {})
       }, title+" · "+tenant.displayName+" / "+tenant.propertySlug);
       if (result) {
         message(title+" saved for "+tenant.displayName+". "+(result.isPubliclyActive ? "Public website live." : "Public access is off."));
@@ -1199,9 +1207,15 @@
     const head=panel(tenant.displayName,tenant.propertySlug+" · "+C.label(tenant.businessType),badge(status));
     content.append(head.node);
     const actions=el("div",null,"button-row");
-    const go=button("Go Live",()=>releaseRequest(tenant,"Go Live","Publish this business only.",{action:"publish"}),"");
-    // The development build has no publication switch. The API and database independently enforce this lock.
-    go.disabled=!config.ownershipFresh||!detail.domains?.some(d=>d.domainId===config.releaseDomain&&d.tlsReady)||config.publicEnabled!==true || !approved || !config.reviewed || !ready || !config.website || live;
+    const selected=detail.domains?.find(d=>d.domainId===config.releaseDomain && d.state==="claimed");
+    const paid=detail.readiness?.subscriptionEligible && ["paid_active","complimentary"].includes(detail.subscription?.status)
+      && Date.parse(detail.subscription.periodEndsAt)>Date.now();
+    const go=button("Go Live",()=>releaseRequest(tenant,"Go Live",
+      "Publish "+selected.hostname+" with website orders "+(config.orderingRequested?"ON (cash only)":"OFF")+
+      ". Online payment stays off. DNS, TLS and the website build will be checked again.",
+      {action:"publish",domainId:selected.domainId,hostname:selected.hostname,ordering:config.orderingRequested}),"");
+    go.disabled=!selected || !config.ownershipFresh || !paid || !detail.operations?.ownerVerified || !config.profileExists ||
+      (config.orderingRequested && !config.food) || !config.channelReady || config.publicEnabled!==true || !approved || !config.reviewed || !ready || !config.website || live;
     if (!web) {
       const list=el("div",null,"release-checks");
       for (const [label,ok] of [["Private approval",approved],["Owner assigned",detail.readiness?.ownerAssigned],
@@ -1211,11 +1225,11 @@
       }
       head.body.append(list);
       if (!config.publicEnabled) head.body.append(el("p","Public activation is OFF. A readiness review never publishes a website or starts customer orders.","gate-note"));
-      const choices=(detail.domains||[]).filter(d=>d.state!=="revoked");
-      const selected=choices.find(d=>d.domainId===config.releaseDomain);
+      const choices=(detail.domains||[]).filter(d=>d.state==="claimed");
       head.body.append(el("p","Release domain · "+(selected?.hostname||"Choose a claimed hostname")+
         " · DNS ownership "+(config.ownershipFresh?"checked within 24h":"pending")+" · TLS "+(selected?.tlsReady?"ready":"pending")+
         " · Website orders requested "+(config.orderingRequested?"on":"off"),"section-copy"));
+      if (!live) head.body.append(el("p","Before release, verify the owner and paid or complimentary term. Select a claimed hostname, verify TXT under Domains and review the website. For orders, enable cash and keep online payment, manual UPI and WhatsApp ordering off.","section-copy"));
       if(approved&&!live&&config.website&&choices.length)actions.append(button("Release settings",()=>actionForm("Release settings",[
         {name:"domainId",label:"Property hostname",options:choices.map(d=>[d.domainId,d.hostname]),required:true,default:selected?.domainId||choices[0].domainId},
         ...(config.food?[{name:"ordering",label:"Request website orders on release",type:"checkbox",default:config.orderingRequested}]:[]),reason
@@ -1236,7 +1250,8 @@
           const rows=el("div",null,"release-checks");
           for(const [key,title] of Object.entries({approved:"Private approval",owner:"Verified owner",subscription:"Paid or complimentary term",
             website:"Website plan and content",review:"Website review",domain:"Selected hostname",ownership:"TXT checked in 24 hours",
-            tls:"TLS approval on file",ordering:"Ordering matches plan",privateRestrictionCleared:"Staff-only restriction cleared",
+            origin:"HTTPS origin allowed by the API",tls:"TLS verified at release",ordering:"Ordering matches plan",
+            channel:"Checkout settings match release",privateRestrictionCleared:"Staff-only restriction cleared",
             approvedForPublicUse:"Commercial authorization"})){
             const row=el("div");
             row.append(el("span",title),badge(report.checks[key]?"Ready":"Pending"));rows.append(row);
