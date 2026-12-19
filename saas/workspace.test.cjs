@@ -287,6 +287,31 @@ test("overview and Businesses link and copy the property, without another API re
   assert.equal(result.writes.length,0);
 });
 
+test("legacy review stays OFF and rejects a preview for another property",async()=>{
+  const row={...uiTenant(UI_TENANT),managed:false,propertySlug:null,state:"unmanaged"};
+  const check={propertyId:"102",slug:"garden",eligible:true,singleOwner:true,hostname:"garden.example.org",review:"a".repeat(64)};
+  const result=await runWorkspace((url,options)=>{
+    if(url.endsWith("/overview"))return uiData({tenants:[row]});
+    if(url.endsWith("/command") && JSON.parse(options.body).operation==="tenants.get")
+      return uiData({tenant:row,properties:[{propertyId:"101",slug:"garden",name:"Garden"}],enrollment:check});
+    return uiResponse(url,options);
+  });
+  const find=label=>uiWalk(result.ids.content).find(n=>n.tagName==="button"&&n.textContent===label);
+  await uiNavigate(result,"goLive");
+  assert.equal(find("OFF").disabled,true);
+  assert.equal(find("Review enrollment"),undefined);
+  check.propertyId="101";
+  await uiNavigate(result,"goLive");
+  find("Review enrollment").listeners.click();
+  assert.match(result.ids["dialog-body"].textContent,/Type garden to confirm/);
+  assert.equal(result.writes.length,0);
+});
+
+test("enrollment password errors and changed ownership have specific guidance",()=>{
+  assert.match(C.safeError({status:401,code:"TASK8_REAUTHENTICATION_FAILED"}),/password/);
+  assert.match(C.safeError({status:409,code:"TASK8_ENROLLMENT_CONFLICT"}),/owner changed/);
+  assert.match(C.safeError({status:401,code:"TASK8_SESSION_REQUIRED"}),/session/);
+});
 test("unmanaged business resolves only its own authorized property and never guesses the key",async()=>{
   const row={...uiTenant(UI_TENANT),managed:false,propertySlug:null,state:"unmanaged"};
   let copied;

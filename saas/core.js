@@ -65,6 +65,9 @@
       roomReports:reports && rooms,combinedReports:reports && combined};
   }
   function safeError(error) {
+    if (error?.code === "TASK8_REAUTHENTICATION_FAILED") return "Administrator password could not be verified. Check it and try again.";
+    if (error?.code === "TASK8_ENROLLMENT_CONFLICT") return "This property or owner changed. Refresh and review the current enrollment details.";
+    if (error?.code === "TASK8_RELEASE_PENDING") return "Check the current plan, verified hostname, DNS, TLS and website build before publishing.";
     if (error?.code === "TASK8_RECEIPT_CONFLICT") return "Receipt already recorded. Check this business’s invoice history.";
     if (["TASK8_DNS_MISSING","TASK8_DNS_REQUIRED"].includes(error?.code)) return "The claimed hostname needs its unique _saas-verify TXT record. Check DNS and retry.";
     if (error?.code === "TASK8_OPEN_STAYS_CONFLICT") return "Complete or cancel open bookings before turning off Room Booking.";

@@ -72,12 +72,13 @@
     });
     const data = await response.json().catch(() => ({}));
     assertCurrent();
-    if (response.status === 401 && retry) {
+    const expiredSession=response.status===401 && data.code!=="TASK8_REAUTHENTICATION_FAILED";
+    if (expiredSession && retry) {
       const refreshed = (localStorage.getItem(TOKEN_KEY) || "") !== token || await refreshToken();
       assertCurrent();
       if (refreshed) return request(path, body, false, isCurrent);
     }
-    if (response.status === 401) {
+    if (expiredSession) {
       const hadObservation = activeDomainObservation !== null || activeProviderBilling !== null;
       disposeDomainObservation(true);
       if (hadObservation) message("Sign in again to continue.",true);
@@ -232,15 +233,46 @@
     select.addEventListener("change", () => { state.selectedId = select.value; state.selected = null; onChange(); }); return box;
   }
   function preservedBusiness() {
-    const section = panel("Existing business preserved", "This business has not been enrolled in the new control plane.");
-    section.body.append(el("p", "Existing ownership, staff access and website routing are preserved. Commercial activation requires enrollment as a managed business.", "gate-note"));
-    if (state.view==="goLive") {
-      const detail=state.selected;
-      section.body.append(activationControl(detail.tenant,false,null,
-        "Unavailable until enrollment. Existing website access is separate and unchanged."));
-      for (const property of detail.properties||[]) section.body.append(el("p",property.name+" · "+property.slug,"section-copy"));
+    const {tenant,enrollment:check,properties=[]}=state.selected;
+    const property=properties.find(p=>p.propertyId===check?.propertyId && p.slug===check?.slug);
+    const section=panel(tenant.displayName,"Existing business · "+(property?.slug||tenant.tenantKey),badge("Legacy"));
+    const eligible=!!property && check?.eligible===true && check.singleOwner===true && !!check.review;
+    section.body.append(activationControl(tenant,false,null,
+      "Commercial access is OFF. Your existing website, orders and staff logins keep working."));
+    for(const item of properties) section.body.append(el("p",item.name+" · "+item.slug,"scope-strip"));
+    const steps=el("div",null,"button-row");
+    if(eligible) {
+      section.body.append(el("p","Current website · "+check.hostname,"section-copy"),
+        el("p","Enrollment adds subscription and release controls to this hotel. It keeps the same owner, records, permissions, staff sessions and website. No plan is assigned and no payment is taken.","gate-note"));
+      steps.append(button("Review enrollment",()=>actionForm("Enroll existing business",[
+        {name:"businessType",label:"Business type",required:true,options:[["","Choose a business type"],"hotel","restaurant",["hotel_restaurant","Hotel & restaurant"]]},
+        {name:"slug",label:"Type "+property.slug+" to confirm",required:true},
+        {name:"ownerConfirmed",type:"checkbox",label:"I verified the current owner's identity and authorization for this property.",required:true,wide:true},
+        {name:"preserveAccess",type:"checkbox",label:"Keep current access and leave commercial activation OFF.",required:true,wide:true},
+        {...reason,wide:true,hint:"At least 8 characters. Do not include credentials."}
+      ],async values=>{
+        if(values.slug!==property.slug || !values.ownerConfirmed || !values.preserveAccess || values.reason.length<8)
+          throw Error("Check the exact property slug, both confirmations and the enrollment reason.");
+        const {reason:why,...details}=values;
+        const result=await mutation("lifecycle.transition",{tenantId:tenant.tenantId,reason:why,
+          enrollment:{...details,propertyId:property.propertyId,review:check.review}},
+          "Enroll "+tenant.displayName+" · "+property.slug+" · "+C.label(details.businessType)+" · Commercial OFF");
+        if(result){
+          await selectTenant(tenant.tenantId,"goLive");
+          message("Enrolled "+tenant.displayName+". Commercial activation is OFF. Existing access is unchanged.");
+        }
+      },{note:property.name+" · "+check.hostname+" · This adds management to the original hotel. The existing owner remains in place.",submit:"Continue to confirmation"}),""));
+    } else {
+      section.body.append(el("p","Enrollment requires one active property, one active owner, a saved profile and the existing hostname. Refresh to review the current records.","gate-note"));
     }
-    content.replaceChildren(scopeSelector(() => navigate(state.view)), section.node);
+    section.body.append(steps);
+    content.replaceChildren(scopeSelector(()=>navigate(state.view)),section.node);
+  }
+  function enrolledBusiness(tenant) {
+    const section=panel(tenant.displayName,tenant.propertySlug+" · Managed enrollment");
+    section.body.append(el("p","Existing staff permissions and operating settings are preserved. Use Business Go Live to manage commercial access for this website.","gate-note"),
+      button("Business Go Live",()=>navigate("goLive"),""));
+    content.replaceChildren(scopeSelector(()=>navigate(state.view)),section.node);
   }
   async function overview() {
     setHeading("A clear view of every business.", "Onboarding, commercial access and readiness, brought together.");
@@ -297,8 +329,8 @@
     copy.setAttribute("aria-live", "polite");
     const login = url ? loginAnchor(url, name) : button("Staff Login", () => resolveProperty(false), "secondary small staff-link");
     login.setAttribute("aria-label", "Staff Login for " + name);
-    if (item.managed !== false) actions.append(button("Permissions",()=>selectTenant(item.tenantId,"permissions"),"secondary small"));
-    const activation=item.managed===false ? "Legacy access" : item.commercialActivation ? (item.isPubliclyActive?"Commercial · ON":"Commercial · Paused") : "Commercial · OFF";
+    if (item.managed !== false && !item.legacyEnrolled) actions.append(button("Permissions",()=>selectTenant(item.tenantId,"permissions"),"secondary small"));
+    const activation=item.managed===false ? "Review enrollment" : item.commercialActivation ? (item.isPubliclyActive?"Commercial · ON":"Commercial · Paused") : "Commercial · OFF";
     actions.append(button(activation,()=>selectTenant(item.tenantId,"goLive"),"secondary small"));
     actions.append(login, copy, button("Open →", () => selectTenant(item.tenantId), "secondary small"));
 
@@ -518,6 +550,7 @@
     else await loadScope({plans:true});
     if (!state.selected?.tenant) { const section = panel("Start onboarding", "Create an inactive business draft to begin.", button("+ Add business", createTenant, "")); section.body.append(empty("No business selected", "Create a business or choose a saved draft.")); content.replaceChildren(section.node); return; }
     if (state.selected.tenant.managed === false) { preservedBusiness(); return; }
+    if (state.selected.tenant.legacyEnrolled) return enrolledBusiness(state.selected.tenant);
     const detail = state.selected, tenant = detail.tenant, steps = C.stepsFor(tenant.businessType), saved = Array.isArray(detail.steps) ? detail.steps : [];
     if (tenant.state === "approved_for_test") steps.push({id:"operations", name:"Private operations"});
     if (!steps.some(item => item.id === state.step)) state.step = steps[0]?.id || "owner";
@@ -713,11 +746,12 @@
     const days=Math.ceil((end.getTime()-Date.now())/86400000);
     const until=new Date(subscription.graceEndsAt).toLocaleDateString();
     const excluded=subscription.recordedStatus==="cancelled";
-    const summary=excluded?"Renewal cancelled. Access ends "+end.toLocaleDateString():
+    const summary=subscription.recordedStatus==="pending_payment"?"Payment pending. Verify an offline receipt to start the paid term.":excluded?"Renewal cancelled. Access ends "+end.toLocaleDateString():
       days<=0?(subscription.status==="grace"?"Grace ends "+until:"Term expired"):
       "Term ends "+end.toLocaleDateString()+" · "+days+" days remaining · Grace ends "+until;
     section.body.append(el("p",summary+(days<=7?" · Review renewal now.":""),"gate-note"));
     const eligible=state.plans.filter(p=>!p.retiredAt&&p.taxReviewed&&p.amountMinor>0&&p.currency==="INR"&&
+      (!tenant.legacyEnrolled || p.capabilities?.website===true) &&
       (tenant.businessType==="restaurant"||p.capabilities?.pms===true)&&
       (tenant.businessType==="hotel"||p.capabilities?.pos===true)&&
       (days<=0||p.planVersionId===subscription.contract.planVersionId));
@@ -729,7 +763,7 @@
     const choices=eligible.map(p=>[p.planVersionId,p.name+" · "+p.interval+" · "+C.currency(total(p),"INR")]);
     const current=()=>state.view==="subscriptions" && state.selected?.tenant?.tenantId===tenant.tenantId &&
       state.selected.subscription?.contractId===subscription.contractId;
-    actions.append(button("Preview two terms",()=>actionForm("Preview subscription and renewal",[
+    if(!tenant.legacyEnrolled) actions.append(button("Preview two terms",()=>actionForm("Preview subscription and renewal",[
       {name:"planVersionId",label:"Plan including tax",required:true,wide:true,options:choices,default:choices[0][0]},
       {name:"includePrivateReview",type:"checkbox",label:"Also rehearse suspension, reactivation and website review with a temporary hostname. No public access or DNS changes.",wide:true},
       {name:"password",label:"Administrator password",type:"password",required:true}
@@ -788,13 +822,32 @@
     else section.body.append(empty("No contract assigned", "Assign a reviewed plan or configurable trial to this business."));
     const actions = el("div", null, "button-row");
     const client=tenant.privateClient||state.selected?.operations?.privateClient;
+    if(tenant.legacyEnrolled){
+      section.body.append(el("p","This subscription governs the commercial website. Original staff and legacy website access stay in place.","gate-note"));
+      if(!subscription) actions.append(button("Assign website plan",()=>{
+        const plans=state.plans.filter(p=>!p.retiredAt && p.taxReviewed && p.currency==="INR" && p.amountMinor>0 &&
+          p.capabilities?.website && (tenant.businessType==="restaurant"||p.capabilities.pms) &&
+          (tenant.businessType==="hotel"||p.capabilities.pos));
+        actionForm("Assign website plan",[
+          {name:"planVersionId",label:"Website plan",required:true,options:[["","Choose a plan"],...plans.map(p=>[p.planVersionId,p.name+" · "+C.currency(p.amountMinor,p.currency)+" / "+p.interval])]},
+          {name:"mode",label:"Approved terms",required:true,options:[["","Choose terms"],["paid","Paid · receipt required"],["complimentary","Complimentary term"]]},reason
+        ],async values=>{
+          const plan=plans.find(p=>p.planVersionId===values.planVersionId);
+          if(!plan || values.reason.length<8) throw Error("Select a reviewed plan and provide a reason.");
+          const result=await mutation("subscriptions.assign",{tenantId:tenant.tenantId,...values},
+            tenant.displayName+" · "+plan.name+" · "+C.label(values.mode));
+          if(result) await navigate("subscriptions");
+        },{note:"Paid access requires recording a verified offline receipt. Complimentary access lasts one plan term. Neither action publishes the website.",submit:"Review terms"});
+      },""));
+      actions.append(button("Business Go Live",()=>navigate("goLive")));
+    }
     if(client&&subscription)privateRenewal(tenant,subscription,section,actions);
     if(!client)actions.append(button(subscription ? "Change plan" : "Assign plan", () => {
       actionForm("Review subscription terms", [{ name: "planVersionId", label: "Plan version", required: true, options: [["", "Choose a plan"], ...state.plans.filter(plan => !plan.retiredAt).map(plan => [plan.planVersionId, `${plan.name || plan.code} · ${C.currency(plan.amountMinor, plan.currency)}`])] }, { name: "mode", label: "Access mode", options: ["trial", "paid", "complimentary"] }, reason], async values => { const result = await mutation(subscription ? "subscriptions.change" : "subscriptions.assign", { tenantId: tenant.tenantId, ...values }, "Confirm subscription terms"); if (result) await navigate("subscriptions"); });
     }, ""), button("Extend trial", () => actionForm("Audited trial extension", [{ name: "until", label: "New trial end (UTC)", required: true, placeholder: "2026-12-03T00:00:00Z", hint: "Must extend the current trial; server time and configured limits apply." }, reason], async values => { const result = await mutation("trials.extend", { tenantId: tenant.tenantId, ...values }, "Extend trial"); if (result) await navigate("subscriptions"); })), button("Create SaaS invoice", () => actionForm("Create SaaS invoice", [], async () => { await command("invoices.create", { tenantId: tenant.tenantId, periodKey: "initial" }); dialog.close(); message("Independent SaaS invoice recorded. No payment was charged."); await navigate("subscriptions"); }, { note: "The server invoices the accepted contract's immutable initial period. Repeated requests reuse the same invoice; no client amount or arbitrary invoice period is accepted." })), button("Record invoice credit", () => actionForm("Credit finalized SaaS invoice", [{ name: "invoiceId", label: "SaaS invoice identity", required: true }, { name: "amountMinor", label: "Credit amount in paise", type: "number", min: 1, required: true }, reason], async values => { const result = await mutation("invoices.credit", { tenantId: tenant.tenantId, ...values }, "Record invoice credit"); if (result) { message("Credit recorded without rewriting the original invoice."); await navigate("subscriptions"); } })));
-    if (subscription && subscription.recordedStatus!=="cancelled" && !PROVIDER_BILLING_ENABLED) actions.append(button("Cancel renewal", () => actionForm("Cancel subscription renewal", [reason], async values => { const result = await mutation("subscriptions.cancel", { tenantId: tenant.tenantId, ...values }, "Cancel renewal"); if (result) await navigate("subscriptions"); }, { note: "Cancellation preserves accepted financial records and ongoing hotel completion obligations." })));
+    if (!tenant.legacyEnrolled && subscription && subscription.recordedStatus!=="cancelled" && !PROVIDER_BILLING_ENABLED) actions.append(button("Cancel renewal", () => actionForm("Cancel subscription renewal", [reason], async values => { const result = await mutation("subscriptions.cancel", { tenantId: tenant.tenantId, ...values }, "Cancel renewal"); if (result) await navigate("subscriptions"); }, { note: "Cancellation preserves accepted financial records and ongoing hotel completion obligations." })));
     if (PROVIDER_BILLING_ENABLED && typeof window.ServeSaasProviderBilling?.mount === "function") actions.append(button("TEST provider billing", () => openProviderBilling(tenant, subscription?.contractId, state.navigationGeneration)));
-    section.body.append(actions, el("p", client?"Only confirmed receipts extend private access. Automatic charging is off.":"SaaS payment simulations are separate from guest orders. This workspace never initiates a charge.", "gate-note"));
+    section.body.append(actions, el("p", tenant.legacyEnrolled?"Commercial access requires an eligible plan, domain verification and separate approval.":client?"Only confirmed receipts extend private access. Automatic charging is off.":"SaaS payment simulations are separate from guest orders. This workspace never initiates a charge.", "gate-note"));
     const invoices = panel("SaaS invoice history", "Each receipt keeps its original tax, amount and service period."); invoices.body.replaceWith(table(["Invoice", "Created", "Net", "Tax", "Total","Receipt","Paid period"], state.selected.invoices || [], invoice => [nameCell(invoice.number, invoice.invoiceId), invoice.createdAt, C.currency(invoice.amountMinor, invoice.currency), C.currency(invoice.taxMinor, invoice.currency), C.currency(invoice.totalMinor, invoice.currency),invoice.documentMode==="private_offline"?C.label(invoice.method)+" · …"+invoice.referenceEnd:"Test",invoice.periodEnd?new Date(invoice.periodStart).toLocaleDateString()+" – "+new Date(invoice.periodEnd).toLocaleDateString():"—"])); content.append(invoices.node);
     if (subscription?.paymentHistory?.length) {
       const history = panel("SaaS payment history", "Test evidence only. No money moved.");
@@ -848,11 +901,13 @@
     await loadScope(); if (generation !== state.navigationGeneration || state.view !== "domains") return;
     const tenant = state.selected?.tenant;
     if (tenant?.managed === false) { preservedBusiness(); return; }
-    const section = panel("Domain claims", "A claim never changes public DNS or grants public activation.", tenant ? button("+ Reserve hostname", () => actionForm("Reserve property hostname", [{ name: "hostname", label: "Hostname", required: true, placeholder: "hotel.example.com" }, { name: "kind", label: "Domain type", options: ["custom", "platform"] }], async values => {
+    const section = panel("Domain claims", "A claim never changes public DNS or grants public activation.", tenant ? button("+ Reserve hostname", () => actionForm("Reserve property hostname", [{ name: "hostname", label: "Hostname", required: true, default:state.selected.release?.legacyHostname, placeholder: "hotel.example.com" }, { name: "kind", label: "Domain type", options: ["custom", "platform"] }], async values => {
+      if(tenant.legacyEnrolled && C.normalizedHost(values.hostname)!==state.selected.release.legacyHostname)
+        throw Error("Use this business’s existing hostname.");
       const response = await command("domains.claim", { tenantId: tenant.tenantId, propertyId: C.identity(tenant.propertyId), ...values, hostname: C.normalizedHost(values.hostname) });
       dialog.close(); await navigate("domains");
       if (response.dnsChallenge) { const review = el("div"); review.append(el("p", "Add this TXT value at _saas-verify."+values.hostname+". Keep the challenge for your records. This does not change routing.", "section-copy"), el("p", response.dnsChallenge, "scope-strip"), button("Done", () => dialog.close())); openDialog("Domain claim challenge", review); }
-      message("Domain claim saved. Public routing remains off.");
+      message("Domain claim saved. Existing routing is unchanged.");
     }), "") : null);
     section.body.replaceWith(table(["Hostname", "State", "Ownership", "TLS", ""], state.selected?.domains || [], domain => [domain.hostname, badge(domain.state || domain.status), badge(Date.now()-Date.parse(domain.ownershipCheckedAt)<86400000?"verified":"not_verified"), badge(domain.tlsReady?"ready":"not_verified"), (() => {
       const actions = el("div",null,"button-row");
@@ -974,7 +1029,7 @@
         ...(data ? {release:{...data,propertyId:String(tenant.propertyId),...(publish?{ownerApproved:true,commercialActivation:true}:{})}} : {})
       }, title+" · "+tenant.displayName+" / "+tenant.propertySlug);
       if (result) {
-        message(title+" saved for "+tenant.displayName+". "+(result.isPubliclyActive ? "Public website live." : "Public access is off."));
+        message(title+" saved for "+tenant.displayName+". "+(result.isPubliclyActive ? "Public website live." : tenant.legacyEnrolled?"Commercial access is off. The existing site is unchanged.":"Public access is off."));
         await navigate(state.view);
       }
     },{note:tenant.displayName+" · "+tenant.propertySlug+" — "+help,submit:"Review change"});
@@ -1111,6 +1166,7 @@
     await loadScope();
     const detail=state.selected, tenant=detail?.tenant, resources=detail?.resources;
     if (tenant?.managed===false) return preservedBusiness();
+    if (tenant?.legacyEnrolled) return enrolledBusiness(tenant);
     content.replaceChildren(scopeSelector(()=>navigate("permissions")));
     if (!tenant || !resources) {
       content.append(empty("Select a managed business","Complete the business setup to manage its permissions."));
@@ -1222,6 +1278,8 @@
     await loadScope();
     const detail = state.selected, tenant=detail?.tenant, config=detail?.release;
     if (tenant?.managed === false) return preservedBusiness();
+    const legacy=tenant?.legacyEnrolled===true;
+    if(legacy && web) return enrolledBusiness(tenant);
     content.replaceChildren(scopeSelector(()=>navigate(state.view)));
     if (!tenant || !config) {
       content.append(empty("Select a managed business","Choose an enrolled business to see the controls."));
@@ -1230,7 +1288,7 @@
     const live=tenant.isPubliclyActive===true, approved=tenant.state==="approved_for_test";
     const enabled=config.publicEnabled===true || tenant.commercialActivation===true || live;
     const ready=detail.readiness?.configurationReady===true;
-    const status=live ? "Live" : enabled ? "Guest access paused" : !approved ? C.label(tenant.state) : config.reviewed && ready && config.website ? "Reviewed · still private" : "Private test";
+    const status=live ? "Live" : enabled ? "Guest access paused" : legacy ? "Managed · commercial off" : !approved ? C.label(tenant.state) : config.reviewed && ready && config.website ? "Reviewed · still private" : "Private test";
     const head=panel(tenant.displayName,tenant.propertySlug+" · "+C.label(tenant.businessType),badge(status));
     content.append(head.node);
     const actions=el("div",null,"button-row");
@@ -1249,13 +1307,15 @@
         ". Online payment stays off. DNS, TLS and the website build will be checked again.",
         {action:"publish",domainId:selected.domainId,hostname:selected.hostname,ordering:config.orderingRequested});
       const withdraw=()=>releaseRequest(tenant,"Turn public activation OFF",
-        "Close the guest website and stop new website orders for this property. Staff stay signed in. Publishing again requires a new review.",
+        legacy?"Withdraw commercial approval and restore the original website behavior, including existing order and payment settings. Staff stay signed in.":"Close the guest website and stop new website orders for this property. Staff stay signed in. Publishing again requires a new review.",
         {action:"withdraw"});
       const guidance=enabled ? (live?"The guest website is live. ":"Guest access is paused. ")+
-        "Turn OFF to withdraw approval and stop website orders. Staff access stays unchanged." :
+        (legacy?"Turn OFF to restore the original website and checkout settings. Staff access is unchanged.":"Turn OFF to withdraw approval and stop website orders. Staff access stays unchanged.") :
         pending.length ? "Complete these checks to turn ON — "+pending.join(", ")+"."
         : "Turn ON to confirm this hostname and the owner's approval. Online payments remain off.";
       head.body.append(activationControl(tenant,enabled,enabled?withdraw:pending.length?null:publish,guidance));
+      if(legacy) head.body.append(el("p","Managed enrollment · "+config.legacyHostname+
+        ". OFF keeps the original website available. ON applies the approved commercial channels on this hostname. Online checkout stays disabled during commercial use.","gate-note"));
       const list=el("div",null,"release-checks");
       for (const [label,ok] of checks) {
         const row=el("div"); row.append(el("span",label),badge(ok?"Ready":"Pending")); list.append(row);
@@ -1265,7 +1325,8 @@
       head.body.append(el("p","Release domain · "+(selected?.hostname||"Choose a claimed hostname")+
         " · DNS ownership "+(config.ownershipFresh?"checked within 24h":"pending")+" · TLS "+(selected?.tlsReady?"ready":"pending")+
         " · Website orders requested "+(config.orderingRequested?"on":"off"),"section-copy"));
-      if (!enabled) head.body.append(el("p","Before release, verify the owner and paid or complimentary term. Select a claimed hostname, verify TXT under Domains and review the website. For orders, enable cash and keep online payment, manual UPI and WhatsApp ordering off.","section-copy"));
+      if (!enabled && !legacy) head.body.append(el("p","Before release, verify the owner and paid or complimentary term. Select a claimed hostname, verify TXT under Domains and review the website. For orders, enable cash and keep online payment, manual UPI and WhatsApp ordering off.","section-copy"));
+      if(legacy&&!enabled) head.body.append(el("p","Assign a website plan under Subscription. Reserve the existing hostname and verify TXT under Domains. Choose Release settings, then review the website.","section-copy"));
       if(approved&&!enabled&&config.website&&choices.length)actions.append(button("Release settings",()=>actionForm("Release settings",[
         {name:"domainId",label:"Property hostname",options:choices.map(d=>[d.domainId,d.hostname]),required:true,default:selected?.domainId||choices[0].domainId},
         ...(config.food?[{name:"ordering",label:"Request website orders on release",type:"checkbox",default:config.orderingRequested}]:[]),reason
@@ -1304,7 +1365,7 @@
         "Review private website","Record a private readiness review. This does not publish the property.",{action:"review"}),""));
       if (!enabled && config.reviewed) actions.append(button("Withdraw review",()=>releaseRequest(tenant,
         "Withdraw review","Clear the review and keep staff access private.",{action:"withdraw"})));
-      if (["approved_for_test","ready_for_review","configuring"].includes(tenant.state)) actions.append(button("Suspend",
+      if (!legacy && ["approved_for_test","ready_for_review","configuring"].includes(tenant.state)) actions.append(button("Suspend",
         ()=>releaseRequest(tenant,"Suspend","Close guest access and sign out staff. Records and subscription are preserved.",null,"suspended"),"secondary caution"));
       if (tenant.state==="suspended") {
         const resume=button("Reactivate",()=>releaseRequest(tenant,"Reactivate","Restore eligible private staff access. A new review is required before publication.",null,"approved_for_test"),"");
@@ -1312,8 +1373,8 @@
         actions.append(resume);
         if (!ready) head.body.append(el("p","Resolve incomplete setup or an expired subscription before reactivation.","gate-note"));
       }
-      actions.append(button("Permissions",()=>navigate("permissions")),button("Onboarding",()=>navigate("onboarding")),button("Website & promotions",()=>navigate("website")),
-        button("Subscription",()=>navigate("subscriptions")));
+      if (!legacy) actions.append(button("Permissions",()=>navigate("permissions")),button("Onboarding",()=>navigate("onboarding")),button("Website & promotions",()=>navigate("website")));
+      actions.append(button("Subscription",()=>navigate("subscriptions")));
       head.body.append(actions);
       return;
     }
