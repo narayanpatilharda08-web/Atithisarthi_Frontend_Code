@@ -241,7 +241,7 @@ const STAFF_TABLE_ACTIVITY_FILTERS = Object.freeze({
   ready: Object.freeze(["ready"]),
   billing_pending: Object.freeze(["billing_pending"])
 });
-const STAFF_ORDER_PAYMENT_EXCEPTION_STATUSES = ["payment_pending", "payment_failed"];
+const STAFF_ORDER_PAYMENT_EXCEPTION_STATUSES = ["payment_pending", "payment_failed", "paid_history"];
 const STAFF_KDS_STATUS_ORDER = [
   "new",
   "accepted",
@@ -293,6 +293,7 @@ const STAFF_ORDER_STATUS_LABELS = {
   completed: "Completed / Served",
   cancelled: "Cancelled",
   payment_pending: "Payment Pending",
+  paid_history: "Paid · Historical",
   payment_failed: "Payment Failed"
 };
 const STAFF_ORDER_SOURCE_CARD_DEFINITIONS = {
@@ -2628,6 +2629,14 @@ function getStaffOrderPaymentExceptionMeta(status = "") {
       visible: true,
       className: "",
       message: "Online payment verification is still pending. Operational status changes stay locked until the payment flow resolves this order."
+    };
+  }
+
+  if (normalizedStatus === "paid_history") {
+    return {
+      visible: true,
+      className: "",
+      message: "A verified payment was recorded after a failed attempt. The order stays locked for billing and kitchen work."
     };
   }
 
@@ -6197,6 +6206,7 @@ function getStaffOrderStatusNavigationCounts(orders = STAFF_STATE.orders) {
       completed: 0,
       cancelled: 0,
       payment_pending: 0,
+      paid_history: 0,
       payment_failed: 0
     }
   );
@@ -13915,7 +13925,18 @@ function bindPaymentReview() {
       "Check status retrieves the original TEST merchant's payment and refunds. A verified capture can release a waiting order to the kitchen.";
     const list = $("#staffReviewList");
     list.replaceChildren();
-    if (!data.payments.length) list.append(text("p","No website payments on this page."));
+    if (state.offset === 0) for (const row of data.legacyRetries || []) {
+      const card = document.createElement("article");
+      card.append(text("span","Historical order #" + row.order + " · TEST"),
+        text("strong",amount(row.amountMinor) + " · Paid on retry"),
+        text("p","First attempt failed · " + new Date(row.failedAt).toLocaleString()),
+        text("p","Payment recorded · " + new Date(row.paidAt).toLocaleString()),
+        text("p","Archived for review. No kitchen dispatch, billing or refund actions."));
+      card.append(text("p","Check both attempts against the TEST merchant without changing the order."),
+        button("Verify TEST retry",() => void run(0,"reconcile",{historicalOrderId:String(row.order)})));
+      list.append(card);
+    }
+    if (!list.children.length && !data.payments.length) list.append(text("p","No website payments on this page."));
     for (const p of data.payments) {
       const card = document.createElement("article");
       card.append(text("span",(p.order ? "Order #" + p.order : "Unlinked attempt") + " · " + new Date(p.createdAt).toLocaleString()),
