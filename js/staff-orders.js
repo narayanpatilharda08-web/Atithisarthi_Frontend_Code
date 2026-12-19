@@ -13623,7 +13623,7 @@ function setStaffGatewayStatusMessage(message = "", tone = "muted") {
 }
 
 function clearStaffGatewaySecretInputs() {
-  ["#staffGatewayKeySecretInput", "#staffGatewayWebhookSecretInput"].forEach((selector) => {
+  ["#staffGatewayKeySecretInput", "#staffGatewayWebhookSecretInput","#staffGatewayOwnerPin","#staffGatewayEnablePin"].forEach((selector) => {
     const input = $(selector);
     if (input) input.value = "";
   });
@@ -13665,16 +13665,25 @@ function renderStaffPaymentGateway(gateway = {}) {
     cutoverButton.disabled = !gateway.perHotelFeatureEnabled || !active;
   }
   const rollbackButton = $("#staffGatewayRollbackBtn");
-  if (rollbackButton) rollbackButton.hidden = !usingPropertyGateway;
+  if (rollbackButton) rollbackButton.hidden = !usingPropertyGateway || gateway.mode==="LIVE";
+  const live=gateway.mode==="LIVE";
+  const staging=live && !active && gateway.liveConfigurationAllowed;
+  $("#staffGatewayLiveSetup").hidden=!staging;
+  $("#staffGatewayWebhookConfirmed").checked=false;
   const enabledButton = $("#staffGatewayEnabledBtn");
   if (enabledButton) {
-    enabledButton.hidden = !usingPropertyGateway;
-    enabledButton.textContent = active ? "Disable Property Gateway" : "Enable Property Gateway";
+    enabledButton.hidden = !usingPropertyGateway || (live && !active && !staging);
+    enabledButton.textContent = active ? "Disable Property Gateway" : staging ? "Enable LIVE payments" : "Enable Property Gateway";
     enabledButton.dataset.nextEnabled = active ? "false" : "true";
   }
   const rolloutHint = $("#staffGatewayRolloutHint");
   if (rolloutHint) {
-    rolloutHint.textContent = gateway.perHotelFeatureEnabled && gateway.explicitPolicyRequired
+    rolloutHint.textContent = !gateway.liveConfigurationAllowed
+      ? "LIVE setup requires an approved commercial website with food orders and a production payment service. TEST keys cannot collect commercial payments."
+      : live ? active ? "In Ordering Settings, turn on Secure Online Payment to offer LIVE checkout. Check the first signed capture in Review payments."
+        : "Checkout stays off until you confirm the LIVE webhook and enable the gateway."
+      : !configured ? "To collect real payments, choose Set up LIVE keys and enter your activated merchant account. Keep Secure Online Payment off during setup."
+      : gateway.perHotelFeatureEnabled && gateway.explicitPolicyRequired
       ? "The server rollout flag and strict policy mode are enabled. Unconfigured properties cannot use the legacy merchant."
       : gateway.perHotelFeatureEnabled
         ? "The server rollout flag is enabled. Cutover remains an explicit owner action."
@@ -13683,8 +13692,8 @@ function renderStaffPaymentGateway(gateway = {}) {
   const liveChoice = $("#staffGatewayLiveChoice");
   const liveInput = $("#staffGatewayLiveInput");
   if (liveChoice && liveInput) {
-    liveChoice.hidden = !(gateway.liveConfigurationAllowed && usingPropertyGateway && active && gateway.mode === "TEST");
-    liveInput.checked = false;
+    liveChoice.hidden = !(gateway.liveConfigurationAllowed && (!configured || (usingPropertyGateway && active && gateway.mode === "TEST")));
+    liveInput.checked = !configured && gateway.liveConfigurationAllowed===true;
     clearStaffGatewaySecretInputs();
     $("#staffGatewayKeyIdInput").value = "";
   }
@@ -13693,12 +13702,15 @@ function renderStaffPaymentGateway(gateway = {}) {
 
 function gatewayEntryMode() {
   const gateway = STAFF_STATE.paymentGateway;
-  return gateway?.liveConfigurationAllowed && (gateway.mode === "LIVE" ||
-    ($("#staffGatewayLiveChoice")?.hidden === false && $("#staffGatewayLiveInput")?.checked)) ? "LIVE" : "TEST";
+  return gateway?.mode === "LIVE" || (gateway?.liveConfigurationAllowed &&
+    $("#staffGatewayLiveChoice")?.hidden === false && $("#staffGatewayLiveInput")?.checked) ? "LIVE" : "TEST";
 }
 
 function updateGatewayEntryMode() {
   const mode = gatewayEntryMode();
+  $("#staffGatewayPinLabel").hidden=mode!=="LIVE";
+  $("#staffGatewayOwnerPin").required=mode==="LIVE";
+  $("#staffGatewayCredentialsForm").hidden=mode==="LIVE" && !STAFF_STATE.paymentGateway?.liveConfigurationAllowed;
   const replacing = STAFF_STATE.paymentGateway?.configured && STAFF_STATE.paymentGateway.mode === mode;
   $("#staffGatewayEntryMode").textContent = "Razorpay " + mode + " mode";
   $("#staffGatewayIdLabel").textContent = mode + " key ID";
@@ -13774,7 +13786,10 @@ async function saveStaffGatewayCredentials(event) {
   }
   try {
     setStaffFormDisabled(form, true);
-    if (live) payload.confirmLive = true;
+    if (live) {
+      payload.confirmLive = true;
+      payload.currentPin=$("#staffGatewayOwnerPin").value;
+    }
     if (button) button.textContent = replacing ? "Replacing..." : "Saving...";
     setStaffGatewayStatusMessage("Validating and storing write-only " + payload.mode + " credentials...", "muted");
     const result = await staffFetchJson(`${STAFF_API_BASE}/payment-gateway`, {
@@ -13787,10 +13802,9 @@ async function saveStaffGatewayCredentials(event) {
     const keyId = $("#staffGatewayKeyIdInput");
     if (keyId) keyId.value = "";
     setStaffGatewayStatusMessage(
-      replacing
+      live ? "LIVE keys saved. Checkout is disabled. Set up your LIVE webhook below and confirm it before enabling payments." : replacing
         ? "Credential rotation completed. Existing payments keep their original credential binding."
-        : live ? "LIVE credentials saved. Configure the LIVE webhook before enabling online payment."
-          : "TEST credentials saved. Payment routing was not changed.",
+        : "TEST credentials saved. Payment routing was not changed.",
       "success"
     );
   } catch (error) {
@@ -13798,6 +13812,7 @@ async function saveStaffGatewayCredentials(event) {
   } finally {
     payload.keySecret = "";
     payload.webhookSecret = "";
+    payload.currentPin = "";
     clearStaffGatewaySecretInputs();
     setStaffFormDisabled(form, false);
     updateGatewayEntryMode();
@@ -13829,20 +13844,36 @@ async function changeStaffGatewayResolution(resolutionMode) {
 async function changeStaffGatewayEnabled() {
   const button = $("#staffGatewayEnabledBtn");
   const enabled = button?.dataset.nextEnabled === "true";
+  const payload={enabled};
+  const live=enabled && STAFF_STATE.paymentGateway?.mode==="LIVE";
   try {
+    if (live) {
+      if (!$("#staffGatewayWebhookConfirmed").checked || !/^[0-9]{4,12}$/.test($("#staffGatewayEnablePin").value)) {
+        return setStaffGatewayStatusMessage("Confirm your LIVE webhook and enter the current owner PIN.","error");
+      }
+      if (!window.confirm("Enable real payments for this property's LIVE account when Secure Online Payment is on?")) return;
+      Object.assign(payload,{credentialRef:STAFF_STATE.paymentGateway.credentialRef,
+        confirmWebhook:true,currentPin:$("#staffGatewayEnablePin").value});
+    }
+    button.disabled=true;
     setStaffGatewayStatusMessage(enabled ? "Enabling property gateway..." : "Disabling property gateway...", "muted");
     const result = await staffFetchJson(`${STAFF_API_BASE}/payment-gateway/enabled`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled })
+      body: JSON.stringify(payload)
     });
     renderStaffPaymentGateway(result.gateway || {});
     setStaffGatewayStatusMessage(
-      enabled ? "Property gateway enabled." : "Property gateway disabled. New payments will fail closed until re-enabled or explicitly rolled back.",
+      live ? "LIVE gateway enabled. Check Secure Online Payment in Ordering Settings." :
+        enabled ? "Property gateway enabled." : "Property gateway disabled. New online payments are paused.",
       enabled ? "success" : "warning"
     );
   } catch (error) {
     setStaffGatewayStatusMessage(error.message || "Unable to change gateway status.", "error");
+  } finally {
+    button.disabled=false;
+    payload.currentPin="";
+    $("#staffGatewayEnablePin").value="";
   }
 }
 

@@ -1303,8 +1303,8 @@
         ["Checkout settings",config.channelReady && (!config.orderingRequested || config.food)]];
       const pending=checks.filter(([,ok])=>!ok).map(([label])=>label);
       const publish=()=>releaseRequest(tenant,"Turn public activation ON",
-        "Publish "+selected.hostname+" with website orders "+(config.orderingRequested?"ON (cash only)":"OFF")+
-        ". Online payment stays off. DNS, TLS and the website build will be checked again.",
+        "Publish "+selected.hostname+" with website orders "+(config.orderingRequested?"ON (cash, plus Razorpay if the owner has enabled LIVE checkout)":"OFF")+
+        ". DNS, TLS and the website build will be checked again.",
         {action:"publish",domainId:selected.domainId,hostname:selected.hostname,ordering:config.orderingRequested});
       const withdraw=()=>releaseRequest(tenant,"Turn public activation OFF",
         legacy?"Withdraw commercial approval and restore the original website behavior, including existing order and payment settings. Staff stay signed in.":"Close the guest website and stop new website orders for this property. Staff stay signed in. Publishing again requires a new review.",
@@ -1312,10 +1312,10 @@
       const guidance=enabled ? (live?"The guest website is live. ":"Guest access is paused. ")+
         (legacy?"Turn OFF to restore the original website and checkout settings. Staff access is unchanged.":"Turn OFF to withdraw approval and stop website orders. Staff access stays unchanged.") :
         pending.length ? "Complete these checks to turn ON — "+pending.join(", ")+"."
-        : "Turn ON to confirm this hostname and the owner's approval. Online payments remain off.";
+        : "Turn ON to confirm this hostname and the owner's approval. Online checkout requires a separate LIVE gateway for this property.";
       head.body.append(activationControl(tenant,enabled,enabled?withdraw:pending.length?null:publish,guidance));
       if(legacy) head.body.append(el("p","Managed enrollment · "+config.legacyHostname+
-        ". OFF keeps the original website available. ON applies the approved commercial channels on this hostname. Online checkout stays disabled during commercial use.","gate-note"));
+        ". OFF keeps the original website available and stops new LIVE payments. ON allows approved orders. Only an owner-enabled LIVE account can take online payments.","gate-note"));
       const list=el("div",null,"release-checks");
       for (const [label,ok] of checks) {
         const row=el("div"); row.append(el("span",label),badge(ok?"Ready":"Pending")); list.append(row);

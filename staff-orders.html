@@ -11038,7 +11038,11 @@ Streamline operations, delight customers, and grow your business with confidence
             <h4>Write-only credentials</h4>
             <p>Use a matching key pair and a dedicated webhook secret. Never paste these secrets into chat.</p>
           </div>
-          <label id="staffGatewayLiveChoice" hidden><input id="staffGatewayLiveInput" type="checkbox" /> Set up LIVE keys after approval. Keep Secure Online Payment off until the new webhook is ready.</label>
+          <label id="staffGatewayLiveChoice" hidden><input id="staffGatewayLiveInput" type="checkbox" /> Set up this property's LIVE keys. Turn Secure Online Payment off first.</label>
+          <label id="staffGatewayPinLabel" hidden>
+            <span class="staff-label">Current owner PIN to save LIVE keys</span>
+            <input id="staffGatewayOwnerPin" class="staff-input" type="password" autocomplete="off" inputmode="numeric" pattern="[0-9]{4,12}" maxlength="12" />
+          </label>
           <label class="staff-field">
             <span class="staff-label" id="staffGatewayIdLabel">TEST key ID</span>
             <input id="staffGatewayKeyIdInput" class="staff-input" type="text" inputmode="text" autocomplete="off" spellcheck="false" placeholder="rzp_test_..." required minlength="10" maxlength="160" />
@@ -11060,7 +11064,13 @@ Streamline operations, delight customers, and grow your business with confidence
 
         <section class="staff-section-stage staff-gateway-rollout" aria-labelledby="staffGatewayRolloutHeading">
           <p class="staff-kicker">Explicit routing control</p>
-          <h4 id="staffGatewayRolloutHeading">Pilot cutover and rollback</h4>
+          <h4 id="staffGatewayRolloutHeading">Property payment routing</h4>
+          <div id="staffGatewayLiveSetup" hidden>
+            <p>In Razorpay LIVE, add the webhook URL shown above with the same webhook secret. Subscribe to payment.authorized, payment.captured, payment.failed, order.paid, refund.created, refund.processed and refund.failed.</p>
+            <label><input id="staffGatewayWebhookConfirmed" type="checkbox" /> I verified the LIVE merchant, settlement bank, webhook URL, secret and events in Razorpay.</label>
+            <label class="staff-label" for="staffGatewayEnablePin">Current owner PIN to enable LIVE payments</label>
+            <input id="staffGatewayEnablePin" class="staff-input" type="password" autocomplete="off" inputmode="numeric" pattern="[0-9]{4,12}" maxlength="12" />
+          </div>
           <p>Cutover affects only new PaymentIntents. Existing payments retain their original merchant and credential version.</p>
           <div class="staff-actions">
             <button id="staffGatewayCutoverBtn" class="staff-btn" type="button" hidden>Use Property Gateway for New Payments</button>
