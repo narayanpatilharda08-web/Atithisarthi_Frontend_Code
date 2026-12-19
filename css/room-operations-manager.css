@@ -195,7 +195,7 @@
 }
 
 @media (max-width: 720px) {
-  .staff-room-shell-nav { margin-inline: -0.25rem; border-radius: 10px; }
+  .staff-room-shell-nav { margin-inline: 0; border-radius: 10px; }
   .professional-inventory-toolbar { grid-template-columns: 1fr 1fr; }
   .professional-inventory-toolbar .is-search { grid-column: 1 / -1; }
   .professional-inventory-layout { grid-column: 1 / -1; }

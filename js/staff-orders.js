@@ -879,20 +879,33 @@ function bindStaffSoundRuntimeUnlock() {
   staffSoundRuntimeUnlockBound = true;
 }
 
+// Keep the complete description available when the compact toolbar shows icons.
+function renderStaffAlertLabel(button, channel, status, description) {
+  const label = description || `${channel} alerts ${status.toLowerCase()}`;
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  const name = document.createElement("span");
+  name.textContent = channel;
+  const state = document.createElement("span");
+  state.className = "staff-alert-state";
+  state.textContent = status;
+  button.replaceChildren(name, state);
+}
+
 function updateStaffSoundAlertToggle() {
   const button = $("#staffSoundAlertToggleBtn");
   if (!button) return;
 
   if (!canUseStaffSoundAlerts()) {
     button.disabled = true;
-    button.textContent = "Sound unavailable";
+    renderStaffAlertLabel(button, "Sound", "N/A", "Sound unavailable");
     button.setAttribute("aria-pressed", "false");
     return;
   }
 
   const enabled = isStaffSoundAlertEnabled();
   button.disabled = false;
-  button.textContent = enabled ? "Sound alerts on" : "Sound alerts off";
+  renderStaffAlertLabel(button, "Sound", enabled ? "On" : "Off");
   button.setAttribute("aria-pressed", String(enabled));
 }
 
@@ -909,9 +922,9 @@ function updateStaffBrowserAlertToggle() {
 
   if (!canUseStaffBrowserAlerts()) {
     button.disabled = true;
-    button.textContent = hasStaffBrowserAlertRuntime()
+    renderStaffAlertLabel(button, "Browser", "N/A", hasStaffBrowserAlertRuntime()
       ? "Browser alerts need localhost/https"
-      : "Browser alerts unavailable";
+      : "Browser alerts unavailable");
     button.setAttribute("aria-pressed", "false");
     return;
   }
@@ -923,14 +936,14 @@ function updateStaffBrowserAlertToggle() {
     }
 
     button.disabled = true;
-    button.textContent = "Browser alerts blocked";
+    renderStaffAlertLabel(button, "Browser", "Blocked");
     button.setAttribute("aria-pressed", "false");
     return;
   }
 
   const enabled = isStaffBrowserAlertEnabled() && permission === "granted";
   button.disabled = false;
-  button.textContent = enabled ? "Browser alerts on" : "Browser alerts off";
+  renderStaffAlertLabel(button, "Browser", enabled ? "On" : "Off");
   button.setAttribute("aria-pressed", String(enabled));
 }
 
@@ -2121,6 +2134,8 @@ function updateStaffReferenceHeader(staffUser = STAFF_STATE.staffUser || {}) {
   if (avatar) {
     avatar.textContent = getStaffHeaderInitials(sessionName || displayTarget);
   }
+  const profileButton = $("#staffProfileMenuButton");
+  if (profileButton) profileButton.setAttribute("aria-label", `Account menu for ${sessionName}`);
 
   updateStaffHeaderSearchOptions(staffUser);
 }
@@ -2478,7 +2493,12 @@ function setStaffSidebarExpanded(
     window.requestAnimationFrame(() => {
       const activeViewButton = sidebar?.querySelector("[data-staff-view].is-active:not([hidden])");
       (closeButton || activeViewButton)?.focus();
+      activeViewButton?.scrollIntoView({ block: "nearest" });
     });
+  } else if (expanded && isStaffCompactViewport() && focusSidebar && sidebar) {
+    // Tablet navigation opens above the sticky toolbar, possibly off screen.
+    sidebar.scrollIntoView({ block: "start" });
+    sidebar.querySelector("[data-staff-view].is-active:not([hidden])")?.focus({ preventScroll: true });
   }
 
 }
