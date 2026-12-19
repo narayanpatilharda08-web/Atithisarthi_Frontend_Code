@@ -287,6 +287,36 @@ test("overview and Businesses link and copy the property, without another API re
   assert.equal(result.writes.length,0);
 });
 
+test("overview filters and pages the original directory without extra requests or activation changes", async () => {
+  const tenants=Array.from({length:10},(_,i)=>({
+    ...uiTenant(UI_TENANT),tenantId:String(i+1),displayName:"Lodge "+i,propertySlug:"lodge-"+i,
+    commercialActivation:i===9,isPubliclyActive:i===9
+  }));
+  const result=await runWorkspace(()=>uiData({tenants}));
+  const nodes=()=>uiWalk(result.ids.content);
+  const byLabel=label=>nodes().find(n=>n.attributes?.["aria-label"]===label);
+  const logins=()=>nodes().filter(n=>n.tagName==="a" && n.textContent==="Staff Login");
+  assert.equal(logins().length,8);
+  assert.equal(byLabel("Previous page").disabled,true);
+  byLabel("Next page").listeners.click();
+  assert.equal(logins().length,2);
+  assert.equal(byLabel("Next page").disabled,true);
+  const filter=byLabel("Filter businesses");
+  filter.value="LODGE-9";
+  filter.listeners.input();
+  assert.deepEqual(logins().map(n=>n.href),[C.staffLoginUrl("lodge-9")]);
+  assert.equal(nodes().filter(n=>n.tagName==="button" && n.textContent==="Commercial · ON").length,1);
+  filter.value="not in directory";
+  filter.listeners.input();
+  assert.equal(logins().length,0);
+  filter.value="";
+  filter.listeners.input();
+  assert.equal(logins().length,8);
+  assert.equal(byLabel("Previous page").disabled,true);
+  assert.equal(result.requests.length,1);
+  assert.equal(result.writes.length,0);
+});
+
 test("legacy review stays OFF and rejects a preview for another property",async()=>{
   const row={...uiTenant(UI_TENANT),managed:false,propertySlug:null,state:"unmanaged"};
   const check={propertyId:"102",slug:"garden",eligible:true,singleOwner:true,hostname:"garden.example.org",review:"a".repeat(64)};

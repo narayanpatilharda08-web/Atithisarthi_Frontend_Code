@@ -20,8 +20,39 @@
     const node = el("button", text, `button ${style}`);
     node.type = "button"; node.addEventListener("click", action); return node;
   }
+  const paths = {
+    overview:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+    tenants:"M2 21h20M5 21V3h10v18m0-13h5v13M8 7h.6M12 7h.1M8 11h.6M12 11h.1M9 21v-5h2v5",
+    onboarding:"M14 4h6v6m0-6-9 9M10 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4",
+    permissions:"M8 4H6a2 2 0 0 0-2 2v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V6a2 2 0 0 0-2-2h-2M9 2h6v5H9zM8 12l1 1 2-2m3 1h2m-8 5h8",
+    goLive:"M9 15l-2-2C9 7 14 2 21 3c1 7-4 12-10 14zM9 9H5l-3 5 5-1m8 2v4l-5 3 1-5m-5 0-3 4m13-11a1.6 1.6 0 1 0 0-3.2 1.6 1.6 0 1 0 0 3.2",
+    website:"M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM3 9h18M7 6h.2m3 0h.2",
+    plans:"M3 6q0-2 2-2h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2ZM3 10h18M7 16h3",
+    subscriptions:"M3 11a9 9 0 1 1 2.6 7.4M3 5v6h6m3-4v5l3 2",
+    domains:"M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0ZM3 12h18m-9-9.5c-5 4-5 15 0 19 5-4 5-15 0-19Z",
+    usage:"M3 21V11h4v10zm7 0V4h4v17zm7 0V8h4v13z",
+    support:"M3 15v-4a9 9 0 0 1 18 0v6q0 4-6 4h-3M3 12h4v6H4l-1-1zm18 0h-4v6h3",
+    audit:"M5 3h14v18H5zM9 8h6m-6 4h6m-6 4h4",
+    search:"M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM16 16l5 5",
+    refresh:"M20 4v6h-6m-10 10v-6h6M4.6 9a8 8 0 0 1 14.9-.6L20 10m-16 4 .5 1.6A8 8 0 0 0 19.4 15",
+    bell:"M5 10a7 7 0 1 1 14 0q0 5 2 7H3q2-2 2-7m5 10q2 3 4 0M12 2v1",
+    staff:"M13 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1M17 5a3.5 3.5 0 0 1 0 7m1 2q4 1 4 6",
+    menu:"M3 5h18M3 12h18M3 19h18", close:"M5 5l14 14M5 19 19 5",
+    logout:"M10 4H5q-2 0-2 2v12q0 2 2 2h5m6-13 5 5-5 5m5-5H9",
+    next:"m9 6 6 6-6 6", previous:"m15 6-6 6 6 6"
+  };
+  function vector(tag, attrs) {
+    const node = document.createElementNS?.("http://www.w3.org/2000/svg", tag) || el("span");
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+    return node;
+  }
+  function icon(name) {
+    const svg = vector("svg", {viewBox:"0 0 24 24", class:"line-icon", "aria-hidden":"true"});
+    svg.append(vector("path", {d:paths[name]}));
+    return svg;
+  }
   function message(text, error = false) { notice.textContent = text; notice.className = error ? "notice error" : "notice"; notice.hidden = false; }
-  function badge(value) { return el("span", C.label(value || "Pending"), `badge ${C.statusTone(value)}`); }
+  function badge(value) { return el("span", C.label(value || "Pending"), `badge ${value === "live" ? "green" : C.statusTone(value)}`); }
   function empty(title, description) { const box = el("div", null, "empty-state"); box.append(el("strong", title), el("span", description)); return box; }
   function panel(title, description, action) {
     const node = el("section", null, "panel"), header = el("div", null, "panel-head"), copy = el("div");
@@ -175,11 +206,20 @@
     const wrap = el("div", null, "table-wrap"), node = el("table"), header = el("tr");
     for (const title of columns) { const th = el("th", title); th.scope = "col"; header.append(th); }
     const head = el("thead"); head.append(header); const body = el("tbody");
-    for (const row of rows) { const tr = el("tr"); for (const cell of cells(row)) { const td = el("td"); td.append(cell instanceof Node ? cell : document.createTextNode(String(cell ?? "—"))); tr.append(td); } body.append(tr); }
+    for (const row of rows) {
+      const tr = el("tr");
+      cells(row).forEach((cell, index) => {
+        const td = el("td");
+        td.dataset.label = columns[index];
+        td.append(cell instanceof Node ? cell : document.createTextNode(String(cell ?? "—")));
+        tr.append(td);
+      });
+      body.append(tr);
+    }
     node.append(head, body); wrap.append(node); return wrap;
   }
   function nameCell(name, detail) { const node = el("div"); node.append(el("strong", name || "Untitled")); if (detail) node.append(el("small", detail)); return node; }
-  function setHeading(title, description) { document.getElementById("page-title").textContent = title; document.getElementById("page-description").textContent = description; document.getElementById("page-eyebrow").textContent = C.label(state.view).toUpperCase(); }
+  function setHeading(title, description) { document.getElementById("page-title").textContent = title; document.getElementById("page-description").textContent = description; document.getElementById("page-eyebrow").textContent = (C.NAV.find(([id]) => id === state.view)?.[1] || C.label(state.view)).toUpperCase(); }
   function selectTenant(tenantId, view = "onboarding") { state.selected = null; state.view = view; state.selectedId = tenantId; state.step = "owner"; return navigate(view); }
   async function loadTenants() { state.tenants = C.rows(await command("tenants.list"), "tenants"); }
   async function loadPlans() { state.plans = C.rows(await command("plans.list"), "plans"); }
@@ -274,16 +314,116 @@
       button("Business Go Live",()=>navigate("goLive"),""));
     content.replaceChildren(scopeSelector(()=>navigate(state.view)),section.node);
   }
+  function needsAttention(item) { return ["blocked", "suspended"].includes(item.state); }
+  function overviewMetrics(tenants) {
+    const cards = el("div", null, "cards");
+    const onboarding = tenants.filter(item => ["draft", "configuring"].includes(item.state)).length;
+    const attention = tenants.filter(needsAttention).length;
+    const review = tenants.filter(item => item.state === "ready_for_review").length;
+    const live = tenants.filter(item => item.commercialActivation && item.isPubliclyActive).length;
+    // Plot actual last-update times, never estimated growth or revenue.
+    const day = 86400000, now = Date.now();
+    const updates = Array(7).fill(0);
+    for (const tenant of tenants) {
+      const age = Math.floor((now - Date.parse(tenant.updatedAt)) / day);
+      if (age >= 0 && age < 7) updates[6-age]++;
+    }
+    const count = updates.reduce((sum, n) => sum+n, 0);
+    const values = [
+      ["Businesses", tenants.length, count ? count+" updated in 7 days" : "All business records"],
+      ["In onboarding", onboarding, onboarding ? "Drafts can be resumed" : "No unfinished drafts"],
+      ["Ready for review", review, review ? "Awaiting approval" : "No reviews pending"],
+      ["Needs attention", attention, attention ? "Blocked or suspended" : "No businesses flagged"]
+    ];
+    values.forEach(([title, value, note], index) => {
+      const metric = el("article", null, "metric");
+      const heading = el("div", null, "metric-heading"), line = el("div", null, "metric-line");
+      heading.append(el("p", title, "metric-label"));
+      line.append(el("div", value, "metric-value"));
+      if (index === 0) {
+        if (live) heading.append(el("span", live+" live", "live-count"));
+        if (count) {
+          let total = 0;
+          const points = updates.map((n, i) => (i+1)*14 + "," + (34 - 30 * (total += n) / count)).join(" ");
+          const chart = vector("svg", {viewBox:"0 0 100 38",class:"trend",role:"img",
+            "aria-label":"Businesses by last update, cumulative over 7 days. Daily counts "+updates.join(", ")});
+          const fill = vector("linearGradient", {id:"activity-fill",x1:"0",x2:"0",y1:"0",y2:"1"});
+          fill.append(vector("stop",{offset:0,"stop-color":"#139769","stop-opacity":".23"}),
+            vector("stop",{offset:1,"stop-color":"#139769","stop-opacity":0}));
+          chart.append(fill, vector("polygon",{points:"0,34 "+points+" 98,38 0,38",fill:"url(#activity-fill)"}),
+            vector("polyline",{points:"0,34 "+points,fill:"none",stroke:"currentColor","stroke-width":"2.5","stroke-linejoin":"round"}));
+          line.append(chart);
+        }
+      }
+      if (index === 2) line.append(icon("permissions"));
+      if (index === 3 && attention) line.append(el("span",attention+" pending","badge amber"));
+      metric.append(heading, line);
+      if (index === 1) {
+        const progress = el("progress");
+        progress.max = tenants.length || 1;
+        progress.value = value;
+        progress.setAttribute("aria-label","Businesses currently in onboarding");
+        metric.append(progress);
+      }
+      metric.append(el("p", note, "metric-note"));
+      cards.append(metric);
+    });
+    return cards;
+  }
+  function businessDirectory() {
+    const controls = el("div",null,"directory-controls");
+    const box = el("label",null,"search-box"), search = el("input");
+    search.type = "search";
+    search.placeholder = "Filter businesses…";
+    search.setAttribute("aria-label","Filter businesses");
+    box.append(icon("search"),search);
+    controls.append(box,button("+ Add business", createTenant, ""));
+    const section = panel("Your businesses","Manage setup, access and subscriptions.", controls);
+    section.node.className += " directory";
+    const results = el("div"), footer = el("div",null,"directory-footer");
+    const count = el("span"), paging = el("div",null,"paging"), current = el("span");
+    count.setAttribute("role","status");
+    let page = 0;
+    const size = 8;
+    function pager(iconName, label, delta) {
+      const control = button("", () => {
+        page += delta;
+        render();
+        section.node.scrollIntoView?.({block:"start"});
+        search.focus();
+      }, "secondary small");
+      control.setAttribute("aria-label",label);
+      control.append(icon(iconName));
+      return control;
+    }
+    const back = pager("previous","Previous page",-1), next = pager("next","Next page",1);
+    paging.append(current, back, next);
+    footer.append(count, paging);
+    section.body.replaceWith(results, footer);
+    function render() {
+      const query = String(search.value || "").trim();
+      const rows = state.tenants.filter(item => C.matches(item, query, ""));
+      const start = page*size, end = Math.min(start+size, rows.length);
+      results.replaceChildren(query && !rows.length
+        ? empty("No matching businesses","Try a different business name or property slug.")
+        : tenantTable(rows.slice(start,end)));
+      count.textContent = rows.length ? "Showing "+(start+1)+"–"+end+" of "+rows.length+(rows.length===1?" business":" businesses") : "0 businesses";
+      paging.hidden = rows.length <= size;
+      current.textContent = "Page "+(page+1)+" of "+Math.max(1,Math.ceil(rows.length/size));
+      back.disabled = page === 0;
+      next.disabled = end >= rows.length;
+    }
+    search.addEventListener("input",()=>{page=0;render();});
+    render();
+    return section;
+  }
   async function overview() {
     setHeading("A clear view of every business.", "Onboarding, commercial access and readiness, brought together.");
     const data = await request("/overview");
     state.scopedTabs = data.scopedTabs === true;
     if (Array.isArray(data.tenants)) state.tenants = data.tenants;
     else await loadTenants();
-    const cards = el("div", null, "cards");
-    const values = [["Businesses", state.tenants.length, "Canonical tenant records"], ["In onboarding", state.tenants.filter(item => ["draft", "configuring"].includes(item.state)).length, "Drafts can be resumed"], ["Ready for review", state.tenants.filter(item => item.state === "ready_for_review").length, "Configuration review pending"], ["Needs attention", state.tenants.filter(item => ["blocked", "suspended"].includes(item.state)).length, "Review configuration and policy"]];
-    for (const [title, value, note] of values) { const metric = el("article", null, "metric"); metric.append(el("p", title, "metric-label"), el("div", value, "metric-value"), el("p", note, "metric-note")); cards.append(metric); }
-    const businesses = panel("Your businesses", "A saved draft is the beginning. Production approval is a separate checkpoint.", button("+ Add business", createTenant, "")); businesses.body.replaceWith(tenantTable(state.tenants.slice(0, 8)));
+    const cards = overviewMetrics(state.tenants), businesses = businessDirectory();
     const split = el("div", null, "grid-two"), safety = panel("Activation stays controlled", "Review configuration before private testing."), getting = panel("A considered path to launch", "One saved step at a time.");
     safety.body.append(el("p", "Manage public access for each business under Business Go Live. Payment collection, DNS and notifications are separate.", "gate-note"));
     getting.body.append(el("p", "Create a business draft, assign its existing owner identity, select reviewed commercial terms and work through the relevant configuration steps.", "section-copy"), button("Continue onboarding →", () => navigate("onboarding")));
@@ -291,6 +431,7 @@
   }
   function loginAnchor(url, name) {
     const link = el("a", "Staff Login", "button secondary small staff-link");
+    link.append(icon("staff"));
     link.href = url;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
@@ -313,10 +454,12 @@
       return;
     }
     trigger.textContent = "Copied!";
+    trigger.dataset.copied = "true";
     trigger.setAttribute("aria-label", "Link copied for " + name);
     window.clearTimeout(trigger.copyTimer);
     trigger.copyTimer = window.setTimeout(() => {
       trigger.textContent = "Copy Link";
+      trigger.dataset.copied = "false";
       trigger.setAttribute("aria-label", "Copy Link for " + name);
     }, 2200);
   }
@@ -329,10 +472,13 @@
     copy.setAttribute("aria-live", "polite");
     const login = url ? loginAnchor(url, name) : button("Staff Login", () => resolveProperty(false), "secondary small staff-link");
     login.setAttribute("aria-label", "Staff Login for " + name);
-    if (item.managed !== false && !item.legacyEnrolled) actions.append(button("Permissions",()=>selectTenant(item.tenantId,"permissions"),"secondary small"));
-    const activation=item.managed===false ? "Review enrollment" : item.commercialActivation ? (item.isPubliclyActive?"Commercial · ON":"Commercial · Paused") : "Commercial · OFF";
-    actions.append(button(activation,()=>selectTenant(item.tenantId,"goLive"),"secondary small"));
-    actions.append(login, copy, button("Open →", () => selectTenant(item.tenantId), "secondary small"));
+    if (!url) login.append(icon("staff"));
+    copy.title = "Copy staff login link";
+    const access = el("div", null, "staff-access"), links = el("div",null,"business-links");
+    access.append(login,copy);
+    if (item.managed !== false && !item.legacyEnrolled) links.append(button("Permissions",()=>selectTenant(item.tenantId,"permissions"),"text-action"));
+    links.append(button("Open →", () => selectTenant(item.tenantId), "text-action"));
+    actions.append(access, links);
 
     // Unmanaged rows lack a property slug. Resolve only the clicked business,
     // using the existing authorized detail read. A tenant key is not a login slug.
@@ -374,10 +520,30 @@
     }
     return actions;
   }
+  function businessIdentity(item) {
+    const cell = el("div",null,"business-identity");
+    const art = vector("svg",{viewBox:"0 0 48 48",class:"property-art","aria-hidden":"true"});
+    art.append(vector("use",{href:item.businessType==="restaurant"?"#restaurant-art":"#hotel-art"}));
+    const name = nameCell(item.displayName || item.propertyName, item.propertySlug || item.tenantKey);
+    const activation = item.managed===false ? "Review enrollment" : item.commercialActivation ? (item.isPubliclyActive?"Commercial · ON":"Commercial · Paused") : "Commercial · OFF";
+    const mode = item.managed===false ? "review" : item.commercialActivation ? (item.isPubliclyActive?"live":"paused") : "off";
+    const control = button(activation,()=>selectTenant(item.tenantId,"goLive"),"commercial-link "+mode);
+    control.title = "Review commercial access for " + (item.displayName || item.tenantKey);
+    name.append(control);
+    cell.append(art, name);
+    return cell;
+  }
+  function directoryBadge(value) {
+    const node = badge(value);
+    if (["live","active","paid_active","complimentary","approved_for_test"].includes(value)) node.className = "badge green";
+    if (["unassigned","archived"].includes(value)) node.className = "badge neutral";
+    if (["draft","trialing","private_client"].includes(value)) node.className = "badge blue";
+    return node;
+  }
   function tenantTable(rows) {
     const list = table(["Business", "Model", "Onboarding", "Subscription", "Actions"], rows, item => [
-      nameCell(item.displayName, item.propertySlug || item.tenantKey), C.label(item.businessType),
-      badge(item.isPubliclyActive && item.managed ? "live" : item.privateClient && item.state==="approved_for_test" ? "private_client" : item.state), badge(item.subscriptionStatus || "unassigned"), staffActions(item)
+      businessIdentity(item), item.businessType === "hotel_restaurant" ? "Hotel & restaurant" : C.label(item.businessType),
+      directoryBadge(item.isPubliclyActive && item.managed ? "live" : item.privateClient && item.state==="approved_for_test" ? "private_client" : item.state), directoryBadge(item.subscriptionStatus || "unassigned"), staffActions(item)
     ]);
     if (rows.length) list.className += " business-table";
     return list;
@@ -1314,7 +1480,7 @@
         pending.length ? "Complete these checks to turn ON — "+pending.join(", ")+"."
         : "Turn ON to confirm this hostname and the owner's approval. Online checkout requires a separate LIVE gateway for this property.";
       head.body.append(activationControl(tenant,enabled,enabled?withdraw:pending.length?null:publish,guidance));
-      if(legacy) head.body.append(el("p","Managed enrollment · "+config.legacyHostname+
+      if(legacy) head.body.append(el("p","Managed enrollment"+(config.legacyHostname?" · "+config.legacyHostname:"")+
         ". OFF keeps the original website available and stops new LIVE payments. ON allows approved orders. Only an owner-enabled LIVE account can take online payments.","gate-note"));
       const list=el("div",null,"release-checks");
       for (const [label,ok] of checks) {
@@ -1474,7 +1640,16 @@
     state.view = view; state.loading = true; content.setAttribute("aria-busy", "true");
     for (const item of document.querySelectorAll(".nav-item")) { item.disabled = true; if (item.dataset.view === view) item.setAttribute("aria-current", "page"); else item.removeAttribute("aria-current"); }
     document.getElementById("refresh").disabled = true;
-    try { await ({ overview, tenants, onboarding, goLive, website, permissions, plans, subscriptions, domains, usage, support, audit }[view] || overview)(detailOnly); if (notice.textContent === "Loading platform workspace…") message("Public access is managed per business."); }
+    try {
+      await ({ overview, tenants, onboarding, goLive, website, permissions, plans, subscriptions, domains, usage, support, audit }[view] || overview)(detailOnly);
+      if (notice.textContent === "Loading platform workspace…" || notice.hidden) message("Public access is managed per business.");
+      const alerts = document.getElementById("workspace-alerts");
+      if (alerts) {
+        const total = state.tenants.filter(flagged).length;
+        alerts.dataset.pending = String(total > 0);
+        alerts.setAttribute("aria-label", "Review queue, "+total+" businesses");
+      }
+    }
     catch (error) {
       if (error.status === 401) {
         showLogin();
@@ -1485,8 +1660,101 @@
     }
     finally { state.loading = false; content.setAttribute("aria-busy", "false"); document.getElementById("refresh").disabled = false; for (const item of document.querySelectorAll(".nav-item")) item.disabled = false; }
   }
+  function flagged(item) { return needsAttention(item) || item.state === "ready_for_review"; }
+  const drawer = document.getElementById("nav-drawer");
+  const finder = document.getElementById("workspace-finder");
+  function visit(view, tenantId) {
+    if (state.loading) return;
+    if (drawer?.open) drawer.close();
+    if (finder?.open) finder.close();
+    if (tenantId) selectTenant(tenantId,view); else navigate(view);
+    document.getElementById("main").focus({preventScroll:true});
+    window.scrollTo?.(0,0);
+  }
+  function bindHeader() {
+    const sidebar = document.getElementById("workspace-sidebar");
+    const shell = sidebar.parentElement;
+    for (const node of document.querySelectorAll("[data-icon]")) node.prepend(icon(node.dataset.icon));
+    document.getElementById("open-menu").addEventListener("click",()=>{
+      drawer.append(sidebar);
+      drawer.showModal();
+      sidebar.querySelector(".close-menu").focus();
+    });
+    sidebar.querySelector(".close-menu").addEventListener("click",()=>drawer.close());
+    drawer.addEventListener("close",()=>{ if (!drawer.open) shell.prepend(sidebar); });
+    window.matchMedia("(min-width: 1001px)").addEventListener("change",event=>{
+      if (event.matches && drawer.open) drawer.close();
+    });
+    for (const overlay of [drawer,finder]) overlay.addEventListener("click",event=>{
+      if (event.target !== overlay) return;
+      const bounds = overlay.getBoundingClientRect();
+      if (event.clientX < bounds.left || event.clientX > bounds.right ||
+          event.clientY < bounds.top || event.clientY > bounds.bottom) overlay.close();
+    });
+    const search = finder.querySelector("input"), results = finder.querySelector(".finder-results");
+    let review = false;
+    function renderMatches() {
+      const query = search.value.trim().toLocaleLowerCase();
+      const views = review ? [] : C.NAV.filter(([,title])=>title.toLocaleLowerCase().includes(query));
+      const tenants = state.tenants.filter(item=>review ? flagged(item) : C.matches(item,query,""));
+      results.replaceChildren();
+      function settings() {
+        if (!views.length) return;
+        results.append(el("p","Workspace","eyebrow"));
+        for (const [id,title] of views) {
+          const row = button("",()=>visit(id),"find-row");
+          row.append(icon(id), el("span",title),icon("next"));
+          results.append(row);
+        }
+      }
+      if (!query) settings();
+      if (tenants.length && !review) results.append(el("p","Businesses","eyebrow"));
+      for (const tenant of tenants) {
+        const row = button("",()=>visit("onboarding",tenant.tenantId),"find-row");
+        row.append(icon("tenants"),nameCell(tenant.displayName,tenant.propertySlug || tenant.tenantKey),directoryBadge(tenant.state));
+        results.append(row);
+      }
+      if (query) settings();
+      if (!views.length && !tenants.length) results.append(review
+        ? empty("All caught up","No businesses are blocked, suspended or ready for review.")
+        : empty("No results","Try another business or section name."));
+      results.scrollTop = 0;
+    }
+    function openFinder(queue) {
+      if (state.loading || dialog.open || drawer.open || finder.open || document.body.classList.contains("founder-login")) return;
+      review = queue;
+      document.getElementById("finder-title").textContent = review ? "Review queue" : "Search workspace";
+      search.value = "";
+      search.parentElement.hidden = review;
+      renderMatches();
+      finder.showModal();
+      if (!review) search.focus();
+    }
+    document.getElementById("find-workspace").addEventListener("click",()=>openFinder(false));
+    document.getElementById("workspace-alerts").addEventListener("click",()=>openFinder(true));
+    finder.querySelector("button").addEventListener("click",()=>finder.close());
+    finder.addEventListener("close",()=>{if (!finder.open) {results.replaceChildren(); search.value="";}});
+    search.addEventListener("input",renderMatches);
+    search.addEventListener("keydown",event=>{
+      if (event.key==="Escape") { event.preventDefault(); finder.close(); }
+      if (event.key==="Enter" && !event.isComposing) results.querySelector("button")?.click();
+    });
+    if (/Mac|iPad|iPhone/.test(window.navigator.platform)) document.querySelector(".quick-search kbd").textContent="⌘ K";
+    document.addEventListener("keydown",event=>{
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase()!=="k" || dialog.open || document.body.classList.contains("founder-login")) return;
+      event.preventDefault();
+      openFinder(false);
+    });
+  }
+  if (drawer && finder) bindHeader();
   const nav = document.getElementById("navigation");
-  for (const [id, title, symbol] of C.NAV) { const item = el("button", null, "nav-item"); item.type = "button"; item.dataset.view = id; item.append(el("span", symbol, "nav-symbol"), el("span", title)); item.addEventListener("click", () => { navigate(id); document.getElementById("main").focus(); }); nav.append(item); }
+  for (const [id, title] of C.NAV) {
+    const item = button("",()=>visit(id));
+    item.className = "nav-item";
+    item.dataset.view = id;
+    item.append(icon(id),el("span",title));
+    nav.append(item);
+  }
   document.getElementById("refresh").addEventListener("click", () => navigate(state.view));
   const invalidateDomainView = () => { state.sessionGeneration++; state.navigationGeneration++; disposeDomainObservation(true); };
   document.getElementById("founderLogout")?.addEventListener("click", signOut);

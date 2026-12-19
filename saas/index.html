@@ -41,25 +41,91 @@
   <script src="./bootstrap.js" defer></script>
 </head>
 <body>
+  <svg class="workspace-art" aria-hidden="true" width="0" height="0" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="serve-mark" viewBox="0 0 40 40">
+      <rect width="40" height="40" rx="10" fill="#0b5948"/>
+      <g fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M30 15 23 10.5Q20 8.5 17 10.5L11.5 14Q8 16.5 11.5 19L21 25"/>
+        <path d="M10 25 17 29.5Q20 31.5 23 29.5L28.5 26Q32 23.5 28.5 21L19 15"/>
+      </g>
+    </symbol>
+    <symbol id="founder-portrait" viewBox="0 0 40 40">
+      <circle cx="20" cy="20" r="20" fill="#d8e9ee"/>
+      <path fill="#163946" d="M4.8 33q2-6 12-7h6q10 1 12 7a20 20 0 0 1-30 0"/>
+      <path fill="#fafaf9" d="m14 26 6 13 6-13-6-2z"/>
+      <path fill="#bc7951" d="M16 21h8v6l-4 3-4-3z"/>
+      <path fill="#dc986a" d="M12 15q0-9 8-9t8 9v4l-4 6q-4 4-8 0l-4-6z"/>
+      <path fill="#263137" d="M12 19q-3-9 2-11 5-6 12-1 5 1 2 12l-2-6-2-2q-4 2-9 1zM13 19q2 5 7 5t7-5q-1 8-7 8t-7-8"/>
+      <path stroke="#3e3029" stroke-linecap="round" stroke-width="1.8" d="M17 17h.1m6 0h.1"/>
+    </symbol>
+    <!-- Small category illustrations stand in for photographs the directory does not supply. -->
+    <symbol id="hotel-art" viewBox="0 0 48 48">
+      <path fill="var(--sky)" d="M0 0h48v48H0z"/>
+      <circle fill="#fff4ce" cx="38" cy="10" r="5"/>
+      <path d="M0 33 17 23l12 8 19-11v28H0" fill="#71988b"/>
+      <path fill="#ad7851" d="M6 15 26 6l11 6v32H6z"/>
+      <path fill="var(--stone)" d="M6 15 26 6v38H6z"/>
+      <path fill="#825e40" d="M4 14 26 4l13 7v2L26 7 4 17Z"/>
+      <path stroke="#4b595f" stroke-width="3.1" stroke-dasharray="4.5 3" d="M10 18v21m6-24v24m6-26v24m8-24v26m5-24v24"/>
+      <path stroke="#fff2d5" stroke-width="1.5" fill="none" d="m5 24 21-8 12 5M5 31l21-6 12 4M5 38l21-4 12 3"/>
+      <path fill="#395750" d="M18 44v-5a4 4 0 0 1 8 0v5zM0 28q8 0 8 14h27q2-19 13-17v23H0Z"/>
+      <path fill="#789851" d="M0 35q7 0 6 9H0zm39 7q1-10 9-9v9Z"/>
+      <path fill="#cdb99b" d="M0 45h48v3H0z"/>
+    </symbol>
+    <symbol id="restaurant-art" viewBox="0 0 48 48">
+      <path fill="var(--sky)" d="M0 0h48v48H0z"/>
+      <path fill="#638874" d="M0 7q13 2 11 16h25Q36 5 48 5v38H0Z"/>
+      <path fill="var(--stone)" d="M5 11h38v32H5Z"/>
+      <path fill="#845436" d="M3 9h42v3H3zM5 16h38v4H5Z"/>
+      <path fill="#3f5350" d="M8 24h32v17H8z"/>
+      <path fill="#efbd77" d="M10 27h8v9h-8zM30 27h8v9h-8zM22 27h4v12h-4z"/>
+      <path stroke="#655644" stroke-width="1.6" d="M14 26v11m20-11v11m-24-5h8m12 0h8"/>
+      <path fill="#fff0c6" d="M6 18h36l4 6H2Z"/>
+      <path fill="var(--awning)" d="m6 18-4 6h6l3-6zm9 0-2 6h7l.5-6zm12.5 0 .5 6h7l-2-6zm9.5 0 3 6h6l-4-6zM2 24h44v2H2z"/>
+      <path fill="#d7be99" d="M0 42h48v6H0z"/>
+      <path fill="#345f48" d="M0 31q9-5 10 12H0zm48-3q-9 0-10 15h10Z"/>
+      <path fill="#759253" d="M0 39q8-4 15 5H0zm48-3q-8-3-13 8h13Z"/>
+    </symbol>
+  </svg>
   <a class="skip-link" href="#main">Skip to workspace</a>
   <div class="workspace">
-    <aside class="sidebar" aria-label="Platform navigation">
-      <a class="brand" href="./"><span class="brand-icon" aria-hidden="true">S</span><span>ServeHotels<small>Founder workspace</small></span></a>
+    <aside class="sidebar" id="workspace-sidebar" aria-label="Platform navigation">
+      <div class="brand-row">
+        <a class="brand" href="./"><svg class="brand-icon" aria-hidden="true"><use href="#serve-mark"/></svg><span>ServeHotels<small>Founder workspace</small></span></a>
+        <button type="button" class="plain-icon close-menu" aria-label="Close navigation" data-icon="close"></button>
+      </div>
       <p class="nav-label">MANAGE YOUR PLATFORM</p>
       <nav id="navigation"></nav>
-      <div class="sidebar-note"><span class="status-dot" aria-hidden="true"></span><strong>Controlled activation</strong><p>Use Business Go Live to review and manage each guest website.</p></div>
-      <button class="button secondary" type="button" id="founderLogout">Sign out</button>
+      <div class="account-row">
+        <svg class="avatar" aria-hidden="true"><use href="#founder-portrait"/></svg>
+        <div><strong>Founder Suite</strong><button type="button" id="founderLogout" data-icon="logout">Sign out</button></div>
+      </div>
     </aside>
     <div class="workspace-body">
-      <header class="topbar"><div><span class="eyebrow">ATITHISARTHI</span><span class="topbar-label">Hospitality, connected.</span></div><span class="environment-badge">Public access · per business</span></header>
+      <header class="topbar">
+        <button id="open-menu" type="button" aria-label="Open navigation" aria-haspopup="dialog" aria-controls="nav-drawer" class="plain-icon" data-icon="menu"></button>
+        <div class="platform-title">ATITHISARTHI<span class="topbar-label">Hospitality, connected.</span></div>
+        <a class="mobile-brand" href="./"><svg class="brand-icon" aria-hidden="true"><use href="#serve-mark"/></svg>ServeHotels</a>
+        <button type="button" class="quick-search" id="find-workspace" aria-label="Search businesses and settings" aria-haspopup="dialog" data-icon="search">
+          <span>Search businesses, settings…</span><kbd>Ctrl K</kbd>
+        </button>
+        <button type="button" class="plain-icon" id="workspace-alerts" aria-label="Review businesses needing attention" aria-haspopup="dialog" data-icon="bell"></button>
+        <div class="founder"><svg class="avatar" aria-hidden="true"><use href="#founder-portrait"/></svg><span>Founder</span></div>
+      </header>
       <main id="main" tabindex="-1">
         <div id="notice" class="notice" role="status" aria-live="polite">Loading platform workspace…</div>
-        <div class="page-heading"><div><p class="eyebrow" id="page-eyebrow">PLATFORM OVERVIEW</p><h1 id="page-title">A clear view of every business.</h1><p id="page-description">Manage onboarding, commercial access and readiness in one place.</p></div><button id="refresh" type="button" class="button secondary">Refresh</button></div>
+        <div class="page-heading"><div><p class="eyebrow" id="page-eyebrow">PLATFORM OVERVIEW</p><h1 id="page-title">A clear view of every business.</h1><p id="page-description">Manage onboarding, commercial access and readiness in one place.</p></div><button id="refresh" type="button" class="button secondary" data-icon="refresh" aria-label="Refresh"><span>Refresh</span></button></div>
         <section id="content" aria-label="Workspace content" aria-busy="true"><div class="empty-state">Connecting to the existing administrator session…</div></section>
       </main>
       <footer>ServeHotels / AtithiSarthi <span>Configuration ready and production approved are separate decisions.</span></footer>
     </div>
   </div>
+  <dialog id="nav-drawer" aria-label="Platform navigation"></dialog>
+  <dialog id="workspace-finder" aria-labelledby="finder-title">
+    <div class="dialog-heading"><h2 id="finder-title">Search workspace</h2><button class="plain-icon" data-icon="close" aria-label="Close" type="button"></button></div>
+    <label class="search-box" data-icon="search"><input type="search" placeholder="Search businesses, settings…" aria-label="Search workspace" autocomplete="off"></label>
+    <div class="finder-results"></div>
+  </dialog>
   <dialog id="action-dialog" aria-labelledby="dialog-title">
     <div class="dialog-heading"><div><p class="eyebrow">REVIEW ACTION</p><h2 id="dialog-title">Platform action</h2></div><button id="dialog-close" type="button" class="icon-button" aria-label="Close dialog">×</button></div>
     <div id="dialog-body"></div>
