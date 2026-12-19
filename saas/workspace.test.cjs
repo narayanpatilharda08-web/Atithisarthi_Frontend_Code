@@ -512,7 +512,8 @@ test("private client displays tax-inclusive offline renewal, no mock conversion 
   find("Record renewal").listeners.click();
   assert.match(result.ids["dialog-body"].textContent,/118\.00/);
   await uiNavigate(result,"goLive");
-  assert.equal(find("Go Live").disabled,true);
+  assert.equal(find("OFF").disabled,true);
+  assert.match(result.ids.content.textContent,/Commercial public activation/);
   find("Release settings").listeners.click();
   assert.doesNotMatch(result.ids["dialog-body"].textContent,/Request website orders/);
   assert.match(result.ids["dialog-body"].textContent,/garden\.example\.invalid/);

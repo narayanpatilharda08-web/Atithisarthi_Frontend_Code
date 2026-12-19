@@ -233,7 +233,13 @@
   }
   function preservedBusiness() {
     const section = panel("Existing business preserved", "This business has not been enrolled in the new control plane.");
-    section.body.append(el("p", "Its current tenant ownership, hotel settings, commercial access and operational workflows remain intact. New onboarding or commercial mutations require a separately reviewed enrollment policy.", "gate-note"));
+    section.body.append(el("p", "Existing ownership, staff access and website routing are preserved. Commercial activation requires enrollment as a managed business.", "gate-note"));
+    if (state.view==="goLive") {
+      const detail=state.selected;
+      section.body.append(activationControl(detail.tenant,false,null,
+        "Unavailable until enrollment. Existing website access is separate and unchanged."));
+      for (const property of detail.properties||[]) section.body.append(el("p",property.name+" · "+property.slug,"section-copy"));
+    }
     content.replaceChildren(scopeSelector(() => navigate(state.view)), section.node);
   }
   async function overview() {
@@ -247,7 +253,7 @@
     for (const [title, value, note] of values) { const metric = el("article", null, "metric"); metric.append(el("p", title, "metric-label"), el("div", value, "metric-value"), el("p", note, "metric-note")); cards.append(metric); }
     const businesses = panel("Your businesses", "A saved draft is the beginning. Production approval is a separate checkpoint.", button("+ Add business", createTenant, "")); businesses.body.replaceWith(tenantTable(state.tenants.slice(0, 8)));
     const split = el("div", null, "grid-two"), safety = panel("Activation stays controlled", "Review configuration before private testing."), getting = panel("A considered path to launch", "One saved step at a time.");
-    safety.body.append(el("p", "Public activation, live charging, DNS changes and notification senders remain disabled by this workspace.", "gate-note"));
+    safety.body.append(el("p", "Manage public access for each business under Business Go Live. Payment collection, DNS and notifications are separate.", "gate-note"));
     getting.body.append(el("p", "Create a business draft, assign its existing owner identity, select reviewed commercial terms and work through the relevant configuration steps.", "section-copy"), button("Continue onboarding →", () => navigate("onboarding")));
     split.append(safety.node, getting.node); content.replaceChildren(cards, businesses.node, split);
   }
@@ -291,7 +297,9 @@
     copy.setAttribute("aria-live", "polite");
     const login = url ? loginAnchor(url, name) : button("Staff Login", () => resolveProperty(false), "secondary small staff-link");
     login.setAttribute("aria-label", "Staff Login for " + name);
-    if (item.managed !== false) actions.append(button("Permissions",()=>selectTenant(item.tenantId,"permissions"),"secondary small"),button(item.isPubliclyActive ? "Live settings" : "Go Live", () => selectTenant(item.tenantId,"goLive"),"secondary small"));
+    if (item.managed !== false) actions.append(button("Permissions",()=>selectTenant(item.tenantId,"permissions"),"secondary small"));
+    const activation=item.managed===false ? "Legacy access" : item.commercialActivation ? (item.isPubliclyActive?"Commercial · ON":"Commercial · Paused") : "Commercial · OFF";
+    actions.append(button(activation,()=>selectTenant(item.tenantId,"goLive"),"secondary small"));
     actions.append(login, copy, button("Open →", () => selectTenant(item.tenantId), "secondary small"));
 
     // Unmanaged rows lack a property slug. Resolve only the clicked business,
@@ -371,7 +379,7 @@
     }
     if (!list.children.length) node.append(empty("Readiness evidence is unavailable", "Run the server checks after saving the required configuration.")); else node.append(list);
     if (Array.isArray(data.platformGates)) { const gates = el("ul", null, "readiness-list"); for (const gate of data.platformGates) { const item = el("li"); item.append(el("span", "○", "check-icon"), el("span", C.label(gate))); gates.append(item); } node.append(el("h3", "Independent production gates"), gates); }
-    node.append(el("p", "Production activation approval: not granted. Task 1/5/7 and provider gates remain independent.", "section-copy")); return node;
+    node.append(el("p", "Review this property's public access under Business Go Live.", "section-copy")); return node;
   }
   function stepFields(id) {
     const checkbox = (name, title) => ({ name, label: title, type: "checkbox", required: true });
@@ -452,6 +460,10 @@
 
   function renderPrivateSetup(body, tenant, detail) {
     const snapshot = detail.operations;
+    if (tenant.commercialActivation) {
+      body.append(el("p","Private setup is locked while public approval is in place. Use Business Go Live to manage guest access.","gate-note"));
+      return;
+    }
     if (!snapshot) {
       body.append(el("p", "Complete property details, assign a subscription and save Payment readiness to see private settings.", "gate-note"));
       return;
@@ -465,7 +477,7 @@
       return;
     }
     const status = panel(snapshot.privateClient ? "Private client" : "Private test",
-      snapshot.privateClient ? "Operational records are retained. Guest publishing, online payments and simulation billing are disabled." :
+      snapshot.privateClient ? "Operational records are retained. Manage website access separately under Business Go Live." :
       "Complete owner setup before admitting a client. Use a clean business with no test stays or orders.");
     if (!snapshot.ownerVerified) status.body.append(button("Set up owner PIN",()=>recoverOwner(tenant),"secondary"));
     else status.body.append(el("p","Owner PIN setup complete.","section-copy"));
@@ -493,7 +505,7 @@
         tenantId:tenant.tenantId, revision:tenant.revision, state:"approved_for_test", reason:values.reason, operations
       }, "Save private operations · " + tenant.displayName);
       if (result) {
-        message("Private settings saved. Staff can sign in again to refresh their workspace. Public activation remains off.");
+        message("Private settings saved. Staff can sign in again to refresh their workspace. Website access is unchanged.");
         await navigate("onboarding", true);
       }
     }, {dialog:false,submit:"Save private operations"}));
@@ -655,7 +667,7 @@
       ["archived", "This business is archived. Its history is retained."]
     ]);
     body.append(el("p", (guidance.get(tenant.state) || "Refresh to check the current review state.") +
-      " Public activation stays off.", "gate-note"));
+      " Review guest access under Business Go Live.", "gate-note"));
     if (!allowed.length) return;
     const needsReview = target => target === "ready_for_review" || target === "approved_for_test";
     const incomplete = readiness?.configurationReady === false && allowed.some(needsReview);
@@ -679,7 +691,7 @@
         titleFor(values.state) + " · " + tenant.displayName);
       if (result) {
         if (ops && values.state === "approved_for_test") state.step = "operations";
-        message("Review saved. Public activation remains off.");
+        message("Review saved. Check Business Go Live for website access.");
         await navigate("onboarding", true);
       }
     }, { dialog: false, submit: "Review transition" }));
@@ -959,7 +971,7 @@
       if (values.reason.length<8) throw new Error("Give a reason of at least 8 characters.");
       const result = await mutation("lifecycle.transition",{
         tenantId:tenant.tenantId, revision:tenant.revision, state:nextState, reason:values.reason,
-        ...(data ? {release:{...data,propertyId:String(tenant.propertyId),...(publish?{ownerApproved:true}:{})}} : {})
+        ...(data ? {release:{...data,propertyId:String(tenant.propertyId),...(publish?{ownerApproved:true,commercialActivation:true}:{})}} : {})
       }, title+" · "+tenant.displayName+" / "+tenant.propertySlug);
       if (result) {
         message(title+" saved for "+tenant.displayName+". "+(result.isPubliclyActive ? "Public website live." : "Public access is off."));
@@ -1188,6 +1200,20 @@
     } else form.append(el("p","Private approval is required to change owner permissions.","section-copy"));
     box.body.append(form);
   }
+  function activationControl(tenant,enabled,change,description) {
+    const row=el("div",null,"activation-control"), copy=el("div");
+    const control=button(enabled?"ON":"OFF",change||(()=>{}),"secondary commercial-switch");
+    control.setAttribute("role","switch");
+    control.setAttribute("aria-checked",String(enabled));
+    control.setAttribute("aria-label","Commercial public activation for "+tenant.displayName);
+    control.setAttribute("aria-describedby","activation-guidance");
+    control.disabled=!change;
+    const guidance=el("p",description,"section-copy");
+    guidance.id="activation-guidance";
+    copy.append(el("strong","Commercial public activation"),guidance);
+    row.append(copy,control);
+    return row;
+  }
   function goLive() { return businessPanel(false); }
   function website() { return businessPanel(true); }
   async function businessPanel(web) {
@@ -1202,35 +1228,45 @@
       return;
     }
     const live=tenant.isPubliclyActive===true, approved=tenant.state==="approved_for_test";
+    const enabled=config.publicEnabled===true || tenant.commercialActivation===true || live;
     const ready=detail.readiness?.configurationReady===true;
-    const status=live ? "Live" : !approved ? C.label(tenant.state) : config.reviewed && ready && config.website ? "Reviewed · still private" : "Private test";
+    const status=live ? "Live" : enabled ? "Guest access paused" : !approved ? C.label(tenant.state) : config.reviewed && ready && config.website ? "Reviewed · still private" : "Private test";
     const head=panel(tenant.displayName,tenant.propertySlug+" · "+C.label(tenant.businessType),badge(status));
     content.append(head.node);
     const actions=el("div",null,"button-row");
     const selected=detail.domains?.find(d=>d.domainId===config.releaseDomain && d.state==="claimed");
     const paid=detail.readiness?.subscriptionEligible && ["paid_active","complimentary"].includes(detail.subscription?.status)
       && Date.parse(detail.subscription.periodEndsAt)>Date.now();
-    const go=button("Go Live",()=>releaseRequest(tenant,"Go Live",
-      "Publish "+selected.hostname+" with website orders "+(config.orderingRequested?"ON (cash only)":"OFF")+
-      ". Online payment stays off. DNS, TLS and the website build will be checked again.",
-      {action:"publish",domainId:selected.domainId,hostname:selected.hostname,ordering:config.orderingRequested}),"");
-    go.disabled=!selected || !config.ownershipFresh || !paid || !detail.operations?.ownerVerified || !config.profileExists ||
-      (config.orderingRequested && !config.food) || !config.channelReady || config.publicEnabled!==true || !approved || !config.reviewed || !ready || !config.website || live;
     if (!web) {
+      const checks=[["Private approval",approved],["Client enrollment",tenant.privateClient && config.activationAvailable],
+        ["Verified owner",detail.operations?.ownerVerified??config.ownerVerified],["Paid or complimentary term",paid],
+        ["Property setup",ready && config.profileExists],["Website included",config.website],
+        ["Website review",config.reviewed],["Verified hostname",selected && config.ownershipFresh],
+        ["Checkout settings",config.channelReady && (!config.orderingRequested || config.food)]];
+      const pending=checks.filter(([,ok])=>!ok).map(([label])=>label);
+      const publish=()=>releaseRequest(tenant,"Turn public activation ON",
+        "Publish "+selected.hostname+" with website orders "+(config.orderingRequested?"ON (cash only)":"OFF")+
+        ". Online payment stays off. DNS, TLS and the website build will be checked again.",
+        {action:"publish",domainId:selected.domainId,hostname:selected.hostname,ordering:config.orderingRequested});
+      const withdraw=()=>releaseRequest(tenant,"Turn public activation OFF",
+        "Close the guest website and stop new website orders for this property. Staff stay signed in. Publishing again requires a new review.",
+        {action:"withdraw"});
+      const guidance=enabled ? (live?"The guest website is live. ":"Guest access is paused. ")+
+        "Turn OFF to withdraw approval and stop website orders. Staff access stays unchanged." :
+        pending.length ? "Complete these checks to turn ON — "+pending.join(", ")+"."
+        : "Turn ON to confirm this hostname and the owner's approval. Online payments remain off.";
+      head.body.append(activationControl(tenant,enabled,enabled?withdraw:pending.length?null:publish,guidance));
       const list=el("div",null,"release-checks");
-      for (const [label,ok] of [["Private approval",approved],["Owner assigned",detail.readiness?.ownerAssigned],
-        ["Eligible subscription",detail.readiness?.subscriptionEligible],["Property setup",ready && config.profileExists],
-        ["Website included",config.website],["Founder review",config.reviewed],["Public activation",config.publicEnabled]]) {
-        const row=el("div"); row.append(el("span",label),badge(ok?"On":"Off")); list.append(row);
+      for (const [label,ok] of checks) {
+        const row=el("div"); row.append(el("span",label),badge(ok?"Ready":"Pending")); list.append(row);
       }
       head.body.append(list);
-      if (!config.publicEnabled) head.body.append(el("p","Public activation is OFF. A readiness review never publishes a website or starts customer orders.","gate-note"));
       const choices=(detail.domains||[]).filter(d=>d.state==="claimed");
       head.body.append(el("p","Release domain · "+(selected?.hostname||"Choose a claimed hostname")+
         " · DNS ownership "+(config.ownershipFresh?"checked within 24h":"pending")+" · TLS "+(selected?.tlsReady?"ready":"pending")+
         " · Website orders requested "+(config.orderingRequested?"on":"off"),"section-copy"));
-      if (!live) head.body.append(el("p","Before release, verify the owner and paid or complimentary term. Select a claimed hostname, verify TXT under Domains and review the website. For orders, enable cash and keep online payment, manual UPI and WhatsApp ordering off.","section-copy"));
-      if(approved&&!live&&config.website&&choices.length)actions.append(button("Release settings",()=>actionForm("Release settings",[
+      if (!enabled) head.body.append(el("p","Before release, verify the owner and paid or complimentary term. Select a claimed hostname, verify TXT under Domains and review the website. For orders, enable cash and keep online payment, manual UPI and WhatsApp ordering off.","section-copy"));
+      if(approved&&!enabled&&config.website&&choices.length)actions.append(button("Release settings",()=>actionForm("Release settings",[
         {name:"domainId",label:"Property hostname",options:choices.map(d=>[d.domainId,d.hostname]),required:true,default:selected?.domainId||choices[0].domainId},
         ...(config.food?[{name:"ordering",label:"Request website orders on release",type:"checkbox",default:config.orderingRequested}]:[]),reason
       ],async v=>{
@@ -1250,8 +1286,8 @@
           const rows=el("div",null,"release-checks");
           for(const [key,title] of Object.entries({approved:"Private approval",owner:"Verified owner",subscription:"Paid or complimentary term",
             website:"Website plan and content",review:"Website review",domain:"Selected hostname",ownership:"TXT checked in 24 hours",
-            origin:"HTTPS origin allowed by the API",tls:"TLS verified at release",ordering:"Ordering matches plan",
-            channel:"Checkout settings match release",privateRestrictionCleared:"Staff-only restriction cleared",
+            origin:"Eligible HTTPS hostname",tls:"TLS verified at release",ordering:"Ordering matches plan",
+            channel:"Checkout settings match release",privateRestrictionCleared:"Client enrollment",
             approvedForPublicUse:"Commercial authorization"})){
             const row=el("div");
             row.append(el("span",title),badge(report.checks[key]?"Ready":"Pending"));rows.append(row);
@@ -1263,12 +1299,11 @@
         finally{inspect.disabled=false;inspect.textContent="Check release readiness";}
       });
       actions.append(inspect,button("Domains",()=>navigate("domains")));
-      const canReview=approved && !live && ready && config.website && config.profileExists;
+      const canReview=approved && !enabled && ready && config.website && config.profileExists;
       if (canReview && !config.reviewed) actions.append(button("Review private website",()=>releaseRequest(tenant,
         "Review private website","Record a private readiness review. This does not publish the property.",{action:"review"}),""));
-      if (!live) actions.append(go);
-      if (live || config.reviewed) actions.append(button(live?"Take offline":"Withdraw review",()=>releaseRequest(tenant,
-        live?"Take offline":"Withdraw review","Clear the review and keep staff access private.",{action:"withdraw"})));
+      if (!enabled && config.reviewed) actions.append(button("Withdraw review",()=>releaseRequest(tenant,
+        "Withdraw review","Clear the review and keep staff access private.",{action:"withdraw"})));
       if (["approved_for_test","ready_for_review","configuring"].includes(tenant.state)) actions.append(button("Suspend",
         ()=>releaseRequest(tenant,"Suspend","Close guest access and sign out staff. Records and subscription are preserved.",null,"suspended"),"secondary caution"));
       if (tenant.state==="suspended") {
@@ -1378,7 +1413,7 @@
     state.view = view; state.loading = true; content.setAttribute("aria-busy", "true");
     for (const item of document.querySelectorAll(".nav-item")) { item.disabled = true; if (item.dataset.view === view) item.setAttribute("aria-current", "page"); else item.removeAttribute("aria-current"); }
     document.getElementById("refresh").disabled = true;
-    try { await ({ overview, tenants, onboarding, goLive, website, permissions, plans, subscriptions, domains, usage, support, audit }[view] || overview)(detailOnly); if (notice.textContent === "Loading platform workspace…") message("Development workspace. Public activation is off."); }
+    try { await ({ overview, tenants, onboarding, goLive, website, permissions, plans, subscriptions, domains, usage, support, audit }[view] || overview)(detailOnly); if (notice.textContent === "Loading platform workspace…") message("Public access is managed per business."); }
     catch (error) {
       if (error.status === 401) {
         showLogin();
