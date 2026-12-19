@@ -10444,6 +10444,11 @@ body.is-kds-display-mode .staff-kds-card:focus-within {
 
 .staff-gateway-panel { display: grid; gap: 18px; }
 .staff-gateway-panel[hidden] { display: none; }
+.staff-gateway-panel [hidden] { display: none !important; }
+#staffPaymentReview { display: grid; gap: 12px; min-width: 0; overflow-wrap: anywhere; }
+#staffPaymentReview .staff-actions { flex-wrap: wrap; }
+#staffPaymentReview .staff-btn { white-space: normal; max-width: 100%; }
+#staffPaymentReview .staff-input { width: 100%; min-width: 0; }
 .staff-gateway-status-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
