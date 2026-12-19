@@ -491,7 +491,7 @@ test("suspension stays visible and resumption retains private client safeguards"
 
 test("private client displays tax-inclusive offline renewal, no mock conversion and no publish permission",async()=>{
   const tenant={...uiTenant(UI_TENANT),state:"approved_for_test",privateClient:true};
-  const plan={planVersionId:UI_OTHER,currency:"INR",interval:"month",amountMinor:10000,taxReviewed:true,taxBps:1800,name:"Monthly"};
+  const plan={planVersionId:UI_OTHER,currency:"INR",interval:"month",amountMinor:10000,taxReviewed:true,taxBps:1800,name:"Monthly",capabilities:{pms:true,pos:true}};
   const result=await runWorkspace((url,options)=>{
     if(url.endsWith("/command")){
       const c=JSON.parse(options.body);
@@ -508,6 +508,7 @@ test("private client displays tax-inclusive offline renewal, no mock conversion 
   assert.match(result.ids.content.textContent,/Review renewal now/);
   assert.doesNotMatch(result.ids.content.textContent,/Change plan|Extend trial|Create SaaS invoice/);
   const find=label=>uiWalk(result.ids.content).find(n=>n.tagName==="button"&&n.textContent===label);
+  assert.ok(find("Preview two terms"));
   find("Record renewal").listeners.click();
   assert.match(result.ids["dialog-body"].textContent,/118\.00/);
   await uiNavigate(result,"goLive");

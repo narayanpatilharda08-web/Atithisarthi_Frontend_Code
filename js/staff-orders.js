@@ -13905,6 +13905,8 @@ function bindPaymentReview() {
     return b;
   }
   function render(data,state) {
+    const mode=data.mode==="LIVE"?"LIVE":"TEST";
+    state.mode=mode;
     const checks = $("#staffReviewChecks");
     checks.replaceChildren();
     for (const [label,value] of [
@@ -13914,6 +13916,7 @@ function bindPaymentReview() {
       ["Property routing",data.routed ? "Active" : "Check routing"],
       ["Webhook secret",data.webhook ? "Saved" : "Missing"],
       ["Last confirmed capture webhook",data.lastCapture ? new Date(data.lastCapture).toLocaleString() : "No evidence for these keys"],
+      ["Last refund webhook",data.lastRefund ? new Date(data.lastRefund).toLocaleString() : "No confirmed refund event"],
       ["Unresolved webhook events",String(data.unresolved)]
     ]) {
       const card = document.createElement("article");
@@ -13922,7 +13925,7 @@ function bindPaymentReview() {
     }
     $("#staffReviewWarnings").textContent = (data.conflicts.length ?
       "Paid orders marked failed • " + data.conflicts.map(id => "#" + id).join(", ") + ". Review manually. " : "") +
-      "Check status retrieves the original TEST merchant's payment and refunds. A verified capture can release a waiting order to the kitchen.";
+      "Check status retrieves the original merchant's payment and refunds. A verified capture can release a waiting order to the kitchen. Payout checks compare the statement details you enter. They never update the invoice.";
     const list = $("#staffReviewList");
     list.replaceChildren();
     if (state.offset === 0) for (const row of data.legacyRetries || []) {
@@ -13946,14 +13949,47 @@ function bindPaymentReview() {
       for (const r of p.refunds) card.append(text("p",amount(r.amountMinor) + " · " + r.status + " · " + r.reason.replaceAll("_"," ")));
       const actions = text("div","","staff-actions");
       if (p.canCheck) actions.append(button("Check status",() => {
-        if (p.status !== "PAID" && !window.confirm("Apply verified TEST payment evidence for #" + p.order + " to the order and kitchen?")) return;
+        if (p.status !== "PAID" && !window.confirm("Apply verified "+mode+" payment evidence for #" + p.order + " to the order and kitchen?")) return;
         void run(state.offset,"reconcile",{intentId:p.intentId});
       }));
-      if (p.canRefund) actions.append(button("TEST refund",() => {
+      if(p.canCompare){
+        const compare=text("form","","staff-form");
+        compare.autocomplete="off";
+        compare.hidden=true;
+        compare.append(text("p",mode+" · Enter the total deposit, including other payments in the same payout. Only a digest of the UTR is sent.","staff-hint"));
+        const field=(label,type)=>{
+          const wrap=text("label",label,"staff-field"),input=document.createElement("input");
+          input.className="staff-input";input.type=type;input.required=true;wrap.append(input);compare.append(wrap);
+          return input;
+        };
+        const day=field("Reconciliation date","date");
+        const credit=field("Bank credit in ₹","number");credit.min="0.01";credit.step="0.01";
+        const utr=field("Statement UTR","text");utr.maxLength=64;utr.pattern="[a-zA-Z0-9]{6,64}";
+        const submit=text("button","Compare payout","staff-btn");submit.type="submit";
+        compare.append(submit,button("Cancel",()=>{compare.reset();compare.hidden=true;}));
+        compare.addEventListener("submit",async e=>{
+          e.preventDefault();
+          if(submit.disabled||!compare.reportValidity())return;
+          submit.disabled=true;
+          try {
+            const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(utr.value.trim().toUpperCase()));
+            if(panel.reviewState!==state||compare.hidden||!compare.isConnected)return;
+            utr.value="";
+            await run(state.offset,"reconcile",{intentId:p.intentId,day:day.value,
+              bankCreditMinor:Math.round(Number(credit.value)*100),
+              utrDigest:Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,"0")).join("")});
+          }catch{status.textContent="Payout comparison unavailable. No changes saved.";}
+          finally{submit.disabled=false;}
+        });
+        actions.append(button("Check "+mode+" payout",()=>{closeRefund();compare.hidden=false;day.focus();}));
+        card.append(compare);
+      }
+      if (p.canRefund && (mode==="TEST" || data.liveAllowed===true)) actions.append(button(mode+" refund",() => {
         closeRefund();
         state.selected = p;
         const max = p.amountMinor - p.refundedMinor;
-        $("#staffRefundHeading").textContent = "TEST refund · #" + p.order + " · Up to " + amount(max);
+        $("#staffRefundHeading").textContent = mode+" refund · #" + p.order + " · Up to " + amount(max);
+        form.querySelector('button[type="submit"]').textContent="Confirm "+mode+" refund";
         $("#staffRefundAmount").max = (max / 100).toFixed(2);
         form.hidden = false;
         $("#staffRefundAmount").focus();
@@ -13973,7 +14009,7 @@ function bindPaymentReview() {
     load.disabled = true;
     $("#staffReviewList").replaceChildren();
     $("#staffReviewNext").hidden = $("#staffReviewPrevious").hidden = true;
-    status.textContent = operation ? "Checking the original TEST payment…" : "Loading payment review…";
+    status.textContent = operation ? "Checking the original payment…" : "Loading payment review…";
     const base = STAFF_API_BASE + "/payment-gateway/";
     let message = "";
     try {
@@ -14004,9 +14040,11 @@ function bindPaymentReview() {
     const p = state?.selected;
     const amountMinor = Math.round(Number($("#staffRefundAmount").value) * 100);
     if (!p || state.session !== STAFF_STATE.staffUser || !getStaffToken()) return resetPaymentReview();
-    if (!window.confirm("Submit a TEST refund of " + amount(amountMinor) + " for order #" + p.order + "?")) return closeRefund();
+    if (!window.confirm("Submit a "+state.mode+" refund of " + amount(amountMinor) + " for order #" + p.order + "?"+
+      (state.mode==="LIVE"?" This will return real funds to the customer.":""))) return closeRefund();
     void run(state.offset,"refund",{intentId:p.intentId,requestId:window.crypto.randomUUID(),amountMinor,
-      refundedMinor:p.refundedMinor,reason:$("#staffRefundReason").value,currentPin:$("#staffRefundPin").value,confirmTest:true});
+      refundedMinor:p.refundedMinor,reason:$("#staffRefundReason").value,currentPin:$("#staffRefundPin").value,
+      ...(state.mode==="LIVE"?{confirmLive:true}:{confirmTest:true})});
   });
 }
 

@@ -705,17 +705,45 @@
       days<=0?(subscription.status==="grace"?"Grace ends "+until:"Term expired"):
       "Term ends "+end.toLocaleDateString()+" · "+days+" days remaining · Grace ends "+until;
     section.body.append(el("p",summary+(days<=7?" · Review renewal now.":""),"gate-note"));
-    const eligible=state.plans.filter(p=>!p.retiredAt&&p.taxReviewed&&p.amountMinor>0&&
+    const eligible=state.plans.filter(p=>!p.retiredAt&&p.taxReviewed&&p.amountMinor>0&&p.currency==="INR"&&
+      (tenant.businessType==="restaurant"||p.capabilities?.pms===true)&&
+      (tenant.businessType==="hotel"||p.capabilities?.pos===true)&&
       (days<=0||p.planVersionId===subscription.contract.planVersionId));
     if(!eligible.length){
       section.body.append(el("p","No eligible priced plan. Check reviewed plans and the current term end.","section-copy"));
       return;
     }
     const total=p=>Number(p.amountMinor)+Number((BigInt(p.amountMinor)*BigInt(p.taxBps)+5000n)/10000n);
+    const choices=eligible.map(p=>[p.planVersionId,p.name+" · "+p.interval+" · "+C.currency(total(p),"INR")]);
+    const current=()=>state.view==="subscriptions" && state.selected?.tenant?.tenantId===tenant.tenantId &&
+      state.selected.subscription?.contractId===subscription.contractId;
+    actions.append(button("Preview two terms",()=>actionForm("Preview subscription and renewal",[
+      {name:"planVersionId",label:"Plan including tax",required:true,wide:true,options:choices,default:choices[0][0]},
+      {name:"password",label:"Administrator password",type:"password",required:true}
+    ],async(values,form)=>{
+      const plan=eligible.find(p=>p.planVersionId===values.planVersionId);
+      if(!plan||!current())throw Error("Select the business and plan again.");
+      values.password=form.elements.password.value;
+      form.elements.password.value="";
+      try{
+        const preview=await request("/preview-terms",{tenantId:tenant.tenantId,contractId:subscription.contractId,
+          planVersionId:plan.planVersionId,amountMinor:total(plan),password:values.password},false,current);
+        if(!form.isConnected||!current())return;
+        if(!preview.rolledBack||!preview.duplicateBlocked||preview.customerCharged!==false||preview.terms?.length!==2)
+          throw Error("Preview incomplete. Refresh the subscription before proceeding.");
+        const list=el("div");
+        list.append(el("p",tenant.displayName+" · "+plan.name,"scope-strip"));
+        preview.terms.forEach((t,n)=>list.append(el("p",(n?"Renewal":"Next term")+" · "+
+          C.currency(t.totalMinor,"INR")+" · "+new Date(t.periodStart).toLocaleDateString()+" – "+new Date(t.periodEndsAt).toLocaleDateString())));
+        list.append(el("p","Duplicate receipt rejected. Preview rolled back. No invoice, payment or access change saved.","gate-note"),
+          button("Done",()=>dialog.close()));
+        openDialog("Subscription preview",list);
+      }finally{values.password="";}
+    },{note:tenant.displayName+" · Check two consecutive terms and duplicate protection. No funds required. All preview entries are discarded.",submit:"Run preview"})));
     const label=subscription.recordedStatus==="paid_active"?"Record renewal":"Record offline payment";
     actions.append(button(label,()=>actionForm(label,[
       {name:"planVersionId",label:"Paid term including tax",required:true,wide:true,
-       options:[["","Choose a plan"],...eligible.map(p=>[p.planVersionId,p.name+" · "+p.interval+" · "+C.currency(total(p),"INR")])]},
+       options:[["","Choose a plan"],...choices]},
       {name:"method",label:"Received by",required:true,options:[["","Choose"],"bank","cash","upi","cheque"]},
       {name:"reference",label:"Unique receipt reference",required:true,maxLength:64,hint:"6–64 characters. No account or card details."},
       {name:"amount",label:"Received amount (₹)",required:true,placeholder:"0.00"},reason,
@@ -813,7 +841,15 @@
       const actions = el("div",null,"button-row");
       actions.append(button("Verify TXT",async()=>{
         const result=await mutation("domains.verify",{tenantId:tenant.tenantId,domainId:domain.domainId,simulation:false},"Verify ownership · "+domain.hostname);
-        if(result){await navigate("domains");message("DNS ownership verified. Routing and TLS are unchanged.");}
+        if(result){
+          const check=result.observation;
+          await navigate("domains");
+          if(state.selected?.tenant?.tenantId!==tenant.tenantId||state.view!=="domains")return;
+          const label=ok=>ok?"verified":"pending";
+          message(domain.hostname+" · TXT verified · Platform routing "+label(check?.ingress)+
+            " · TLS "+label(check?.tls)+" · Website build "+label(check?.build)+
+            ". Observation only. No publication or routing changes.");
+        }
       },"secondary small"));
       if(!tenant.privateClient)actions.append(button("Simulate review", () => actionForm("Simulate domain evidence review", [{ name: "evidenceRef", label: "Local test evidence reference", required: true, hint: "A descriptive reference to the disposable test evidence. This is not a live ownership verification." }], async values => {
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(values.evidenceRef));
@@ -1184,7 +1220,29 @@
           tenant.displayName+" · "+choices.find(d=>d.domainId===v.domainId).hostname+" · Orders "+(v.ordering?"requested":"off"));
         if(result){await navigate("goLive");message("Private settings saved. Review again before publishing.");}
       },{note:"Saving clears prior release approval. This does not change DNS, route traffic or enable orders.",submit:"Review settings"})));
-      actions.append(button("Domains",()=>navigate("domains")));
+      const inspect=button("Check release readiness",async()=>{
+        inspect.disabled=true;inspect.textContent="Checking…";
+        const current=()=>inspect.isConnected&&state.selected?.tenant?.tenantId===tenant.tenantId;
+        try {
+          const report=await request("/release-check",{tenantId:tenant.tenantId},true,current);
+          if(!current())return;
+          const summary=el("div");
+          summary.append(el("p",tenant.displayName+" · "+(report.hostname||"No release hostname"),"scope-strip"));
+          const rows=el("div",null,"release-checks");
+          for(const [key,title] of Object.entries({approved:"Private approval",owner:"Verified owner",subscription:"Paid or complimentary term",
+            website:"Website plan and content",review:"Website review",domain:"Selected hostname",ownership:"TXT checked in 24 hours",
+            tls:"TLS approval on file",ordering:"Ordering matches plan",privateRestrictionCleared:"Staff-only restriction cleared",
+            approvedForPublicUse:"Commercial authorization"})){
+            const row=el("div");
+            row.append(el("span",title),badge(report.checks[key]?"Ready":"Pending"));rows.append(row);
+          }
+          summary.append(rows,el("p","Verify TXT under Domains to check the current TLS certificate and website build. Staff-only properties remain private. No changes saved.","gate-note"),
+            button("Done",()=>dialog.close()));
+          openDialog("Release readiness",summary);
+        }catch(error){if(current())message(C.safeError(error),true);}
+        finally{inspect.disabled=false;inspect.textContent="Check release readiness";}
+      });
+      actions.append(inspect,button("Domains",()=>navigate("domains")));
       const canReview=approved && !live && ready && config.website && config.profileExists;
       if (canReview && !config.reviewed) actions.append(button("Review private website",()=>releaseRequest(tenant,
         "Review private website","Record a private readiness review. This does not publish the property.",{action:"review"}),""));
