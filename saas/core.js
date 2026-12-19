@@ -65,6 +65,8 @@
       roomReports:reports && rooms,combinedReports:reports && combined};
   }
   function safeError(error) {
+    if (error?.code === "TASK8_RECEIPT_CONFLICT") return "Receipt already recorded. Check this business’s invoice history.";
+    if (["TASK8_DNS_MISSING","TASK8_DNS_REQUIRED"].includes(error?.code)) return "The claimed hostname needs its unique _saas-verify TXT record. Check DNS and retry.";
     if (error?.code === "TASK8_OPEN_STAYS_CONFLICT") return "Complete or cancel open bookings before turning off Room Booking.";
     const code = String(error?.code || "");
     if (error?.status === 429) return "Too many requests. Wait up to 15 minutes before retrying. Your saved steps are preserved.";

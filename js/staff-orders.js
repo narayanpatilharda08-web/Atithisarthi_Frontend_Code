@@ -1671,6 +1671,7 @@ function getStaffAutoRefreshFreshNoticeMessage() {
 }
 
 function resetStaffDashboardState() {
+  resetPaymentReview();
   if (staffSelectedTableOrderRequestController) {
     staffSelectedTableOrderRequestController.abort();
     staffSelectedTableOrderRequestController = null;
@@ -13199,6 +13200,7 @@ function showStaffDashboardView(staffUser = {}) {
 }
 
 function showStaffView(view = "dashboard") {
+  if (view !== "gateway" && $("#staffPaymentReview")?.reviewState) resetPaymentReview();
   const nextView = isStaffKdsDisplayMode()
     ? "kds"
     : canStaffAccessView(view)
@@ -13855,7 +13857,140 @@ async function testSavedPropertyGateway(event) {
   }
 }
 
+function resetPaymentReview() {
+  const panel = $("#staffPaymentReview");
+  if (!panel) return;
+  panel.reviewState = null;
+  $("#staffRefundForm").reset();
+  $("#staffRefundForm").hidden = true;
+  for (const id of ["staffReviewChecks","staffReviewList","staffReviewWarnings","staffReviewStatus"]) {
+    $("#" + id).replaceChildren();
+  }
+  $("#staffReviewNext").hidden = $("#staffReviewPrevious").hidden = true;
+  $("#staffReviewLoad").disabled = false;
+}
+
+function bindPaymentReview() {
+  const panel = $("#staffPaymentReview");
+  if (!panel) return;
+  const form = $("#staffRefundForm");
+  const status = $("#staffReviewStatus");
+  const load = $("#staffReviewLoad");
+  const amount = minor => "₹" + (minor / 100).toFixed(2);
+  function text(tag,value,css) {
+    const node = document.createElement(tag);
+    if (css) node.className = css;
+    node.textContent = value;
+    return node;
+  }
+  function closeRefund() {
+    form.reset();
+    form.hidden = true;
+    if (panel.reviewState) panel.reviewState.selected = null;
+  }
+  function button(label,fn) {
+    const b = text("button",label,"staff-btn secondary");
+    b.type = "button";
+    b.addEventListener("click",fn);
+    return b;
+  }
+  function render(data,state) {
+    const checks = $("#staffReviewChecks");
+    checks.replaceChildren();
+    for (const [label,value] of [
+      ["Commercial approval",data.liveAllowed ? "Check merchant approval" : "OFF · LIVE locked"],
+      ["Property credentials", data.saved ? data.mode : "Missing"],
+      ["Secure Online Payment",data.checkoutOff ? "Off · safe to review" : "Turn off before switching keys"],
+      ["Property routing",data.routed ? "Active" : "Check routing"],
+      ["Webhook secret",data.webhook ? "Saved" : "Missing"],
+      ["Last confirmed capture webhook",data.lastCapture ? new Date(data.lastCapture).toLocaleString() : "No evidence for these keys"],
+      ["Unresolved webhook events",String(data.unresolved)]
+    ]) {
+      const card = document.createElement("article");
+      card.append(text("span",label),text("strong",value));
+      checks.append(card);
+    }
+    $("#staffReviewWarnings").textContent = (data.conflicts.length ?
+      "Paid orders marked failed • " + data.conflicts.map(id => "#" + id).join(", ") + ". Review manually. " : "") +
+      "Check status retrieves the original TEST merchant's payment and refunds. A verified capture can release a waiting order to the kitchen.";
+    const list = $("#staffReviewList");
+    list.replaceChildren();
+    if (!data.payments.length) list.append(text("p","No website payments on this page."));
+    for (const p of data.payments) {
+      const card = document.createElement("article");
+      card.append(text("span",(p.order ? "Order #" + p.order : "Unlinked attempt") + " · " + new Date(p.createdAt).toLocaleString()),
+        text("strong",amount(p.amountMinor) + " · " + p.status),
+        text("p","Refunded " + amount(p.refundedMinor) + " · Settlement " + (p.settlement || "unverified")));
+      if (p.needsReview) card.append(text("p","Review required"));
+      for (const r of p.refunds) card.append(text("p",amount(r.amountMinor) + " · " + r.status + " · " + r.reason.replaceAll("_"," ")));
+      const actions = text("div","","staff-actions");
+      if (p.canCheck) actions.append(button("Check status",() => {
+        if (p.status !== "PAID" && !window.confirm("Apply verified TEST payment evidence for #" + p.order + " to the order and kitchen?")) return;
+        void run(state.offset,"reconcile",{intentId:p.intentId});
+      }));
+      if (p.canRefund) actions.append(button("TEST refund",() => {
+        closeRefund();
+        state.selected = p;
+        const max = p.amountMinor - p.refundedMinor;
+        $("#staffRefundHeading").textContent = "TEST refund · #" + p.order + " · Up to " + amount(max);
+        $("#staffRefundAmount").max = (max / 100).toFixed(2);
+        form.hidden = false;
+        $("#staffRefundAmount").focus();
+      }));
+      card.append(actions);
+      list.append(card);
+    }
+    $("#staffReviewPrevious").hidden = state.offset === 0;
+    $("#staffReviewNext").hidden = !data.more;
+  }
+  async function run(offset,operation,payload) {
+    if (load.disabled || !isStaffOwnerSession()) return;
+    closeRefund();
+    const state = {offset,session:STAFF_STATE.staffUser};
+    panel.reviewState = state;
+    const active = () => state === panel.reviewState && state.session === STAFF_STATE.staffUser && !!getStaffToken();
+    load.disabled = true;
+    $("#staffReviewList").replaceChildren();
+    $("#staffReviewNext").hidden = $("#staffReviewPrevious").hidden = true;
+    status.textContent = operation ? "Checking the original TEST payment…" : "Loading payment review…";
+    const base = STAFF_API_BASE + "/payment-gateway/";
+    let message = "";
+    try {
+      if (operation) {
+        const response = await staffFetchJson(base + operation,{method:"POST",
+          headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(35000)});
+        if (!active()) return;
+        message = response.message;
+        status.textContent = message;
+      }
+      const data = await staffFetchJson(base + "review?offset=" + offset,{signal:AbortSignal.timeout(20000)});
+      if (!active()) return;
+      render(data,state);
+      status.textContent = message || "Payment review updated.";
+    } catch(error) {
+      if (active()) status.textContent = [message,error.message || "Unable to load payments.","Refresh the review before retrying."].filter(Boolean).join(" ");
+    } finally {
+      if (panel.reviewState === state) load.disabled = false;
+    }
+  }
+  load.addEventListener("click",() => void run(0));
+  $("#staffReviewNext").addEventListener("click",() => void run(panel.reviewState.offset + 30));
+  $("#staffReviewPrevious").addEventListener("click",() => void run(Math.max(0,panel.reviewState.offset - 30)));
+  $("#staffRefundCancel").addEventListener("click",closeRefund);
+  form.addEventListener("submit",event => {
+    event.preventDefault();
+    const state = panel.reviewState;
+    const p = state?.selected;
+    const amountMinor = Math.round(Number($("#staffRefundAmount").value) * 100);
+    if (!p || state.session !== STAFF_STATE.staffUser || !getStaffToken()) return resetPaymentReview();
+    if (!window.confirm("Submit a TEST refund of " + amount(amountMinor) + " for order #" + p.order + "?")) return closeRefund();
+    void run(state.offset,"refund",{intentId:p.intentId,requestId:window.crypto.randomUUID(),amountMinor,
+      refundedMinor:p.refundedMinor,reason:$("#staffRefundReason").value,currentPin:$("#staffRefundPin").value,confirmTest:true});
+  });
+}
+
 function bindStaffPaymentGatewayControls() {
+  bindPaymentReview();
   $("#staffGatewayLiveInput")?.addEventListener("change", () => {
     clearStaffGatewaySecretInputs();
     $("#staffGatewayKeyIdInput").value = "";

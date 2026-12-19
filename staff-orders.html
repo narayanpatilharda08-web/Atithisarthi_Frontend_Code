@@ -11063,6 +11063,42 @@ Streamline operations, delight customers, and grow your business with confidence
             <button id="staffGatewayEnabledBtn" class="staff-btn secondary" type="button" hidden>Disable Property Gateway</button>
           </div>
         </section>
+        <section id="staffPaymentReview" class="staff-section-stage staff-gateway-rollout" aria-labelledby="staffPaymentReviewHeading">
+          <p class="staff-kicker">Owner only · Website food orders</p>
+          <h4 id="staffPaymentReviewHeading">LIVE readiness and payment review</h4>
+          <p>Keep online checkout off during a LIVE switch. Confirm the merchant's activation, bank details, settlement account and refund policy in Razorpay. A TEST capture does not verify a LIVE webhook or bank settlement.</p>
+          <div class="staff-actions">
+            <button id="staffReviewLoad" type="button" class="staff-btn secondary">Review payments</button>
+          </div>
+          <p id="staffReviewStatus" role="status" aria-live="polite"></p>
+          <div id="staffReviewChecks" class="staff-gateway-status-grid"></div>
+          <p id="staffReviewWarnings" class="staff-hint"></p>
+          <form id="staffRefundForm" class="staff-form staff-gateway-form" autocomplete="off" hidden>
+            <h4 id="staffRefundHeading">TEST refund</h4>
+            <label class="staff-field"><span class="staff-label">Amount in ₹</span>
+              <input id="staffRefundAmount" class="staff-input" type="number" min="1" step="0.01" inputmode="decimal" required />
+            </label>
+            <label class="staff-field"><span class="staff-label">Reason</span>
+              <select id="staffRefundReason" class="staff-input" required>
+                <option value="">Select reason</option><option value="customer_request">Customer request</option>
+                <option value="duplicate">Duplicate payment</option><option value="service_issue">Service issue</option>
+              </select>
+            </label>
+            <label class="staff-field"><span class="staff-label">Current owner PIN</span>
+              <input id="staffRefundPin" class="staff-input" type="password" inputmode="numeric" pattern="[0-9]{4,12}" maxlength="12" autocomplete="off" required />
+            </label>
+            <p class="staff-hint">Only processed refunds reduce net sales. The original invoice stays unchanged.</p>
+            <div class="staff-actions">
+              <button class="staff-btn" type="submit">Confirm TEST refund</button>
+              <button class="staff-btn secondary" type="button" id="staffRefundCancel">Cancel</button>
+            </div>
+          </form>
+          <div id="staffReviewList" class="staff-gateway-status-grid"></div>
+          <div class="staff-actions">
+            <button id="staffReviewPrevious" type="button" class="staff-btn secondary" hidden>Newer orders</button>
+            <button id="staffReviewNext" type="button" class="staff-btn secondary" hidden>Older orders</button>
+          </div>
+        </section>
         <p id="staffGatewayOperationStatus" class="staff-table-order-status" role="status" aria-live="polite" hidden></p>
       </section>
 

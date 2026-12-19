@@ -696,6 +696,42 @@
       const result = await mutation("plans.create", { ...values, currency: "INR", capabilities, limits }, "Create plan version"); if (result) { message("Plan version saved. Collection remains disabled."); await navigate("plans"); }
     }, { submit: "Review plan version", note: "The plan records commercial access for supported product features. It does not enable billing collection, engineering rollouts or operational modules." });
   }
+  function privateRenewal(tenant,subscription,section,actions) {
+    const end=new Date(subscription.periodEndsAt);
+    const days=Math.ceil((end.getTime()-Date.now())/86400000);
+    const until=new Date(subscription.graceEndsAt).toLocaleDateString();
+    const excluded=subscription.recordedStatus==="cancelled";
+    const summary=excluded?"Renewal cancelled. Access ends "+end.toLocaleDateString():
+      days<=0?(subscription.status==="grace"?"Grace ends "+until:"Term expired"):
+      "Term ends "+end.toLocaleDateString()+" · "+days+" days remaining · Grace ends "+until;
+    section.body.append(el("p",summary+(days<=7?" · Review renewal now.":""),"gate-note"));
+    const eligible=state.plans.filter(p=>!p.retiredAt&&p.taxReviewed&&p.amountMinor>0&&
+      (days<=0||p.planVersionId===subscription.contract.planVersionId));
+    if(!eligible.length){
+      section.body.append(el("p","No eligible priced plan. Check reviewed plans and the current term end.","section-copy"));
+      return;
+    }
+    const total=p=>Number(p.amountMinor)+Number((BigInt(p.amountMinor)*BigInt(p.taxBps)+5000n)/10000n);
+    const label=subscription.recordedStatus==="paid_active"?"Record renewal":"Record offline payment";
+    actions.append(button(label,()=>actionForm(label,[
+      {name:"planVersionId",label:"Paid term including tax",required:true,wide:true,
+       options:[["","Choose a plan"],...eligible.map(p=>[p.planVersionId,p.name+" · "+p.interval+" · "+C.currency(total(p),"INR")])]},
+      {name:"method",label:"Received by",required:true,options:[["","Choose"],"bank","cash","upi","cheque"]},
+      {name:"reference",label:"Unique receipt reference",required:true,maxLength:64,hint:"6–64 characters. No account or card details."},
+      {name:"amount",label:"Received amount (₹)",required:true,placeholder:"0.00"},reason,
+      {name:"confirmed",type:"checkbox",label:"I verified the exact payment in our records.",required:true,wide:true}
+    ],async values=>{
+      const plan=eligible.find(p=>p.planVersionId===values.planVersionId);
+      if(!plan||!/^\d{1,11}(\.\d{1,2})?$/.test(values.amount)||Math.round(Number(values.amount)*100)!==total(plan))
+        throw Error("Enter the exact tax-inclusive amount received.");
+      if(!/^[A-Za-z0-9][A-Za-z0-9._/-]{5,63}$/.test(values.reference)||values.reason.length<8)
+        throw Error("Check the receipt reference and provide a reason of at least 8 characters.");
+      const {amount,...entry}=values;
+      const result=await mutation("subscriptions.change",{...entry,tenantId:tenant.tenantId,contractId:subscription.contractId,
+        mode:"offline",amountMinor:total(plan)},tenant.displayName+" · "+plan.name+" · "+plan.interval+" · "+C.currency(total(plan),"INR"));
+      if(result){await navigate("subscriptions");message("Recorded "+result.number+". Term ends "+new Date(result.periodEndsAt).toLocaleDateString()+".");}
+    },{note:tenant.displayName+" · Record funds already received. No money moves. Unused days are preserved. A suspended business stays suspended.",submit:"Review payment"}),""));
+  }
   async function subscriptions() {
     setHeading("Subscriptions, with every decision preserved.", "Review accepted terms, trial boundaries and independent SaaS invoices."); await loadScope({plans:true});
     const tenant = state.selected?.tenant, section = panel("Subscription contract", "SaaS company billing is separate from hotel guest payments.");
@@ -706,13 +742,15 @@
     if (subscription) { const dl = el("dl"), contract = subscription.contract || {}, projection = { status: subscription.status, contractId: subscription.contractId, plan: contract.name || contract.code, price: C.currency(contract.amountMinor, contract.currency), trialEndsAt: subscription.trialEndsAt, periodEndsAt: subscription.periodEndsAt, graceEndsAt: subscription.graceEndsAt }; for (const [key, value] of Object.entries(projection)) if (value !== undefined && value !== null) { const row = el("div", null, "key-value"); row.append(el("dt", C.label(key)), el("dd", value)); dl.append(row); } section.body.append(dl); }
     else section.body.append(empty("No contract assigned", "Assign a reviewed plan or configurable trial to this business."));
     const actions = el("div", null, "button-row");
-    actions.append(button(subscription ? "Change plan" : "Assign plan", () => {
+    const client=tenant.privateClient||state.selected?.operations?.privateClient;
+    if(client&&subscription)privateRenewal(tenant,subscription,section,actions);
+    if(!client)actions.append(button(subscription ? "Change plan" : "Assign plan", () => {
       actionForm("Review subscription terms", [{ name: "planVersionId", label: "Plan version", required: true, options: [["", "Choose a plan"], ...state.plans.filter(plan => !plan.retiredAt).map(plan => [plan.planVersionId, `${plan.name || plan.code} · ${C.currency(plan.amountMinor, plan.currency)}`])] }, { name: "mode", label: "Access mode", options: ["trial", "paid", "complimentary"] }, reason], async values => { const result = await mutation(subscription ? "subscriptions.change" : "subscriptions.assign", { tenantId: tenant.tenantId, ...values }, "Confirm subscription terms"); if (result) await navigate("subscriptions"); });
     }, ""), button("Extend trial", () => actionForm("Audited trial extension", [{ name: "until", label: "New trial end (UTC)", required: true, placeholder: "2026-12-03T00:00:00Z", hint: "Must extend the current trial; server time and configured limits apply." }, reason], async values => { const result = await mutation("trials.extend", { tenantId: tenant.tenantId, ...values }, "Extend trial"); if (result) await navigate("subscriptions"); })), button("Create SaaS invoice", () => actionForm("Create SaaS invoice", [], async () => { await command("invoices.create", { tenantId: tenant.tenantId, periodKey: "initial" }); dialog.close(); message("Independent SaaS invoice recorded. No payment was charged."); await navigate("subscriptions"); }, { note: "The server invoices the accepted contract's immutable initial period. Repeated requests reuse the same invoice; no client amount or arbitrary invoice period is accepted." })), button("Record invoice credit", () => actionForm("Credit finalized SaaS invoice", [{ name: "invoiceId", label: "SaaS invoice identity", required: true }, { name: "amountMinor", label: "Credit amount in paise", type: "number", min: 1, required: true }, reason], async values => { const result = await mutation("invoices.credit", { tenantId: tenant.tenantId, ...values }, "Record invoice credit"); if (result) { message("Credit recorded without rewriting the original invoice."); await navigate("subscriptions"); } })));
-    if (subscription && !PROVIDER_BILLING_ENABLED) actions.append(button("Cancel renewal", () => actionForm("Cancel subscription renewal", [reason], async values => { const result = await mutation("subscriptions.cancel", { tenantId: tenant.tenantId, ...values }, "Cancel renewal"); if (result) await navigate("subscriptions"); }, { note: "Cancellation preserves accepted financial records and ongoing hotel completion obligations." })));
+    if (subscription && subscription.recordedStatus!=="cancelled" && !PROVIDER_BILLING_ENABLED) actions.append(button("Cancel renewal", () => actionForm("Cancel subscription renewal", [reason], async values => { const result = await mutation("subscriptions.cancel", { tenantId: tenant.tenantId, ...values }, "Cancel renewal"); if (result) await navigate("subscriptions"); }, { note: "Cancellation preserves accepted financial records and ongoing hotel completion obligations." })));
     if (PROVIDER_BILLING_ENABLED && typeof window.ServeSaasProviderBilling?.mount === "function") actions.append(button("TEST provider billing", () => openProviderBilling(tenant, subscription?.contractId, state.navigationGeneration)));
-    section.body.append(actions, el("p", "Paid renewal, provider reconciliation and recurring mandate acceptance require independent TEST provider evidence. This workspace never initiates a charge.", "gate-note"));
-    const invoices = panel("SaaS invoice history", "Independent immutable invoice identities; credits preserve the original record."); invoices.body.replaceWith(table(["Invoice", "Created", "Net", "Tax", "Total"], state.selected.invoices || [], invoice => [nameCell(invoice.number, invoice.invoiceId), invoice.createdAt, C.currency(invoice.amountMinor, invoice.currency), C.currency(invoice.taxMinor, invoice.currency), C.currency(invoice.totalMinor, invoice.currency)])); content.append(invoices.node);
+    section.body.append(actions, el("p", client?"Only confirmed receipts extend private access. Automatic charging is off.":"SaaS payment simulations are separate from guest orders. This workspace never initiates a charge.", "gate-note"));
+    const invoices = panel("SaaS invoice history", "Each receipt keeps its original tax, amount and service period."); invoices.body.replaceWith(table(["Invoice", "Created", "Net", "Tax", "Total","Receipt","Paid period"], state.selected.invoices || [], invoice => [nameCell(invoice.number, invoice.invoiceId), invoice.createdAt, C.currency(invoice.amountMinor, invoice.currency), C.currency(invoice.taxMinor, invoice.currency), C.currency(invoice.totalMinor, invoice.currency),invoice.documentMode==="private_offline"?C.label(invoice.method)+" · …"+invoice.referenceEnd:"Test",invoice.periodEnd?new Date(invoice.periodStart).toLocaleDateString()+" – "+new Date(invoice.periodEnd).toLocaleDateString():"—"])); content.append(invoices.node);
     if (subscription?.paymentHistory?.length) {
       const history = panel("SaaS payment history", "Test evidence only. No money moved.");
       history.body.replaceWith(table(["Invoice", "Recorded", "Amount", "Status"], subscription.paymentHistory,
@@ -768,12 +806,16 @@
     const section = panel("Domain claims", "A claim never changes public DNS or grants public activation.", tenant ? button("+ Reserve hostname", () => actionForm("Reserve property hostname", [{ name: "hostname", label: "Hostname", required: true, placeholder: "hotel.example.com" }, { name: "kind", label: "Domain type", options: ["custom", "platform"] }], async values => {
       const response = await command("domains.claim", { tenantId: tenant.tenantId, propertyId: C.identity(tenant.propertyId), ...values, hostname: C.normalizedHost(values.hostname) });
       dialog.close(); await navigate("domains");
-      if (response.dnsChallenge) { const review = el("div"); review.append(el("p", "Claim saved. Retain this ownership challenge in your approved operator records. External DNS changes require a separate manual checkpoint.", "section-copy"), el("p", response.dnsChallenge, "scope-strip"), button("Done", () => dialog.close())); openDialog("Domain claim challenge", review); }
+      if (response.dnsChallenge) { const review = el("div"); review.append(el("p", "Add this TXT value at _saas-verify."+values.hostname+". Keep the challenge for your records. This does not change routing.", "section-copy"), el("p", response.dnsChallenge, "scope-strip"), button("Done", () => dialog.close())); openDialog("Domain claim challenge", review); }
       message("Domain claim saved. Public routing remains off.");
     }), "") : null);
-    section.body.replaceWith(table(["Hostname", "State", "Ownership", "TLS", ""], state.selected?.domains || [], domain => [domain.hostname, badge(domain.state || domain.status), badge("not_verified"), badge("not_verified"), (() => {
+    section.body.replaceWith(table(["Hostname", "State", "Ownership", "TLS", ""], state.selected?.domains || [], domain => [domain.hostname, badge(domain.state || domain.status), badge(Date.now()-Date.parse(domain.ownershipCheckedAt)<86400000?"verified":"not_verified"), badge(domain.tlsReady?"ready":"not_verified"), (() => {
       const actions = el("div",null,"button-row");
-      actions.append(button("Simulate review", () => actionForm("Simulate domain evidence review", [{ name: "evidenceRef", label: "Local test evidence reference", required: true, hint: "A descriptive reference to the disposable test evidence. This is not a live ownership verification." }], async values => {
+      actions.append(button("Verify TXT",async()=>{
+        const result=await mutation("domains.verify",{tenantId:tenant.tenantId,domainId:domain.domainId,simulation:false},"Verify ownership · "+domain.hostname);
+        if(result){await navigate("domains");message("DNS ownership verified. Routing and TLS are unchanged.");}
+      },"secondary small"));
+      if(!tenant.privateClient)actions.append(button("Simulate review", () => actionForm("Simulate domain evidence review", [{ name: "evidenceRef", label: "Local test evidence reference", required: true, hint: "A descriptive reference to the disposable test evidence. This is not a live ownership verification." }], async values => {
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(values.evidenceRef));
       const evidenceDigest = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
       const result = await mutation("domains.verify", { tenantId: tenant.tenantId, domainId: domain.domainId || domain.id, evidenceDigest, simulation: true }, "Simulate domain review"); if (result) await navigate("domains");
@@ -1112,13 +1154,13 @@
     }
     const live=tenant.isPubliclyActive===true, approved=tenant.state==="approved_for_test";
     const ready=detail.readiness?.configurationReady===true;
-    const status=live ? "Live" : !approved ? C.label(tenant.state) : config.reviewed && ready && config.website ? "Ready for Live · private" : "Private test";
+    const status=live ? "Live" : !approved ? C.label(tenant.state) : config.reviewed && ready && config.website ? "Reviewed · still private" : "Private test";
     const head=panel(tenant.displayName,tenant.propertySlug+" · "+C.label(tenant.businessType),badge(status));
     content.append(head.node);
     const actions=el("div",null,"button-row");
     const go=button("Go Live",()=>releaseRequest(tenant,"Go Live","Publish this business only.",{action:"publish"}),"");
     // The development build has no publication switch. The API and database independently enforce this lock.
-    go.disabled=config.publicEnabled!==true || !approved || !config.reviewed || !ready || !config.website || live;
+    go.disabled=!config.ownershipFresh||!detail.domains?.some(d=>d.domainId===config.releaseDomain&&d.tlsReady)||config.publicEnabled!==true || !approved || !config.reviewed || !ready || !config.website || live;
     if (!web) {
       const list=el("div",null,"release-checks");
       for (const [label,ok] of [["Private approval",approved],["Owner assigned",detail.readiness?.ownerAssigned],
@@ -1128,9 +1170,24 @@
       }
       head.body.append(list);
       if (!config.publicEnabled) head.body.append(el("p","Public activation is OFF. A readiness review never publishes a website or starts customer orders.","gate-note"));
+      const choices=(detail.domains||[]).filter(d=>d.state!=="revoked");
+      const selected=choices.find(d=>d.domainId===config.releaseDomain);
+      head.body.append(el("p","Release domain · "+(selected?.hostname||"Choose a claimed hostname")+
+        " · DNS ownership "+(config.ownershipFresh?"checked within 24h":"pending")+" · TLS "+(selected?.tlsReady?"ready":"pending")+
+        " · Website orders requested "+(config.orderingRequested?"on":"off"),"section-copy"));
+      if(approved&&!live&&config.website&&choices.length)actions.append(button("Release settings",()=>actionForm("Release settings",[
+        {name:"domainId",label:"Property hostname",options:choices.map(d=>[d.domainId,d.hostname]),required:true,default:selected?.domainId||choices[0].domainId},
+        ...(config.food?[{name:"ordering",label:"Request website orders on release",type:"checkbox",default:config.orderingRequested}]:[]),reason
+      ],async v=>{
+        const result=await mutation("lifecycle.transition",{tenantId:tenant.tenantId,revision:tenant.revision,state:tenant.state,reason:v.reason,
+          release:{propertyId:String(tenant.propertyId),action:"channels",domainId:v.domainId,ordering:v.ordering===true}},
+          tenant.displayName+" · "+choices.find(d=>d.domainId===v.domainId).hostname+" · Orders "+(v.ordering?"requested":"off"));
+        if(result){await navigate("goLive");message("Private settings saved. Review again before publishing.");}
+      },{note:"Saving clears prior release approval. This does not change DNS, route traffic or enable orders.",submit:"Review settings"})));
+      actions.append(button("Domains",()=>navigate("domains")));
       const canReview=approved && !live && ready && config.website && config.profileExists;
-      if (canReview && !config.reviewed) actions.append(button("Mark ready for live",()=>releaseRequest(tenant,
-        "Mark ready for live","Record a private readiness review. This does not publish the property.",{action:"review"}),""));
+      if (canReview && !config.reviewed) actions.append(button("Review private website",()=>releaseRequest(tenant,
+        "Review private website","Record a private readiness review. This does not publish the property.",{action:"review"}),""));
       if (!live) actions.append(go);
       if (live || config.reviewed) actions.append(button(live?"Take offline":"Withdraw review",()=>releaseRequest(tenant,
         live?"Take offline":"Withdraw review","Clear the review and keep staff access private.",{action:"withdraw"})));

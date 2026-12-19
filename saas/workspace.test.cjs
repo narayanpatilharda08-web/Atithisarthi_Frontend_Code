@@ -488,3 +488,34 @@ test("suspension stays visible and resumption retains private client safeguards"
   assert.match(result.ids.content.textContent,/Resume private client access/);
   assert.doesNotMatch(result.ids.content.textContent,/Approve private test simulation/);
 });
+
+test("private client displays tax-inclusive offline renewal, no mock conversion and no publish permission",async()=>{
+  const tenant={...uiTenant(UI_TENANT),state:"approved_for_test",privateClient:true};
+  const plan={planVersionId:UI_OTHER,currency:"INR",interval:"month",amountMinor:10000,taxReviewed:true,taxBps:1800,name:"Monthly"};
+  const result=await runWorkspace((url,options)=>{
+    if(url.endsWith("/command")){
+      const c=JSON.parse(options.body);
+      if(c.operation==="plans.list")return uiData({plans:[plan]});
+      if(c.operation==="tenants.get")return uiData({tenant,operations:{privateClient:true},
+        subscription:{recordedStatus:"paid_active",contract:plan,status:"paid_active",contractId:UI_OTHER_DOMAIN,
+          periodEndsAt:new Date(Date.now()+4*86400000).toISOString(),graceEndsAt:new Date(Date.now()+6*86400000).toISOString()},
+        domains:[{domainId:UI_DOMAIN,state:"claimed",hostname:"garden.example.invalid",tlsReady:false}],
+        readiness:{configurationReady:true,subscriptionEligible:true},release:{website:true,profileExists:true,reviewed:true,publicEnabled:false}});
+    }
+    return uiResponse(url,options);
+  });
+  await uiNavigate(result,"subscriptions");
+  assert.match(result.ids.content.textContent,/Review renewal now/);
+  assert.doesNotMatch(result.ids.content.textContent,/Change plan|Extend trial|Create SaaS invoice/);
+  const find=label=>uiWalk(result.ids.content).find(n=>n.tagName==="button"&&n.textContent===label);
+  find("Record renewal").listeners.click();
+  assert.match(result.ids["dialog-body"].textContent,/118\.00/);
+  await uiNavigate(result,"goLive");
+  assert.equal(find("Go Live").disabled,true);
+  find("Release settings").listeners.click();
+  assert.doesNotMatch(result.ids["dialog-body"].textContent,/Request website orders/);
+  assert.match(result.ids["dialog-body"].textContent,/garden\.example\.invalid/);
+  await uiNavigate(result,"domains");
+  assert.ok(find("Verify TXT"));
+  assert.ok(!find("Simulate review"));
+});
