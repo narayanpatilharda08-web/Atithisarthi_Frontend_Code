@@ -6,6 +6,36 @@ const fs = require("node:fs");
 const path = require("node:path");
 const source = fs.readFileSync(path.join(__dirname,"../js/main.js"),"utf8");
 
+test("cash-only QR checkout keeps the guest on the status prompt even with an owner WhatsApp link", async () => {
+  for (const enabled of [false,true]) {
+    const links=[], statuses=[];
+    const form={reset(){}};
+    const ctx = {
+      paymentGatewayBusy:false, isCustomerOrderingEnabled:()=>true, CART:[{id:"tea",qty:1,price:10}],
+      normalizeCartItems:items=>items, getActiveHotelName:()=>"Cafe", calculatePayableAmounts:()=>({}),
+      getActiveOrderContext:()=>({secureQr:true,opaqueQrToken:"qr",qrCsrfToken:"csrf",qrSessionVersion:1}),
+      document:{getElementById:id=>({value:id==="orderName"?"Test Guest":"9000000000"}),querySelector:()=>null},
+      getEffectiveCustomerAddress:()=>"Table 1", hasDineInOrderContext:()=>true, getSelectedPaymentMethod:()=>"COD",
+      USER_LOCATION:null, buildOrderSummaryText:()=>"Tea", orderPreview:null, hasActiveOrderAddonContext:()=>false,
+      getSecureQrClientRequestId:()=>"fixture-request-id", clearSecureQrClientRequestId(){},
+      postJSON:async (url, body, options)=>{
+        assert.equal(url,"/api/public/qr/qr/orders");
+        assert.equal(options.credentials,"include");
+        assert.equal(options.headers["X-QR-CSRF-Token"],"csrf");
+        return {order:{publicReference:"receipt"}, ownerWhatsappLink:"https://wa.me/fixture"};
+      },
+      isWhatsAppOrderingEnabled:()=>enabled, saveCart(){}, updateCartUI(){}, renderMenu(){}, MENU_STATE:{},
+      clearCheckoutAddressState(){}, closeCartDrawer(){}, updatePaymentUI(){}, showToast(){},
+      openWhatsAppSafely:url=>links.push(url), showSecureQrOrderStatusPrompt:ref=>statuses.push(ref)
+    };
+    vm.runInNewContext(source.slice(source.indexOf("async function handleCheckoutSubmit("),
+      source.indexOf("function bindCheckoutForm(")),ctx);
+    await ctx.handleCheckoutSubmit({target:form, preventDefault(){}});
+    assert.deepEqual(links, enabled ? ["https://wa.me/fixture"] : []);
+    assert.deepEqual(statuses,["receipt"]);
+  }
+});
+
 test("guest data loader retains approved payment methods and defaults missing flags to disabled",()=>{
   const loader=fs.readFileSync(path.join(__dirname,"../js/data-loader.js"),"utf8");
   const ctx={isPlainObject:o=>!!o && typeof o==="object",normalizeThemeString:s=>s,normalizeOrderingLink:s=>s};

@@ -8229,10 +8229,10 @@ async function handleCheckoutSubmit(e) {
     else clearTask6OrderClientRequestId(task6ClientRequestId);
     const approvedSummaryText =
       result?.preview || result?.order?.whatsapp_message || summaryText;
-    const activeHotelWhatsappLink = cleanPhone(CONFIG.OWNER_WHATSAPP_NUMBER)
-      ? ownerWhatsAppLink(approvedSummaryText)
-      : "";
-    waLink = result.ownerWhatsappLink || activeHotelWhatsappLink || ownerWhatsAppLink(approvedSummaryText);
+    if (isWhatsAppOrderingEnabled()) {
+      waLink = result.ownerWhatsappLink ||
+        (cleanPhone(CONFIG.OWNER_WHATSAPP_NUMBER) ? ownerWhatsAppLink(approvedSummaryText) : "");
+    }
     tracking = result?.trackingReady ? result.tracking : null;
     if (isSecureQrOrder) {
       secureQrSubmissionReference = String(result?.order?.publicReference || "").trim();
@@ -8276,8 +8276,8 @@ async function handleCheckoutSubmit(e) {
   closeCartDrawer();
   updatePaymentUI();
 
-  // Finally open WhatsApp with the summary
-  openWhatsAppSafely(waLink);
+  // A cash-only table order stays on the status prompt.
+  if (waLink) openWhatsAppSafely(waLink);
 
   if (isSecureQrOrder) {
     showSecureQrOrderStatusPrompt(secureQrSubmissionReference);
@@ -8289,7 +8289,7 @@ async function handleCheckoutSubmit(e) {
       ? "Order saved. Tracking link is ready."
       : isSecureQrOrder
       ? "Table order received. Live status is ready."
-      : "Order sent to WhatsApp successfully!"
+      : waLink ? "Order sent to WhatsApp successfully!" : "Order received."
   );
 }
 
