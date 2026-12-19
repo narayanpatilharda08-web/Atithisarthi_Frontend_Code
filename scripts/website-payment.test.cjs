@@ -6,6 +6,22 @@ const fs = require("node:fs");
 const path = require("node:path");
 const source = fs.readFileSync(path.join(__dirname,"../js/main.js"),"utf8");
 
+test("guest data loader retains approved payment methods and defaults missing flags to disabled",()=>{
+  const loader=fs.readFileSync(path.join(__dirname,"../js/data-loader.js"),"utf8");
+  const ctx={isPlainObject:o=>!!o && typeof o==="object",normalizeThemeString:s=>s,normalizeOrderingLink:s=>s};
+  vm.runInNewContext(loader.slice(loader.indexOf("function normalizeHotelOrdering("),
+    loader.indexOf("function normalizeLoadingScreenConfig(")),ctx);
+  for(const cash of [true,false])for(const live of [true,false])for(const upi of [true,false]){
+    const input={cashOnDeliveryEnabled:cash,secureOnlinePaymentEnabled:live,manualUpiPaymentEnabled:upi,whatsappOrderingEnabled:false};
+    const output=ctx.normalizeHotelOrdering(input);
+    for(const key of Object.keys(input))assert.equal(output[key],input[key]);
+  }
+  for(const raw of [null,{}, {secureOnlinePaymentEnabled:"true"}]){
+    const result=ctx.normalizeHotelOrdering(raw);
+    assert(!result.secureOnlinePaymentEnabled && !result.manualUpiPaymentEnabled && !result.cashOnDeliveryEnabled);
+  }
+});
+
 function checkout(postJSON) {
   const ctx = { postJSON, crypto: require("node:crypto"), console, getActiveHotelSlug: () => "fixture",
     getActiveHotelName: () => "Example", showToast() {} };

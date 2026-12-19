@@ -4923,6 +4923,7 @@ section[id] {
   flex-shrink: 0;
 }
 
+.payment-box .payment-option[hidden],
 .payment-gateway-option[hidden],
 .payment-gateway-box[hidden] {
   display: none !important;
