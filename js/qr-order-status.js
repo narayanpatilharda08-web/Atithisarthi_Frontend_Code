@@ -60,8 +60,8 @@
     $("#qrCancelEditButton").hidden = !state.editing;
     $("#qrSaveButton").hidden = !state.editing;
     $("#qrEditPolicy").textContent = order.editable
-      ? "You may correct only these items while this KOT remains new."
-      : "This KOT is already accepted or preparing and can no longer be edited. Please contact restaurant staff.";
+      ? "You can correct these items for up to 10 minutes, until the kitchen accepts them."
+      : "Editing is closed for these items. Please contact restaurant staff for changes.";
   }
 
   function escapeHtml(value) {
@@ -137,8 +137,10 @@
       setMessage(result.message || "Your correction was saved.");
     } catch (error) {
       setMessage(error.message, true);
-      if (error.payload?.code === "QR_SUBMISSION_CHANGED") {
+      if (["QR_SUBMISSION_CHANGED", "QR_EDIT_LOCKED"].includes(error.payload?.code)) {
         state.editing = false;
+        state.order.editable = false;
+        render();
         await load({ silent: true });
       }
     } finally {
