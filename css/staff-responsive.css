@@ -1,0 +1,217 @@
+/* Keep each workspace within its grid track. Wide inventory tables scroll
+   inside their own wrapper instead of moving the header and sidebar. */
+.staff-dashboard-main,
+.staff-dashboard-main > .staff-view-panel {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#staffRoomInventoryManagerView,
+#staffManagerInventoryTableWrap,
+.professional-inventory-toolbar > *,
+#staffRoomsPanel .staff-field,
+#staffTableOrderPanel .staff-field,
+#staffTableOrderPanel .staff-table-order-menu {
+  min-width: 0;
+}
+
+#staffRoomsPanel .staff-field > :is(input, select, textarea),
+#staffTableOrderPanel .staff-field > :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+#staffRoomMaintenanceForm .staff-section-toolbar {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  align-items: end;
+}
+
+#staffManagerInventoryTableWrap {
+  max-width: 100%;
+  overscroll-behavior-inline: contain;
+}
+
+/* The expanded sidebar consumes part of a laptop viewport. Size the tooling
+   to the room workspace so it also recovers columns when the sidebar closes. */
+#staffRoomsPanel {
+  container: staff-rooms / inline-size;
+}
+
+@container staff-rooms (min-width: 660px) and (max-width: 1000px) {
+  .professional-inventory-toolbar {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .professional-config-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .professional-room-detail-dialog {
+    margin: 0;
+    max-width: none;
+  }
+}
+
+#staffRoomsPanel .professional-inventory-pager {
+  flex-wrap: wrap;
+}
+
+#staffRoomsPanel .staff-room-booking-summary-facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
+}
+
+/* Let the actual POS column width determine how many fields or dishes fit. */
+@media (min-width: 761px) {
+  #staffTableOrderPanel .staff-table-order-layout {
+    grid-template-columns: max(260px, 34%) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  #staffTableOrderPanel .staff-table-order-layout {
+    padding: 10px;
+  }
+
+  #staffTableOrderPanel .staff-table-order-mobile-bar:not([hidden]) {
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+
+  #staffTableOrderPanel #staffTakeOrderCreateView.has-mobile-cart {
+    padding-bottom: calc(92px + env(safe-area-inset-bottom));
+  }
+
+  #staffTakeOrderCreateView.has-mobile-cart :is(input, select, textarea, button) {
+    scroll-margin-block: 8rem calc(90px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-height: 440px) {
+  #staffTableOrderPanel .staff-table-order-mobile-sheet {
+    max-height: 96dvh;
+  }
+
+  #staffTableOrderPanel .staff-table-order-mobile-sheet-head,
+  #staffTableOrderPanel .staff-table-order-mobile-sheet-actions {
+    padding-block: 8px;
+  }
+}
+
+#staffTableOrderPanel .staff-table-order-menu-tools {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+#staffTableOrderPanel .staff-table-order-menu-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+
+#staffTableOrderPanel .staff-table-order-item {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#staffTableOrderPanel .staff-table-order-item-head {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+#staffTableOrderPanel .staff-table-order-item-head > div {
+  flex: 1 1 8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#staffTableOrderPanel .staff-table-order-qty {
+  width: 100%;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+}
+
+@media (max-height: 540px), (max-width: 760px) {
+  #staffTableOrderPanel .staff-table-order-menu-navigation {
+    position: static;
+  }
+}
+
+@media (min-width: 761px) {
+  :is(#staffReservationsSummary, #staffInquiriesSummary, #staffContactsSummary, #staffTestimonialsSummary) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  }
+}
+
+/* Keep actions after the form fields, including when the keyboard or a short
+   landscape viewport leaves little room for the editor. Print rules stay separate. */
+@media screen {
+  #staffTeamDialog #teamForm footer,
+  .food-bill-format-actions,
+  .room-bill-format-actions {
+    position: static;
+  }
+
+  .room-bill-format-dialog {
+    max-width: none;
+    max-height: calc(100dvh - 24px);
+  }
+
+  .room-bill-format-layout {
+    min-height: min(760px, calc(100dvh - 24px));
+  }
+
+  .room-bill-format-checks {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  }
+
+  .room-bill-format-checks label {
+    overflow-wrap: anywhere;
+  }
+
+  .room-bill-format-field,
+  .room-bill-format-field > :is(input, select, textarea) {
+    min-width: 0;
+  }
+
+  :is(.room-bill-format-editor, .food-bill-format-editor, .room-bill-format-preview, .food-bill-format-preview) {
+    min-width: 0;
+    min-height: 0;
+  }
+
+  :is(.room-bill-format-head, .food-bill-format-head) {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  :is(.room-bill-format-head, .food-bill-format-head) > div {
+    flex: 1 1 15rem;
+    min-width: 0;
+  }
+}
+
+@media screen and (max-width: 820px) {
+  .room-bill-format-layout,
+  .food-bill-format-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-content: start;
+  }
+
+  .food-bill-format-editor,
+  .room-bill-format-editor {
+    order: -2;
+  }
+
+  .food-bill-format-preview,
+  .room-bill-format-preview {
+    border-top: 1px solid #ded9d3;
+    max-height: none;
+  }
+}
+
+@media screen and (max-width: 520px) {
+  .room-bill-format-editor {
+    padding: 16px;
+  }
+
+  .room-bill-format-actions {
+    margin: 18px -16px -16px;
+    padding: 12px 16px;
+  }
+}

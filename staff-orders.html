@@ -42,6 +42,9 @@
 --staff-text: #3f2b20;
 --staff-text-strong: #2a1a12;
 --staff-muted: #7b6556;
+--staff-text-muted: var(--staff-muted);
+--staff-burgundy: var(--staff-maroon);
+--staff-accent: var(--staff-terracotta-deep);
 --staff-muted-soft: #947f71;
 --staff-danger: #b55b58;
 --staff-danger-soft: #f6dfdb;
@@ -4921,11 +4924,13 @@ gap: var(--orders-space-2);
 }
 
 .staff-orders-workspace .staff-orders-filter-panel > summary {
-display: none;
+display: flex;
+flex-wrap: wrap;
+gap: 6px;
 }
 
 .staff-orders-workspace .staff-orders-filter-panel:not([open]) > .staff-orders-secondary-filters {
-display: grid;
+display: none;
 }
 
 .staff-orders-workspace .staff-orders-secondary-filters {
@@ -7203,14 +7208,6 @@ padding: 7px;
 
 .staff-orders-workspace .staff-orders-status-tab {
 min-height: 44px;
-}
-
-.staff-orders-workspace .staff-orders-filter-panel > summary {
-display: flex;
-}
-
-.staff-orders-workspace .staff-orders-filter-panel:not([open]) > .staff-orders-secondary-filters {
-display: none;
 }
 
 .staff-orders-workspace .staff-orders-secondary-filters {
@@ -10760,6 +10757,7 @@ body.is-kds-display-mode .staff-kds-card:focus-within {
   <link rel="stylesheet" href="css/staff-team.css">
   <link rel="stylesheet" href="css/owner-settings.css">
   <link rel="stylesheet" href="css/staff-cashier.css">
+  <link rel="stylesheet" href="css/staff-responsive.css">
 </head>
 <body class="loader-active">
   <div

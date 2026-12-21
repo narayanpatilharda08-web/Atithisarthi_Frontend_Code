@@ -78,6 +78,60 @@ async function expectPolicy(page) {
   assert.equal(await page.isDisabled("#staffRoomAdvanceOptionInput"), false);
 }
 
+test("order filters stay reachable and room inventory keeps its own scroll area", async t => {
+  const { page } = await workspace(t, owner);
+  await page.click('.staff-view-tab[data-staff-view="orders"]');
+  await page.click('[data-staff-order-source-card="website"]');
+  const filters = page.locator("#staffOrdersFiltersPanel summary");
+  const widths = [1440, 1081, 768, 390, 320];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 720 });
+    await filters.click();
+    await page.waitForSelector("#staffOrdersStatusInput");
+    await filters.click();
+    assert(await page.isHidden("#staffOrdersStatusInput"));
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.click('.staff-view-tab[data-staff-view="rooms"]');
+  await page.click('[data-room-shell-view="inventory"]');
+  await page.click('[data-room-inventory-layout="table"]');
+  const table = page.locator("#staffManagerInventoryTableWrap");
+  await table.waitFor();
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 720 });
+    const fits = await table.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= innerWidth + 1 &&
+        document.documentElement.scrollWidth <= innerWidth + 1 &&
+        (el.scrollWidth <= el.clientWidth || getComputedStyle(el).overflowX === "auto");
+    });
+    assert(fits, "Inventory width " + width);
+  }
+});
+
+test("POS filters and maintenance fields fit beside one another", async t => {
+  const { page } = await workspace(t, owner);
+  async function checkRow(selectors) {
+    for (const width of [320, 390, 568, 768, 1081, 1280]) {
+      await page.setViewportSize({ width, height: width === 568 ? 320 : 820 });
+      const usable = await page.evaluate(list => {
+        const fields = list.map(s => document.querySelector(s).getBoundingClientRect());
+        return fields.every((a, i) => a.width > 0 && a.left >= 0 && a.right <= innerWidth + 1 &&
+          fields.every((b, j) => i === j || a.right <= b.left || b.right <= a.left ||
+            a.bottom <= b.top || b.bottom <= a.top));
+      }, selectors);
+      assert(usable, selectors[0] + " at " + width);
+    }
+  }
+  await page.click('.staff-view-tab[data-staff-view="table-order"]');
+  await page.click("#staffTakeOrderOpenCreateBtn");
+  await checkRow(["#staffTableOrderSearchInput", "#staffTableOrderCategoryFilter"]);
+  await page.click('.staff-view-tab[data-staff-view="rooms"]');
+  await page.click('[data-room-shell-view="maintenance"]');
+  await checkRow(["#staffMaintenanceRoomInput", "#staffMaintenanceStartInput",
+    "#staffMaintenanceEndInput", "#staffMaintenanceDescriptionInput"]);
+});
+
 test("owner labels, deferred dependencies, login and session restore", async t => {
   const { page, events } = await workspace(t, owner);
   await expectPolicy(page);
