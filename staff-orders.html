@@ -10759,6 +10759,7 @@ body.is-kds-display-mode .staff-kds-card:focus-within {
   <link rel="stylesheet" href="css/food-order-receipt.css">
   <link rel="stylesheet" href="css/staff-team.css">
   <link rel="stylesheet" href="css/owner-settings.css">
+  <link rel="stylesheet" href="css/staff-cashier.css">
 </head>
 <body class="loader-active">
   <div
@@ -11109,6 +11110,8 @@ Streamline operations, delight customers, and grow your business with confidence
               <div id="staffProfileMenu" class="staff-reference-profile-menu" role="menu" hidden>
                 <span class="staff-reference-profile-menu-label">Signed in to</span>
                 <strong id="staffWorkspaceHotelBadge">Hotel: this hotel</strong>
+                <button type="button" role="menuitem" data-desk="shift" hidden>Cashier shifts</button>
+                <button type="button" role="menuitem" data-desk="day" hidden>Daily reconciliation</button>
                 <button id="staffTeamBtn" type="button" role="menuitem" data-staff-owner-only hidden>Manage staff</button>
                 <button id="ownerSettingsBtn" type="button" role="menuitem" data-staff-owner-only hidden>Business settings</button>
                 <button id="ownerSecurityBtn" type="button" role="menuitem" data-staff-owner-only hidden>Account security</button>
@@ -11262,6 +11265,7 @@ Streamline operations, delight customers, and grow your business with confidence
           <input id="staffReportsFromDateInput" class="staff-input" type="date" aria-label="Report from date" hidden />
           <input id="staffReportsToDateInput" class="staff-input" type="date" aria-label="Report to date" hidden />
           <button id="staffReportsRefreshBtn" class="staff-btn secondary" type="button">Refresh Reports</button>
+          <button class="staff-btn secondary" type="button" data-desk="day" hidden>Daily reconciliation</button>
           <button id="staffReportsPrintBtn" class="staff-btn" type="button" disabled>Export PDF</button>
           <button id="staffReportsCsvBtn" class="staff-btn secondary" type="button" disabled>Export CSV</button>
           <button id="staffReportsExcelBtn" class="staff-btn secondary" type="button" disabled>Export Excel</button>
@@ -11726,6 +11730,7 @@ Streamline operations, delight customers, and grow your business with confidence
           </div>
           <div class="staff-section-meta staff-orders-command-meta">
             <button id="staffFoodBillFormatBtn" class="staff-btn secondary" type="button" data-staff-manager-only hidden>Food Bill Format</button>
+            <button class="staff-btn secondary" type="button" data-desk="shift" hidden>Cashier shifts</button>
             <span class="staff-section-pill">Actions enabled</span>
             <p id="staffOrdersLastUpdated" class="staff-section-refresh-time">Not refreshed yet</p>
           </div>
@@ -12951,7 +12956,14 @@ Streamline operations, delight customers, and grow your business with confidence
       <footer><button type="button" class="teamPrimary" id="teamDone">Done</button></footer>
     </section>
   </dialog>
+  <dialog id="cashDesk" aria-labelledby="cashTitle">
+    <header><div><small>Cashier desk</small><h2 id="cashTitle"></h2></div>
+      <button type="button" data-act="exit" aria-label="Close cashier desk">Close</button></header>
+    <div id="cashStatus" role="status" aria-live="polite"></div>
+    <div id="cashBody"></div>
+  </dialog>
   <script src="js/staff-orders.js" defer></script>
+  <script src="js/staff-cashier.js" defer></script>
   <script src="js/staff-team.js" defer></script>
   <script src="js/staff-promotions.js" defer></script>
   <script src="js/staff-catalogue.js" defer></script>

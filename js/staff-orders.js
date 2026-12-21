@@ -2359,6 +2359,15 @@ function updateStaffRoleWorkspaceCopy(staffUser = STAFF_STATE.staffUser || {}) {
 }
 
 function applyStaffRoleWorkspaceAccess(staffUser = STAFF_STATE.staffUser || {}) {
+  const deskFeatures = getStaffFeatureConfig(staffUser);
+  document.querySelectorAll("[data-desk]").forEach(button => {
+    if (button.dataset.desk === "shift") {
+      button.hidden = !deskFeatures.canUseFood || !staffCan("collect",staffUser);
+    } else {
+      button.hidden = !staffCan("reports",staffUser) || !(deskFeatures.canUseRoomReports || deskFeatures.canUseFoodReports);
+      button.textContent = deskFeatures.canUseRoomReports ? "Day close & night audit" : "Daily reconciliation";
+    }
+  });
   const allowedViews = getAllowedStaffViews(staffUser);
   const defaultView = getDefaultStaffView(staffUser);
   const dashboardWrap = $("#staffDashboardWrap");
@@ -7878,6 +7887,7 @@ function buildStaffOrderCard(order = {}) {
         ${staffCan("collect") ? `<button class="staff-btn secondary" type="button" data-staff-mark-paid data-order-id="${safeOrderId}" ${markPaidDisabled}>
           ${escapeHTML(markPaidLabel)}
         </button>` : ""}
+        ${staffCan("collect") && paymentStatus==="paid" ? `<button class="staff-btn secondary" type="button" data-pos-receipt="${safeOrderId}">View POS receipt</button>` : ""}
         ${
           childAddOns.length
             ? `
@@ -7939,7 +7949,7 @@ function buildStaffOrderCard(order = {}) {
             <span>Customer: ${escapeHTML(order.customerName || "Not provided")}</span>
             <span>Phone: ${escapeHTML(order.customerPhone || "Not provided")}</span>
             <span>Address: ${escapeHTML(order.customerAddress || "Not provided")}</span>
-            ${canViewFinancials ? `<span>Method: ${escapeHTML(order.paymentMethod || "Not provided")}</span>` : ""}
+            ${canViewFinancials ? `<span>Original method: ${escapeHTML(order.paymentMethod || "Not provided")}</span>` : ""}
             ${buildStaffOrderRoomServiceMetaSpans(order)}
             ${createdByLabel ? `<span>Taken By: ${escapeHTML(createdByLabel)}</span>` : ""}
             ${addonMeta.sequenceLabel ? `<span>Sequence: ${escapeHTML(addonMeta.sequenceLabel)}</span>` : ""}
@@ -13190,6 +13200,7 @@ function setStaffOrdersLoading(message = "") {
 }
 
 function showStaffLoginView(message = "") {
+  window.cashierDesk?.clear();
   staffWorkspaceToken = "";
   pendingStaffReads.clear();
   document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
@@ -15409,6 +15420,14 @@ async function handleStaffOrderAction(button, action, actionLabel) {
 
   if (!orderId) {
     return;
+  }
+
+  if (action === "mark-paid" || action === "mark-family-paid") {
+    if (!window.cashierDesk) {
+      setStaffOrdersActionStatus("Payment panel did not load. Refresh before collecting.", "error");
+      return;
+    }
+    return window.cashierDesk.payment(orderId,action);
   }
 
   const confirmed = window.confirm(
