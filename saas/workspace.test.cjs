@@ -79,6 +79,8 @@ class Element {
   setAttribute(name, value) { this.attributes[name] = String(value); }
   removeAttribute(name) { delete this.attributes[name]; }
   addEventListener(name, callback) { this.listeners[name] = callback; }
+  removeEventListener(name, callback) { if(this.listeners[name]===callback) delete this.listeners[name]; }
+  reportValidity() { return true; }
   showModal() { this.open = true; }
   close() { const wasOpen=this.open;this.open=false;if(wasOpen)this.listeners.close?.(); }
   querySelectorAll() { return []; }
@@ -183,6 +185,36 @@ async function uiFlush(){for(let round=0;round<25;round++)await new Promise(reso
 async function uiNavigate(result,view){const item=result.ids.navigation.children.find(node=>node.dataset.view===view);assert.ok(item);item.listeners.click();await uiFlush();}
 function uiOpen(result){const button=uiWalk(result.ids.content).find(node=>node.tagName==="button"&&node.textContent==="DNS checks");assert.ok(button);button.listeners.click();}
 function uiBody(){return{payload:{tenantId:UI_TENANT,domainId:UI_DOMAIN,reason:"Synthetic reviewed DNS request"},idempotencyKey:"same-domain-request-123"};}
+
+test("platform address test stays private and never submits a release command",async()=>{
+  for(const mode of ["suspended","approved_for_test","legacy","published"]){
+    let saved;
+    const result=await runWorkspace((url,opts)=>{
+      if(url.endsWith("/command") && JSON.parse(opts.body).operation==="tenants.get")
+        return uiData({tenant:{...uiTenant(UI_TENANT),revision:5,state:mode==="suspended"?mode:"approved_for_test",
+          privateClient:true,legacyEnrolled:mode==="legacy",commercialActivation:mode==="published"},
+          domains:[],release:{website:true}});
+      if(url.endsWith("/platform-site")){
+        saved=JSON.parse(opts.body);
+        return uiData({hostname:"garden.servehotels.xyz",preview:true,published:false,dns:true,https:true,build:true});
+      }
+      return uiResponse(url,opts);
+    });
+    await uiNavigate(result,"domains");
+    const find=label=>uiWalk(result.ids.content).find(n=>n.tagName==="button"&&n.textContent===label);
+    assert.equal(!!find("Set up address"),mode==="approved_for_test");
+    if(["legacy","published"].includes(mode)){assert(!find("Test setup"));continue;}
+    find("Test setup").listeners.click();
+    const form=result.ids["dialog-body"].children[0];
+    const pwd=uiWalk(form).find(n=>n.type==="password");
+    pwd.value="fixture-password";
+    await form.listeners.submit({preventDefault(){}});
+    assert.deepEqual(saved,{tenantId:UI_TENANT,propertyId:"101",revision:5,label:"garden",preview:true,password:"fixture-password"});
+    assert.equal(pwd.value,"");
+    assert.match(result.ids["dialog-title"].textContent,/test passed/);
+    assert(!result.requests.some(r=>String(r.options?.body).includes("lifecycle.transition")));
+  }
+});
 
 test("domain observation UI stays unavailable for absent false or nonboolean flags",async()=>{
   for(const flag of [undefined,false,"true"]){const spy=uiModule(),result=await runWorkspace(uiResponse,{flag,module:spy.module});await uiNavigate(result,"domains");

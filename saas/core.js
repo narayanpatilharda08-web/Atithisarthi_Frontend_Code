@@ -65,6 +65,10 @@
       roomReports:reports && rooms,combinedReports:reports && combined};
   }
   function safeError(error) {
+    if (error?.code === "TASK8_PLATFORM_NAME") return "Choose a different subdomain. This name is reserved or invalid.";
+    if (error?.code === "TASK8_DOMAIN_CONFLICT") return "This address is reserved or belongs to another property. Choose another subdomain.";
+    if (error?.code === "TASK8_PLATFORM_PENDING") return "DNS, HTTPS or the website build could not be verified. No address was saved. Please retry shortly.";
+    if (error?.code === "TASK8_PLATFORM_SCOPE") return "Refresh the business and check its private approval, plan and website status.";
     if (error?.code === "TASK8_REAUTHENTICATION_FAILED") return "Administrator password could not be verified. Check it and try again.";
     if (error?.code === "TASK8_ENROLLMENT_CONFLICT") return "This property or owner changed. Refresh and review the current enrollment details.";
     if (error?.code === "TASK8_RELEASE_PENDING") return "Check the current plan, verified hostname, DNS, TLS and website build before publishing.";

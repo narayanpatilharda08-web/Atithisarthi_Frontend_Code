@@ -1061,23 +1061,117 @@
       if (!active.handle || typeof active.handle.dispose !== "function") throw new Error("Domain checks unavailable");
     } catch { disposeDomainObservation(true); message("Domain checks are unavailable. Refresh the workspace before trying again.",true); }
   }
+  function platformPanel(tenant,generation) {
+    const records=state.selected.domains||[];
+    const owns=name=>records.find(d=>d.state==="claimed" && d.hostname===name);
+    const suspended=tenant.state==="suspended";
+    const canSave=!suspended&&state.selected.release?.website===true;
+    const box=panel("ServeHotels web address","Use the shared ServeHotels domain. DNS and HTTPS are checked automatically.");
+    box.node.className+=" platform-site";
+    const active=()=>state.navigationGeneration===generation && state.view==="domains" &&
+      state.selected?.tenant?.tenantId===tenant.tenantId;
+    const group=el("div",null,"platform-site-fields"),actions=el("div",null,"button-row");
+    const address=el("p",null,"platform-site-url");
+    const label=field(group,{name:"siteLabel",label:"Subdomain",required:true,maxLength:63,
+      placeholder:"royalpalace",default:tenant.propertySlug,
+      hint:"Use letters, numbers and single hyphens. Enter the first part only."});
+    label.autocomplete="off";label.spellcheck=false;label.autocapitalize="none";
+    const valid=()=>/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(label.value.trim().toLowerCase()) &&
+      /[a-z]/i.test(label.value) && label.value.length<=63;
+    const name=()=>label.value.trim().toLowerCase()+".servehotels.xyz";
+    const confirm=(preview,hostname=name())=>{
+      if(!active())return;
+      const part=hostname.split(".")[0];
+      const form=el("form"),details=el("p",tenant.displayName+" · "+hostname,"scope-strip");
+      form.append(details,el("p",preview?"Checks DNS, HTTPS and the deployed site. The trial reservation is rolled back. No website goes live.":
+        "Reserve or verify this address for the selected business. Publishing and order acceptance stay unchanged.","gate-note"));
+      const pwd=field(form,{type:"password",label:"Administrator password",name:"password",required:true,maxLength:256});
+      pwd.autocomplete="current-password";
+      const row=el("div",null,"button-row"),save=el("button",preview?"Confirm test":"Confirm setup","button");
+      const cancel=button("Cancel",()=>dialog.close());
+      const close=document.getElementById("dialog-close");
+      save.type="submit";row.append(save,cancel);form.append(row);
+      const status=el("p","","section-copy");status.setAttribute("role","status");form.append(status);
+      const block=e=>{if(save.disabled)e.preventDefault();};
+      dialog.addEventListener("cancel",block);
+      dialog.addEventListener("close",()=>{dialog.removeEventListener("cancel",block);pwd.value="";},{once:true});
+      form.addEventListener("submit",async e=>{
+        e.preventDefault();
+        if(save.disabled||!active()||!form.reportValidity())return;
+        const payload={tenantId:tenant.tenantId,propertyId:String(tenant.propertyId),revision:tenant.revision,
+          label:part,preview,password:pwd.value};
+        pwd.value="";save.disabled=cancel.disabled=close.disabled=true;
+        status.textContent="Checking DNS, HTTPS and website build…";
+        try{
+          const data=await request("/platform-site",payload,true,active);
+          if(!active())return;
+          if(data?.hostname!==hostname||data.preview!==preview||data.published!==false||!data.dns||!data.https||!data.build ||
+              (!preview&&(!data.domainId||!data.ownershipCheckedAt)))throw Error("Incomplete verification");
+          // A native close event clears the dialog body asynchronously. Replace
+          // the test form in place, or finish closing before the scope refresh.
+          if(!preview){
+            await new Promise(resolve=>{
+              dialog.addEventListener("close",resolve,{once:true});
+              dialog.close();
+            });
+            if(!active())return;
+            await navigate("domains",true);
+          }
+          if(state.view!=="domains"||state.selected?.tenant?.tenantId!==tenant.tenantId)return;
+          const result=el("div"),next=el("div",null,"button-row");
+          result.append(el("p","https://"+hostname,"scope-strip"),el("p","DNS verified · HTTPS verified · Website build matched","section-copy"),
+            el("p",preview?"Test complete. No address or website changes were saved.":
+              "Address saved. In Business Go Live, select this hostname in Release settings and review the website. Commercial activation is still OFF.","gate-note"));
+          if(!preview)next.append(button("Business Go Live",()=>{dialog.close();navigate("goLive");},""));
+          next.append(button("Done",()=>dialog.close()));result.append(next);
+          openDialog(preview?"Setup test passed":"Website address ready",result);
+        }catch(error){
+          if(active()){status.textContent="";errorBox(form,C.safeError(error));}
+        }finally{
+          payload.password="";save.disabled=cancel.disabled=close.disabled=false;
+        }
+      });
+      openDialog(preview?"Test website setup":"Set up website address",form);
+    };
+    const trial=button("Test setup",()=>confirm(true));
+    const setup=button("Set up address",()=>confirm(false),"");
+    const update=()=>{
+      address.textContent=valid()?"https://"+name():"Enter a valid subdomain";
+      trial.disabled=setup.disabled=!valid();
+      setup.textContent=owns(name())?"Recheck address":"Set up address";
+    };
+    label.addEventListener("input",update);update();
+    actions.append(trial);if(canSave)actions.append(setup);
+    group.append(actions);box.body.append(group,address);
+    if(!canSave)box.body.append(el("p",suspended?"Test only while suspended. Reactivate this business before reserving a website address.":
+      "A website plan is required to save an address.","gate-note"));
+    else box.body.append(el("p","Setup keeps the website private. Publish separately in Business Go Live.","section-copy"));
+    return {node:box.node,recheck:canSave?hostname=>confirm(false,hostname):null};
+  }
   async function domains() {
     const generation = state.navigationGeneration;
-    setHeading("The right address for the right property.", "Unique domain claims, ownership evidence and safe routing review.");
+    setHeading("Website addresses", "Set up a ServeHotels address or verify your own domain.");
     await loadScope(); if (generation !== state.navigationGeneration || state.view !== "domains") return;
     const tenant = state.selected?.tenant;
     if (tenant?.managed === false) { preservedBusiness(); return; }
     const section = panel("Domain claims", "A claim never changes public DNS or grants public activation.", tenant ? button("+ Reserve hostname", () => actionForm("Reserve property hostname", [{ name: "hostname", label: "Hostname", required: true, default:state.selected.release?.legacyHostname, placeholder: "hotel.example.com" }, { name: "kind", label: "Domain type", options: ["custom", "platform"] }], async values => {
       if(tenant.legacyEnrolled && C.normalizedHost(values.hostname)!==state.selected.release.legacyHostname)
         throw Error("Use this business’s existing hostname.");
+      if(!tenant.legacyEnrolled && /^[a-z0-9-]+\.servehotels\.xyz$/.test(C.normalizedHost(values.hostname)))
+        throw Error("Use ServeHotels web address after private client approval to set up this subdomain automatically.");
       const response = await command("domains.claim", { tenantId: tenant.tenantId, propertyId: C.identity(tenant.propertyId), ...values, hostname: C.normalizedHost(values.hostname) });
       dialog.close(); await navigate("domains");
       if (response.dnsChallenge) { const review = el("div"); review.append(el("p", "Add this TXT value at _saas-verify."+values.hostname+". Keep the challenge for your records. This does not change routing.", "section-copy"), el("p", response.dnsChallenge, "scope-strip"), button("Done", () => dialog.close())); openDialog("Domain claim challenge", review); }
       message("Domain claim saved. Existing routing is unchanged.");
     }), "") : null);
-    section.body.replaceWith(table(["Hostname", "State", "Ownership", "TLS", ""], state.selected?.domains || [], domain => [domain.hostname, badge(domain.state || domain.status), badge(Date.now()-Date.parse(domain.ownershipCheckedAt)<86400000?"verified":"not_verified"), badge(domain.tlsReady?"ready":"not_verified"), (() => {
+    const platform=tenant?.managed && tenant.privateClient && !tenant.legacyEnrolled && !tenant.commercialActivation &&
+      !tenant.isPubliclyActive && ["approved_for_test","suspended"].includes(tenant.state) ? platformPanel(tenant,generation) : null;
+    const automatic=d=>platform && /^[a-z0-9-]+\.servehotels\.xyz$/.test(d.hostname);
+    const fresh=d=>Math.abs(Date.now()-Date.parse(d.ownershipCheckedAt))<86400000;
+    section.body.replaceWith(table(["Hostname", "State", "Ownership", "HTTPS", ""], state.selected?.domains || [], domain => [domain.hostname, badge(domain.state || domain.status), badge(fresh(domain)?"verified":"not_verified"), domain.tlsReady?badge("ready"):automatic(domain)&&fresh(domain)?"Recheck at release":badge("not_verified"), (() => {
       const actions = el("div",null,"button-row");
-      actions.append(button("Verify TXT",async()=>{
+      if(automatic(domain) && platform.recheck) actions.append(button("Recheck address",()=>platform.recheck(domain.hostname),"secondary small"));
+      else actions.append(button("Verify TXT",async()=>{
         const result=await mutation("domains.verify",{tenantId:tenant.tenantId,domainId:domain.domainId,simulation:false},"Verify ownership · "+domain.hostname);
         if(result){
           const check=result.observation;
@@ -1097,7 +1191,7 @@
       if (tenant && DOMAIN_OBSERVATION_ENABLED && typeof window.ServeSaasDomainObservation?.mount === "function")
         actions.append(button("DNS checks", () => openDomainObservation(tenant,domain,generation),"secondary small"));
       return actions;
-    })()])); content.replaceChildren(scopeSelector(() => navigate("domains")), section.node);
+    })()])); content.replaceChildren(scopeSelector(() => navigate("domains")), ...(platform?[platform.node]:[]),section.node);
   }
   async function usage() {
     setHeading("Resource usage, grounded in real records.", "Tenant-scoped counts, with no write on every page view."); const usageData = await loadScope({extra:"usage.get"});
@@ -1633,7 +1727,7 @@
       head.body.append(el("p","Release domain · "+(selected?.hostname||"Choose a claimed hostname")+
         " · DNS ownership "+(config.ownershipFresh?"checked within 24h":"pending")+" · TLS "+(selected?.tlsReady?"ready":"pending")+
         " · Website orders requested "+(config.orderingRequested?"on":"off"),"section-copy"));
-      if (!enabled && !legacy) head.body.append(el("p","Before release, verify the owner and paid or complimentary term. Select a claimed hostname, verify TXT under Domains and review the website. For orders, enable cash and keep online payment, manual UPI and WhatsApp ordering off.","section-copy"));
+      if (!enabled && !legacy) head.body.append(el("p","Before release, verify the owner and paid or complimentary term. Set up the address in Domains, select it in Release settings and review the website. Only custom domains need a TXT record. For orders, enable cash and keep online payment, manual UPI and WhatsApp ordering off.","section-copy"));
       if(legacy&&!enabled) head.body.append(el("p","Assign a website plan under Subscription. Reserve the existing hostname and verify TXT under Domains. Choose Release settings, then review the website.","section-copy"));
       if(approved&&!enabled&&config.website&&choices.length)actions.append(button("Release settings",()=>actionForm("Release settings",[
         {name:"domainId",label:"Property hostname",options:choices.map(d=>[d.domainId,d.hostname]),required:true,default:selected?.domainId||choices[0].domainId},
@@ -1654,14 +1748,14 @@
           summary.append(el("p",tenant.displayName+" · "+(report.hostname||"No release hostname"),"scope-strip"));
           const rows=el("div",null,"release-checks");
           for(const [key,title] of Object.entries({approved:"Private approval",owner:"Verified owner",subscription:"Paid or complimentary term",
-            website:"Website plan and content",review:"Website review",domain:"Selected hostname",ownership:"TXT checked in 24 hours",
+            website:"Website plan and content",review:"Website review",domain:"Selected hostname",ownership:"Ownership checked in 24 hours",
             origin:"Eligible HTTPS hostname",tls:"TLS verified at release",ordering:"Ordering matches plan",
             channel:"Checkout settings match release",privateRestrictionCleared:"Client enrollment",
             approvedForPublicUse:"Commercial authorization"})){
             const row=el("div");
             row.append(el("span",title),badge(report.checks[key]?"Ready":"Pending"));rows.append(row);
           }
-          summary.append(rows,el("p","Verify TXT under Domains to check the current TLS certificate and website build. Staff-only properties remain private. No changes saved.","gate-note"),
+          summary.append(rows,el("p","Use Domains to check the address. The HTTPS certificate and website build are checked again at release. Staff-only properties remain private. No changes saved.","gate-note"),
             button("Done",()=>dialog.close()));
           openDialog("Release readiness",summary);
         }catch(error){if(current())message(C.safeError(error),true);}

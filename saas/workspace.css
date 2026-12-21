@@ -473,4 +473,14 @@ body:has(dialog[open]){overflow:hidden}
 .permission-usage strong{font-variant-numeric:tabular-nums}
 .permission-row .field input{max-width:100%}
 .permission-row .field input:disabled{background:#f3f5f3}
+.platform-site-fields{display:flex;align-items:flex-start;flex-wrap:wrap;gap:12px 20px}
+.platform-site-fields .field{flex:1 1 18rem;min-width:0}
+.platform-site-fields .button-row{margin:22px 0 0;flex-wrap:wrap}
+.platform-site-url{margin:14px 0 8px;padding:12px 14px;border-radius:9px;font-size:.94rem;font-weight:600;background:var(--pale);color:var(--green);overflow-wrap:anywhere}
+.platform-site .section-copy{margin:0}
+@media(max-width:740px){
+  .platform-site-fields .button-row{width:100%;margin:0}
+  .platform-site-fields .button{flex:1 1 8rem;min-height:44px}
+}
+dialog .scope-strip{overflow-wrap:anywhere}
 @media(max-width:660px){.permission-row{grid-template-columns:1fr 1.25fr;gap:12px}.permission-access{grid-column:1/-1}.permission-row>div{min-width:0}}
