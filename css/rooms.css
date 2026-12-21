@@ -26,7 +26,37 @@
 .rooms-page-brand-mark { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; background: #1d3b32; color: #f2c679; font: 600 1.4rem/1 var(--font-display, "Cormorant Garamond", serif); }
 .rooms-page-brand small, .rooms-page-brand strong { display: block; }
 .rooms-page-brand small { color: #6f7974; font-size: .68rem; letter-spacing: .16em; text-transform: uppercase; }
-.rooms-page-brand strong { max-width: 48vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 1.2rem/1.1 var(--font-display, "Cormorant Garamond", serif); }
+.rooms-page-brand, .rooms-page-brand > span { min-width: 0; }
+.rooms-page-brand strong { overflow-wrap: anywhere; font: 600 1.2rem/1.1 var(--font-display, "Cormorant Garamond", serif); }
+.rooms-page-brand-mark, .rooms-page-home-link { flex: none; }
+.rooms-page-brand { padding-block: 8px; }
+.rooms-page.app-booting #roomsMain,
+.rooms-page:not(.app-booting) #roomsLoading,
+#roomsMain[hidden], #roomsUnavailable[hidden] { display: none; }
+#roomsLoading, #roomsUnavailable {
+  max-width: 36rem;
+  margin-inline: auto;
+  padding: clamp(24px, 12vh, 120px) min(5%, 24px);
+  text-align: center;
+  color: #43544d;
+}
+#roomsUnavailable h1 {
+  margin: 0 auto 16px;
+  color: #1d3b32;
+  font: 600 clamp(2rem, 6vw, 3.2rem)/1.04 var(--font-display);
+  text-wrap: balance;
+}
+#roomsUnavailable .btn {
+  margin-top: 24px;
+  background: #1d3b32;
+  color: #fff;
+  cursor: pointer;
+}
+@media (max-height: 420px) {
+  #roomsUnavailable { padding-block: 18px; }
+  #roomsUnavailable h1 { margin-bottom: 8px; font-size: 1.8rem; }
+  #roomsUnavailable .btn { margin-top: 12px; }
+}
 .rooms-page-home-link { display: inline-flex; align-items: center; gap: 8px; color: #304d43; font-size: .88rem; font-weight: 600; text-decoration: none; }
 .rooms-discovery-hero { padding: clamp(54px, 8vw, 104px) 0 72px; color: #fff; background: radial-gradient(circle at 84% 10%, rgba(218, 170, 91, .22), transparent 26%), linear-gradient(135deg, #112a23, #27483d 64%, #18362d); }
 .rooms-discovery-hero .container { max-width: 1180px; }
@@ -78,7 +108,7 @@
 .rooms-availability-badge[data-state="limited"] { background: rgba(145, 88, 19, .93); }
 .rooms-availability-badge[data-state="unavailable"] { background: rgba(94, 98, 96, .92); }
 .rooms-photo-count { position: absolute; top: 12px; right: 12px; padding: 6px 9px; border-radius: 999px; background: rgba(15, 29, 25, .75); color: #fff; font-size: .72rem; }
-.rooms-card-body { min-width: 0; height: 100%; display: flex; flex-direction: column; padding: 20px; }
+.rooms-card-body { min-width: 0; flex: 1 0 auto; display: flex; flex-direction: column; padding: 20px; }
 .rooms-card-kicker { margin: 0 0 5px; color: #9b7131; font-size: .7rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
 .rooms-card-title-row { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px; }
 .rooms-card-title-row h3 { min-width: 0; margin: 0; font: 600 1.75rem/1.05 var(--font-display, "Cormorant Garamond", serif); overflow-wrap: anywhere; }
@@ -89,8 +119,15 @@
 .rooms-card-description { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-height: 2.7em; margin: 13px 0 0; color: #5a6863; font-size: .88rem; line-height: 1.55; }
 .rooms-card-amenities { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
 .rooms-card-amenities span { padding: 5px 8px; border-radius: 999px; background: #f1f5f2; color: #52635c; font-size: .68rem; }
-.rooms-card-actions { display: grid; grid-template-columns: 1fr 1.25fr; gap: 9px; margin-top: auto; padding-top: 18px; }
-.rooms-card-actions .btn { min-width: 0; min-height: 42px; padding: 10px; font-size: .75rem; }
+.rooms-card-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: auto; padding-top: 18px; }
+.rooms-card-actions .btn {
+  flex: 1 0 min-content;
+  min-height: 44px;
+  padding: 10px;
+  justify-content: center;
+  text-align: center;
+  font-size: .75rem;
+}
 .rooms-load-more-wrap { display: flex; justify-content: center; margin-top: 34px; }
 .rooms-load-more { min-width: 220px; }
 .rooms-empty { grid-column: 1 / -1; padding: clamp(42px, 7vw, 80px) 24px; border: 1px dashed #cdd7d2; border-radius: 18px; background: #fff; text-align: center; }
@@ -199,7 +236,6 @@ body.rooms-modal-open { overflow: hidden; }
   .rooms-results-toolbar { align-items: flex-end; }
   .rooms-filter-open { width: 44px; min-width: 44px; padding: 0; font-size: 0; }
   .rooms-filter-open i { font-size: .9rem; }
-  .rooms-card-actions { grid-template-columns: 1fr 1.2fr; }
   .rooms-card-title-row { grid-template-columns: 1fr; }
   .rooms-card-price { max-width: none; text-align: left; }
   .rooms-card-price small { display: inline; margin-left: 4px; }
@@ -214,7 +250,7 @@ body.rooms-modal-open { overflow: hidden; }
 @media (max-width: 370px) {
   .rooms-discovery-search { grid-template-columns: 1fr; }
   .rooms-discovery-search .form-group { grid-column: 1; }
-  .rooms-card-actions { grid-template-columns: 1fr; }
+  .rooms-card-actions .btn { flex-basis: 100%; }
   .rooms-booking-dialog form { padding: 14px; }
   .rooms-booking-head h2 { font-size: 1.8rem; }
   .rooms-booking-dialog .room-booking-summary-row { padding: 12px; }

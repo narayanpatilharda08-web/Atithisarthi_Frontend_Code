@@ -18,17 +18,115 @@
   function queryFor(page = state.page) { const values = formState(); const params = new URLSearchParams({ hotel: state.hotelSlug, mode: state.mode, page: String(page), pageSize: String(PAGE_SIZE), checkInDate: values.checkInDate, checkOutDate: values.checkOutDate, adults: String(values.adults), children: String(values.children), sort: values.sort }); if (state.roomTypeId && state.mode === "rooms") params.set("roomTypeId", state.roomTypeId); ["search", "minPrice", "maxPrice", "amenity", "bedType", "floor"].forEach((key) => { if (values[key]) params.set(key, values[key]); }); return params; }
   function homeLinks() { const v = formState(); const params = new URLSearchParams({ hotel: state.hotelSlug, checkInDate: v.checkInDate, checkOutDate: v.checkOutDate, adults: v.adults, children: v.children }); const url = `index.html?${params}#rooms`; $("roomsHotelHome").href = url; $("roomsBackHome").href = url; $("roomsMobileSummary").textContent = `${v.checkInDate} → ${v.checkOutDate} · ${v.adults} adult${v.adults === 1 ? "" : "s"}${v.children ? ` · ${v.children} child${v.children === 1 ? "" : "ren"}` : ""}`; }
   function historySync(push = false) { const url = `${location.pathname}?${queryFor()}`; history[push ? "pushState" : "replaceState"]({ page: state.page, mode: state.mode, roomTypeId: state.roomTypeId, scrollY: scrollY }, "", url); homeLinks(); }
-  function hydrateForms() { const p = new URLSearchParams(location.search); const today = ymd(new Date()); $("roomsCheckIn").min = today; $("roomsCheckIn").value = p.get("checkInDate") || today; $("roomsCheckOut").min = ymd(addDays($("roomsCheckIn").value, 1)); $("roomsCheckOut").value = p.get("checkOutDate") || ymd(addDays(new Date(), 1)); if ($("roomsCheckOut").value <= $("roomsCheckIn").value) $("roomsCheckOut").value = ymd(addDays($("roomsCheckIn").value, 1)); $("roomsAdults").value = int(p.get("adults"), 1, 20, 1); $("roomsChildren").value = int(p.get("children"), 0, 20, 0); $("roomsSearch").value = str(p.get("search")).slice(0, 80); $("roomsSort").value = ["recommended", "price_asc", "price_desc", "capacity"].includes(p.get("sort")) ? p.get("sort") : "recommended"; ["minPrice", "maxPrice", "amenity", "bedType", "floor"].forEach((key) => { $(`rooms${key[0].toUpperCase()}${key.slice(1)}`).value = str(p.get(key)).slice(0, 80); }); state.roomTypeId = int(p.get("roomTypeId"), 1, Number.MAX_SAFE_INTEGER, null); state.mode = p.get("mode") === "rooms" || state.roomTypeId ? "rooms" : "types"; state.page = int(p.get("page"), 1, 1000, 1); $("roomsSearchClear").hidden = !$("roomsSearch").value; homeLinks(); }
+  function hydrateForms() {
+    const p = new URLSearchParams(location.search);
+    const today = ymd(new Date());
+    $("roomsCheckIn").min = today;
+    $("roomsCheckIn").value = p.get("checkInDate") || today;
+    $("roomsCheckOut").min = ymd(addDays($("roomsCheckIn").value, 1));
+    $("roomsCheckOut").value = p.get("checkOutDate") || ymd(addDays(new Date(), 1));
+    if ($("roomsCheckOut").value <= $("roomsCheckIn").value) $("roomsCheckOut").value = ymd(addDays($("roomsCheckIn").value, 1));
+    $("roomsAdults").value = int(p.get("adults"), 1, 20, 1);
+    $("roomsChildren").value = int(p.get("children"), 0, 20, 0);
+    $("roomsSearch").value = str(p.get("search")).slice(0, 80);
+    $("roomsSort").value = ["recommended", "price_asc", "price_desc", "capacity"].includes(p.get("sort")) ? p.get("sort") : "recommended";
+    ["minPrice", "maxPrice", "amenity", "bedType", "floor"].forEach((key) => {
+      $(`rooms${key[0].toUpperCase()}${key.slice(1)}`).value = str(p.get(key)).slice(0, 80);
+    });
+    const typeId = Number(p.get("roomTypeId"));
+    state.roomTypeId = Number.isSafeInteger(typeId) && typeId > 0 ? typeId : null;
+    state.mode = p.get("mode") === "rooms" || state.roomTypeId ? "rooms" : "types";
+    state.page = int(p.get("page"), 1, 1000, 1);
+    $("roomsSearchClear").hidden = !$("roomsSearch").value;
+    homeLinks();
+  }
   function modeUi() { const rooms = state.mode === "rooms"; $("roomsResultsEyebrow").textContent = rooms ? "Available Inventory" : "Curated Stays"; $("roomsResultsTitle").textContent = rooms ? state.roomTypeName || "Available Rooms" : "Explore Room Types"; $("roomsBackToTypes").hidden = !rooms; document.querySelectorAll(".rooms-physical-filter").forEach((el) => { el.hidden = !rooms; }); }
   function imageHtml(image, alt, index) { const card = safeUrl(image?.cardUrl); const thumb = safeUrl(image?.thumbnailUrl) || card; if (!card) return '<span class="rooms-discovery-placeholder" aria-hidden="true"><i class="fas fa-bed"></i></span>'; return `<img src="${esc(card)}" srcset="${esc(thumb)} 400w, ${esc(card)} 800w" sizes="(max-width:600px) calc(100vw - 36px), (max-width:1100px) 45vw, 310px" alt="${esc(image.alt || alt)}" width="${Number(image.width || 960)}" height="${Number(image.height || 640)}" loading="${index < 2 ? "eager" : "lazy"}" ${index === 0 ? 'fetchpriority="high"' : ""} decoding="async" referrerpolicy="no-referrer">`; }
-  function typeCard(item, index) { const cap = item.capacity || {}; const amenities = Array.isArray(item.amenities) ? item.amenities.slice(0, 3) : []; return `<article class="rooms-discovery-card" data-result-ref="${esc(item.reference)}"><button class="rooms-discovery-media" type="button" data-select-room-type="${Number(item.roomTypeId)}" aria-label="View available ${esc(item.name)} rooms">${imageHtml(item.primaryImage, item.name, index)}<span class="rooms-availability-badge" data-state="${esc(item.availabilityStatus)}">${Number(item.availableCount || 0)} available</span></button><div class="rooms-card-body"><p class="rooms-card-kicker">Room Type</p><div class="rooms-card-title-row"><h3>${esc(item.name)}</h3><div class="rooms-card-price">${esc(money(item.startingPrice))}<small>from / night</small></div></div><div class="rooms-card-meta"><span>Up to ${Number(cap.adults || 0)} adults${Number(cap.children || 0) ? ` · ${Number(cap.children)} children` : ""}</span></div><p class="rooms-card-description">${esc(item.shortDescription || "A comfortable stay designed for a restful visit.")}</p><div class="rooms-card-amenities">${amenities.map((v) => `<span>${esc(v)}</span>`).join("")}</div><div class="rooms-card-actions"><button class="btn btn-outline" type="button" data-select-room-type="${Number(item.roomTypeId)}">View Rooms</button><button class="btn btn-gold" type="button" data-select-room-type="${Number(item.roomTypeId)}">Check Availability</button></div></div></article>`; }
+  function typeCard(item, index) { const cap = item.capacity || {}; const amenities = Array.isArray(item.amenities) ? item.amenities.slice(0, 3) : []; return `<article class="rooms-discovery-card" data-result-ref="${esc(item.reference)}"><button class="rooms-discovery-media" type="button" data-select-room-type="${Number(item.roomTypeId)}" aria-label="View available ${esc(item.name)} rooms">${imageHtml(item.primaryImage, item.name, index)}<span class="rooms-availability-badge" data-state="${esc(item.availabilityStatus)}">${Number(item.availableCount || 0)} available</span></button><div class="rooms-card-body"><p class="rooms-card-kicker">Room Type</p><div class="rooms-card-title-row"><h3>${esc(item.name)}</h3><div class="rooms-card-price">${esc(money(item.startingPrice))}<small>from / night</small></div></div><div class="rooms-card-meta"><span>Up to ${Number(cap.adults || 0)} ${Number(cap.adults) === 1 ? "adult" : "adults"}${Number(cap.children || 0) ? ` · ${Number(cap.children)} ${Number(cap.children) === 1 ? "child" : "children"}` : ""}</span></div><p class="rooms-card-description">${esc(item.shortDescription || "A comfortable stay designed for a restful visit.")}</p><div class="rooms-card-amenities">${amenities.map((v) => `<span>${esc(v)}</span>`).join("")}</div><div class="rooms-card-actions"><button class="btn btn-outline" type="button" data-select-room-type="${Number(item.roomTypeId)}">View Rooms</button><button class="btn btn-gold" type="button" data-select-room-type="${Number(item.roomTypeId)}">Check Availability</button></div></div></article>`; }
   function roomCard(item, index) { const cap = item.capacity || {}; const meta = [item.roomNumber ? `Room ${item.roomNumber}` : "", item.floor ? `Floor ${item.floor}` : "", item.bedType, `Up to ${Number(cap.adults || 0)} guests`].filter(Boolean); const amenities = Array.isArray(item.amenities) ? item.amenities.slice(0, 3) : []; return `<article class="rooms-discovery-card" data-result-ref="${esc(item.reference)}"><button class="rooms-discovery-media" type="button" data-room-gallery="${Number(item.id)}" aria-label="Open photos for ${esc(item.name)}">${imageHtml(item.primaryImage, item.name, index)}<span class="rooms-availability-badge">Available</span><span class="rooms-photo-count"><i class="fas fa-images" aria-hidden="true"></i> View photos</span></button><div class="rooms-card-body"><p class="rooms-card-kicker">${esc(item.roomType?.name || "Guest Room")}</p><div class="rooms-card-title-row"><h3>${esc(item.name)}</h3><div class="rooms-card-price">${esc(money(item.startingPrice))}<small>/ night</small></div></div><div class="rooms-card-meta">${meta.map((v) => `<span>${esc(v)}</span>`).join("")}</div><p class="rooms-card-description">${esc(item.shortDescription || "A comfortable room ready for your selected stay.")}</p><div class="rooms-card-amenities">${amenities.map((v) => `<span>${esc(v)}</span>`).join("")}</div><div class="rooms-card-actions"><button class="btn btn-outline" type="button" data-room-gallery="${Number(item.id)}">View Details</button><button class="btn btn-gold" type="button" data-room-book="${Number(item.id)}">Book Now</button></div></div></article>`; }
   function skeletons() { $("roomsCards").innerHTML = Array.from({ length: 6 }, () => '<div class="rooms-skeleton" aria-hidden="true"></div>').join(""); $("roomsCards").setAttribute("aria-busy", "true"); $("roomsResultCount").textContent = "Finding available rooms…"; }
   function emptyHtml() { const v = formState(); const filtered = Boolean(v.search || v.minPrice || v.maxPrice || v.amenity || v.bedType || v.floor); const title = state.mode === "rooms" && !filtered ? "No rooms are available for these dates." : filtered ? "No rooms match your filters." : "Room information is currently unavailable."; const detail = state.mode === "rooms" && !filtered ? "Try different dates or return to all room types." : filtered ? "Clear one or more filters and try again." : "Please contact the hotel for assistance."; return `<div class="rooms-empty"><i class="fas fa-bed" aria-hidden="true"></i><h3>${esc(title)}</h3><p>${esc(detail)}</p></div>`; }
   function render(items, append) { const cards = $("roomsCards"); if (!append) { state.items.clear(); cards.innerHTML = ""; } const unique = items.filter((item) => item?.reference && !state.items.has(item.reference)); unique.forEach((item) => state.items.set(item.reference, item)); if (!append && !unique.length) cards.innerHTML = emptyHtml(); else cards.insertAdjacentHTML("beforeend", unique.map((item, index) => state.mode === "types" ? typeCard(item, index) : roomCard(item, index)).join("")); cards.querySelectorAll("img").forEach((image) => image.addEventListener("error", () => { const replacement = document.createElement("span"); replacement.className = "rooms-discovery-placeholder"; replacement.setAttribute("aria-hidden", "true"); replacement.innerHTML = '<i class="fas fa-bed"></i>'; image.replaceWith(replacement); }, { once: true })); cards.setAttribute("aria-busy", "false"); return unique.length; }
-  async function loadPage(page, { append = false, push = false, preserveUrl = false } = {}) { if (state.loading) return false; state.loading = true; state.controller?.abort(); state.controller = new AbortController(); const sequence = ++state.requestSequence; const button = $("roomsLoadMore"); const label = button.querySelector("span"); button.disabled = true; label.textContent = "Loading…"; if (!append) { skeletons(); status(""); } try { const response = await (window.serveFetch || fetch)(`${roomsApi()}/discovery?${queryFor(page)}`, { signal: state.controller.signal, credentials: "include" }); const payload = await response.json().catch(() => ({})); if (sequence !== state.requestSequence) return false; if (!response.ok || payload.success === false) throw new Error(payload.message || "Rooms could not be loaded."); state.page = Number(payload.pagination?.page || page); const added = render(Array.isArray(payload.items) ? payload.items : [], append); const total = Number(payload.pagination?.totalItems || 0); $("roomsResultCount").textContent = state.mode === "types" ? `${total} room type${total === 1 ? "" : "s"}` : `${total} room${total === 1 ? "" : "s"} available`; button.hidden = !payload.pagination?.hasMore; label.textContent = state.mode === "types" ? "Load More Room Types" : "Load More Rooms"; modeUi(); if (!preserveUrl) historySync(push); if (payload.scanLimitReached) status("Showing the first 500 matching rooms. Narrow your filters for more precise results."); else if (append && added) status(`${added} more result${added === 1 ? "" : "s"} added.`, "success"); return true; } catch (error) { if (error.name === "AbortError") return false; $("roomsCards").setAttribute("aria-busy", "false"); if (!append) $("roomsCards").innerHTML = '<div class="rooms-empty"><i class="fas fa-circle-exclamation" aria-hidden="true"></i><h3>Rooms could not be loaded.</h3><p>Check your connection and retry.</p><button class="btn btn-outline" type="button" data-retry-rooms>Retry</button></div>'; status(error.message, "error"); button.hidden = true; return false; } finally { if (sequence === state.requestSequence) state.loading = false; button.disabled = false; if (label.textContent === "Loading…") label.textContent = "Load More Rooms"; } }
+  function showRoomsUnavailable() {
+    clearTimeout(state.searchTimer);
+    if (state.scrollLockOwner === "filters") filterDrawer(false);
+    state.items.clear();
+    $("roomsCards").replaceChildren();
+    $("roomsCards").setAttribute("aria-busy", "false");
+    $("roomsMain").hidden = true;
+    const panel = $("roomsUnavailable");
+    panel.hidden = false;
+    const home = "index.html?" + new URLSearchParams({ hotel: state.hotelSlug });
+    panel.querySelector("a").href = home;
+    $("roomsHotelHome").href = home;
+    $("roomsBackHome").href = home;
+    $("roomsHotelHome").querySelector("small").textContent = "";
+    const skip = document.querySelector(".skip-link");
+    skip.href = "#roomsUnavailable";
+    skip.textContent = "Skip to booking information";
+    document.title = $("roomsUnavailableTitle").textContent;
+    applyRoomSeo({ description: panel.querySelector("p").textContent });
+    document.querySelector('meta[name="robots"]')?.setAttribute("content", "noindex,follow");
+  }
+
+  async function loadPage(page, { append = false, push = false, preserveUrl = false } = {}) {
+    if (state.loading || $("roomsMain").hidden) return false;
+    state.loading = true;
+    state.controller?.abort();
+    state.controller = new AbortController();
+    const sequence = ++state.requestSequence;
+    const button = $("roomsLoadMore");
+    const label = button.querySelector("span");
+    button.disabled = true;
+    label.textContent = "Loading…";
+    if (!append) { skeletons(); status(""); }
+    try {
+      const response = await (window.serveFetch || fetch)(`${roomsApi()}/discovery?${queryFor(page)}`, {
+        signal: state.controller.signal, credentials: "include"
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (sequence !== state.requestSequence) return false;
+      if (response.status === 403 && ["FEATURE_DISABLED", "ROOM_BOOKING_DISABLED"].includes(payload?.code)) {
+        showRoomsUnavailable();
+        return false;
+      }
+      if (!response.ok || payload.success === false) throw new Error(payload.message || "Rooms could not be loaded.");
+      state.page = Number(payload.pagination?.page || page);
+      const added = render(Array.isArray(payload.items) ? payload.items : [], append);
+      const total = Number(payload.pagination?.totalItems || 0);
+      $("roomsResultCount").textContent = state.mode === "types" ? `${total} room type${total === 1 ? "" : "s"}` : `${total} room${total === 1 ? "" : "s"} available`;
+      button.hidden = !payload.pagination?.hasMore;
+      label.textContent = state.mode === "types" ? "Load More Room Types" : "Load More Rooms";
+      modeUi();
+      if (!preserveUrl) historySync(push);
+      if (payload.scanLimitReached) status("Showing the first 500 matching rooms. Narrow your filters for more precise results.");
+      else if (append && added) status(`${added} more result${added === 1 ? "" : "s"} added.`, "success");
+      return true;
+    } catch (error) {
+      if (error.name === "AbortError") return false;
+      $("roomsCards").setAttribute("aria-busy", "false");
+      if (!append) $("roomsCards").innerHTML = '<div class="rooms-empty"><i class="fas fa-circle-exclamation" aria-hidden="true"></i><h3>Rooms could not be loaded.</h3><p>Check your connection and retry.</p><button class="btn btn-outline" type="button" data-retry-rooms>Retry</button></div>';
+      status(error.message, "error");
+      button.hidden = true;
+      return false;
+    } finally {
+      if (sequence === state.requestSequence) state.loading = false;
+      button.disabled = false;
+      if (label.textContent === "Loading…") label.textContent = "Load More Rooms";
+    }
+  }
   async function reload(push = true) { state.page = 1; state.items.clear(); return loadPage(1, { push }); }
-  async function restorePages(target, scroll = 0) { state.items.clear(); state.page = 1; if (!await loadPage(1, { preserveUrl: true })) return; for (let page = 2; page <= target; page += 1) await loadPage(page, { append: true, preserveUrl: true }); historySync(false); requestAnimationFrame(() => scrollTo(0, scroll)); }
+  async function restorePages(target, scroll = 0) {
+    state.items.clear();
+    state.page = 1;
+    if (!await loadPage(1, { preserveUrl: true })) return;
+    for (let page = 2; page <= target; page += 1) {
+      if (!await loadPage(page, { append: true, preserveUrl: true })) break;
+    }
+    if ($("roomsMain").hidden) return;
+    historySync(false);
+    requestAnimationFrame(() => scrollTo(0, scroll));
+  }
 
   function lock(owner, trigger) { if (!state.scrollLockOwner) { state.scrollY = window.scrollY; document.body.style.position = "fixed"; document.body.style.top = `-${state.scrollY}px`; document.body.style.width = "100%"; document.body.classList.add("rooms-modal-open"); } state.scrollLockOwner = owner; state.modalTrigger = trigger || state.modalTrigger; }
   function unlock(owner, focus = true) { if (state.scrollLockOwner !== owner) return; const restoreY = state.scrollY; state.scrollLockOwner = ""; document.body.style.position = ""; document.body.style.top = ""; document.body.style.width = ""; document.body.classList.remove("rooms-modal-open"); window.scrollTo(0, restoreY); if (focus) state.modalTrigger?.focus?.(); }
@@ -73,10 +171,10 @@
     $("roomsGalleryDialog").addEventListener("cancel", (event) => { event.preventDefault(); closeGallery(); }); $("roomsGalleryDialog").addEventListener("keydown", (event) => { if (event.key === "ArrowLeft") moveGallery(-1); if (event.key === "ArrowRight") moveGallery(1); });
     $("roomsBookingClose").addEventListener("click", closeBooking); $("roomsBookingDialog").addEventListener("cancel", (event) => { event.preventDefault(); closeBooking(); }); $("roomsBookingForm").addEventListener("submit", submitBooking);
     BOOKING_FIELD_IDS.forEach((id) => { const input = $(id); input.addEventListener("blur", () => validateBookingField(input)); input.addEventListener("input", () => { if (input.getAttribute("aria-invalid") === "true") validateBookingField(input); }); });
-    addEventListener("popstate", async (event) => { hydrateForms(); modeUi(); await restorePages(int(event.state?.page, 1, 1000, state.page), Number(event.state?.scrollY || 0)); });
+    addEventListener("popstate", async (event) => { if ($("roomsMain").hidden) return; hydrateForms(); modeUi(); await restorePages(int(event.state?.page, 1, 1000, state.page), Number(event.state?.scrollY || 0)); });
     addEventListener("beforeunload", () => history.replaceState({ ...(history.state || {}), scrollY, page: state.page, mode: state.mode, roomTypeId: state.roomTypeId }, ""));
   }
-  async function branding() { try { const response = await (window.serveFetch || fetch)(`${apiBase()}/public/hotel/${encodeURIComponent(state.hotelSlug)}`, { credentials: "include" }); const payload = await response.json().catch(() => ({})); const hotel = payload.hotel || {}; const name = str(hotel.hotel_name || hotel.name || hotel.hotelName || "Your Hotel").trim(); $("roomsHotelName").textContent = name; $("roomsPageTitle").textContent = `${name} Rooms & Suites`; document.title = `Rooms & Suites · ${name}`; document.querySelector('meta[property="og:title"]')?.setAttribute("content", document.title); applyRoomSeo(hotel.theme?.seo?.rooms); const canonical = document.createElement("link"); canonical.rel = "canonical"; canonical.href = `${location.origin}${location.pathname}?hotel=${encodeURIComponent(state.hotelSlug)}`; document.head.append(canonical); } catch { /* optional branding */ } }
+  async function branding() { try { const response = await (window.serveFetch || fetch)(`${apiBase()}/public/hotel/${encodeURIComponent(state.hotelSlug)}`, { credentials: "include" }); const payload = await response.json().catch(() => ({})); const hotel = payload.hotel || {}; const name = str(hotel.hotel_name || hotel.name || hotel.hotelName || "Your Hotel").trim(); $("roomsHotelName").textContent = name; if ($("roomsMain").hidden) return; $("roomsPageTitle").textContent = `${name} Rooms & Suites`; document.title = `Rooms & Suites · ${name}`; document.querySelector('meta[property="og:title"]')?.setAttribute("content", document.title); applyRoomSeo(hotel.theme?.seo?.rooms); const canonical = document.createElement("link"); canonical.rel = "canonical"; canonical.href = `${location.origin}${location.pathname}?hotel=${encodeURIComponent(state.hotelSlug)}`; document.head.append(canonical); } catch { /* optional branding */ } }
   function applyRoomSeo(seo) {
     if(!seo)return;
     if(seo.title)document.title=seo.title;

@@ -27,10 +27,16 @@
         <span class="rooms-page-brand-mark" aria-hidden="true">H</span>
         <span><small>Stay at</small><strong id="roomsHotelName">Your Hotel</strong></span>
       </a>
-      <a id="roomsBackHome" class="rooms-page-home-link" href="index.html#rooms"><i class="fas fa-arrow-left" aria-hidden="true"></i> Hotel home</a>
+      <a id="roomsBackHome" class="rooms-page-home-link" href="index.html#rooms" aria-label="Back to home"><i class="fas fa-arrow-left" aria-hidden="true"></i> Home</a>
     </div>
   </header>
 
+  <p id="roomsLoading" role="status">Checking room availability…</p>
+  <main id="roomsUnavailable" aria-labelledby="roomsUnavailableTitle" hidden>
+    <h1 id="roomsUnavailableTitle">Room booking is unavailable here</h1>
+    <p>Visit the home page to see what’s available at this location.</p>
+    <a class="btn btn-gold" href="index.html">Back to home</a>
+  </main>
   <main id="roomsMain">
     <section class="rooms-discovery-hero" aria-labelledby="roomsPageTitle">
       <div class="container">

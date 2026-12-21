@@ -3574,6 +3574,7 @@ function clearSecureQrClientRequestId() {
 }
 
 const ACTIVE_NOTIFICATIONS = new Map();
+const CART_ADDED_NOTIFICATION = "cart-item-added";
 const NOTIFICATION_DURATIONS = Object.freeze({
   success: 3500,
   info: 4500,
@@ -3608,7 +3609,7 @@ function dismissNotification(entry, { immediate = false } = {}) {
   entry.node.classList.add("is-leaving");
   const remove = () => {
     entry.node.remove();
-    ACTIVE_NOTIFICATIONS.delete(entry.key);
+    if (ACTIVE_NOTIFICATIONS.get(entry.key) === entry) ACTIVE_NOTIFICATIONS.delete(entry.key);
   };
   if (immediate || prefersReducedMotion()) remove();
   else window.setTimeout(remove, 190);
@@ -4518,6 +4519,8 @@ function openCartDrawer() {
   const backdrop = $("#cartBackdrop");
   if (!drawer || !backdrop) return;
 
+  // The drawer shows the added item. Keep unrelated alerts visible.
+  dismissNotification(ACTIVE_NOTIFICATIONS.get(CART_ADDED_NOTIFICATION), { immediate: true });
   CART_DRAWER_LAST_FOCUSED = document.activeElement;
   CART_DRAWER_PREVIOUS_BODY_OVERFLOW = document.body.style.overflow;
   drawer.hidden = false;
@@ -7655,7 +7658,7 @@ function initMenuAndCart() {
       getUserLiveLocation();
     }
     if (addToCart(itemId)) {
-      showToast("Added to cart");
+      showToast("Added to cart", { dedupeKey: CART_ADDED_NOTIFICATION });
     }
   }
 

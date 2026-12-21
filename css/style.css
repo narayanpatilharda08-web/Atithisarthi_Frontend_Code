@@ -2235,11 +2235,37 @@ section[id] {
     max-width: calc(100% - 164px);
     font-size: clamp(1.1rem, 5.5vw, 1.75rem);
     letter-spacing: 0.065em;
+    /* Wrap between the two brand words before truncating either one. */
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 0.18em;
+    line-height: 1.1;
+  }
+  .navbar .nav-logo span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .navbar .nav-logo span:empty {
+    display: none;
+  }
+  .navbar .logo-a:not(:empty) + .logo-urum:not(:empty) {
+    margin-left: 0;
+  }
+  .navbar .nav-logo:has(img) {
+    min-height: 30px;
+    padding-left: 36px;
   }
   .menu-page .navbar .nav-logo {
     max-width: calc(100% - 112px);
   }
   .navbar .nav-logo img {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
     width: 30px;
     height: 30px;
   }
