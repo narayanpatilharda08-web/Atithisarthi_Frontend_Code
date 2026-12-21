@@ -1702,6 +1702,19 @@
     }
     const section=panel("Guest homepage","Set the brand and arrange sections from top to bottom. Room and order settings still apply.");
     content.append(section.node);
+    const hostname=legacy?config.legacyHostname:selected?.hostname;
+    if((live||legacy)&&hostname&&/^[a-z0-9.-]+$/i.test(hostname)){
+      const shares=el("div",null,"button-row");
+      for(const [key,label,eligible] of [["home","homepage",true],["menu","menu",config.food],["rooms","rooms",config.rooms]]){
+        if(!eligible||config.sections?.[key]===false)continue;
+        const url="https://"+hostname.toLowerCase()+"/share/"+key;
+        shares.append(button("Copy "+label+" link",async()=>{
+          try{await navigator.clipboard.writeText(url);message("Copied the "+label+" sharing link for "+tenant.displayName+".");}
+          catch{message("Sharing link · "+url);}
+        },"secondary small"));
+      }
+      section.body.append(el("p","Use these links for social previews. They show the saved title, description and image, then open the guest page.","section-copy"),shares);
+    }
     const form=el("form"), grid=el("div",null,"form-grid");
     for (const [key,label] of [["brand","Logo text"],["tagline","Tagline"],["headline","Hero headline"]]) {
       field(grid,{name:key,label,maxLength:160}, (key==="headline"?config.editor?.headline:null)??config[key]??"");
