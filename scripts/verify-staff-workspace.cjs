@@ -93,6 +93,14 @@ test("order filters stay reachable and room inventory keeps its own scroll area"
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.click('.staff-view-tab[data-staff-view="rooms"]');
+  await page.evaluate(() => renderStaffRoomsSummary([{ status: "maintenance" }], []));
+  await page.setViewportSize({ width: 768, height: 1024 });
+  assert(await page.locator("#staffRoomsSummary").evaluate(el => {
+    const cards = Array.from(el.querySelectorAll(".staff-summary-card"));
+    return cards.length === 4 && cards.every(card => card.scrollWidth <= card.clientWidth + 1)
+      && cards[0].offsetTop < cards[2].offsetTop;
+  }));
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.click('[data-room-shell-view="inventory"]');
   await page.click('[data-room-inventory-layout="table"]');
   const table = page.locator("#staffManagerInventoryTableWrap");
