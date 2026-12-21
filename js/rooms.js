@@ -76,7 +76,18 @@
     addEventListener("popstate", async (event) => { hydrateForms(); modeUi(); await restorePages(int(event.state?.page, 1, 1000, state.page), Number(event.state?.scrollY || 0)); });
     addEventListener("beforeunload", () => history.replaceState({ ...(history.state || {}), scrollY, page: state.page, mode: state.mode, roomTypeId: state.roomTypeId }, ""));
   }
-  async function branding() { try { const response = await (window.serveFetch || fetch)(`${apiBase()}/public/hotel/${encodeURIComponent(state.hotelSlug)}`, { credentials: "include" }); const payload = await response.json().catch(() => ({})); const hotel = payload.hotel || {}; const name = str(hotel.name || hotel.hotelName || "Your Hotel").trim(); $("roomsHotelName").textContent = name; $("roomsPageTitle").textContent = `${name} Rooms & Suites`; document.title = `Rooms & Suites · ${name}`; document.querySelector('meta[property="og:title"]')?.setAttribute("content", document.title); const canonical = document.createElement("link"); canonical.rel = "canonical"; canonical.href = `${location.origin}${location.pathname}?hotel=${encodeURIComponent(state.hotelSlug)}`; document.head.append(canonical); } catch { /* optional branding */ } }
+  async function branding() { try { const response = await (window.serveFetch || fetch)(`${apiBase()}/public/hotel/${encodeURIComponent(state.hotelSlug)}`, { credentials: "include" }); const payload = await response.json().catch(() => ({})); const hotel = payload.hotel || {}; const name = str(hotel.hotel_name || hotel.name || hotel.hotelName || "Your Hotel").trim(); $("roomsHotelName").textContent = name; $("roomsPageTitle").textContent = `${name} Rooms & Suites`; document.title = `Rooms & Suites · ${name}`; document.querySelector('meta[property="og:title"]')?.setAttribute("content", document.title); applyRoomSeo(hotel.theme?.seo?.rooms); const canonical = document.createElement("link"); canonical.rel = "canonical"; canonical.href = `${location.origin}${location.pathname}?hotel=${encodeURIComponent(state.hotelSlug)}`; document.head.append(canonical); } catch { /* optional branding */ } }
+  function applyRoomSeo(seo) {
+    if(!seo)return;
+    if(seo.title)document.title=seo.title;
+    for(const [key,value] of Object.entries({"og:title":document.title,"og:description":seo.description,
+        "og:image":seo.image,description:seo.description,keywords:seo.keywords})){
+      if(!value)continue;
+      const attr=key.startsWith("og:")?"property":"name";
+      const meta=document.querySelector('meta['+attr+'="'+key+'"]')||document.createElement("meta");
+      meta.setAttribute(attr,key);meta.content=value;if(!meta.isConnected)document.head.append(meta);
+    }
+  }
   async function init() { try { state.hotelSlug = typeof resolveHotelSlug === "function" ? await resolveHotelSlug() : new URLSearchParams(location.search).get("hotel") || ""; if (!state.hotelSlug) throw new Error("No hotel could be resolved for this Rooms page."); hydrateForms(); modeUi(); bind(); void branding(); const target = state.page; await restorePages(target, Number(history.state?.scrollY || 0)); } catch (error) { $("roomsCards").setAttribute("aria-busy", "false"); $("roomsCards").innerHTML = `<div class="rooms-empty"><i class="fas fa-circle-exclamation" aria-hidden="true"></i><h3>Rooms are unavailable.</h3><p>${esc(error.message || "Please return to the hotel home page and try again.")}</p></div>`; status(error.message, "error"); } finally { document.body.classList.remove("app-booting"); } }
   document.addEventListener("DOMContentLoaded", init, { once: true });
 })();

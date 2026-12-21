@@ -452,6 +452,13 @@ body:has(dialog[open]){overflow:hidden}
 .appearance-group summary{cursor:pointer;font-weight:600;color:var(--green)}
 .appearance-group .form-grid{margin-top:14px}
 .appearance-group input[type=color]{min-height:44px;padding:4px}
+.web-content,.web-content .field,.web-content input,.web-content textarea,.content-item{min-width:0;max-width:100%}
+.web-content .wide{grid-column:1/-1}
+.web-content textarea{min-height:108px;resize:vertical}
+.content-item{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--panel,#fff)}
+.content-item .button,.content-list>.button{justify-self:start;align-self:end;margin:12px 0 0}
+.web-content .content-list{min-width:0}
+@media(max-width:720px){.web-content,.web-content .form-grid{grid-template-columns:minmax(0,1fr)}.content-item{padding:12px}}
 .site-preview{padding:12px;border-radius:12px;background:var(--pale);border:1px solid var(--line)}
 .site-preview small{color:var(--green);font-size:.7rem;letter-spacing:.09em;font-weight:700}
 .site-sample{display:grid;padding:18px;gap:8px;margin-top:9px;border-radius:8px;overflow-wrap:anywhere}

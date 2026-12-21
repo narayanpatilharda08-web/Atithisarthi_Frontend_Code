@@ -528,14 +528,14 @@
               <i class="fas fa-clock" aria-hidden="true"></i>
               <div>
                 <strong>Opening Hours</strong>
-                <span>Tue–Sun: 6:00 PM – 11:00 PM</span>
+                <span id="reservationHours"></span>
               </div>
             </div>
             <div class="res-detail">
               <i class="fas fa-phone" aria-hidden="true"></i>
               <div>
                 <strong>Phone</strong>
-                <span>+91 8319657045</span>
+                <span id="reservationContact"></span>
               </div>
             </div>
             <!-- <div class="res-detail">
@@ -571,16 +571,7 @@
               <div class="form-group">
                 <label for="reservationTime">Time *</label>
                 <select id="reservationTime" name="time" required aria-required="true">
-                  <option value="">Select time</option>
-                  <option>6:00 PM</option>
-                  <option>6:30 PM</option>
-                  <option>7:00 PM</option>
-                  <option>7:30 PM</option>
-                  <option>8:00 PM</option>
-                  <option>8:30 PM</option>
-                  <option>9:00 PM</option>
-                  <option>9:30 PM</option>
-                  <option>10:00 PM</option>
+                  <option value="">Select a date first</option>
                 </select>
                 <span class="form-error" aria-live="polite"></span>
               </div>
@@ -624,8 +615,8 @@
           </form>
           <div class="form-success" id="resSuccess" role="alert" aria-live="assertive" hidden>
             <i class="fas fa-check-circle" aria-hidden="true"></i>
-            <h4>Reservation Confirmed!</h4>
-            <p>We'll send a confirmation to your phone. See you soon.</p>
+            <h4>Reservation request received</h4>
+            <p id="reservationMessage">Please wait for the restaurant to confirm your table.</p>
           </div>
         </div>
       </div>
@@ -920,7 +911,7 @@
           <i class="fas fa-clock"></i>
           <div>
             <strong>Hours</strong>
-            <span>Tuesday – Sunday<br/>6:00 PM – 11:00 PM</span>
+            <span id="contactHours"></span>
           </div>
         </div>
 

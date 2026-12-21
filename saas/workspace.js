@@ -311,7 +311,7 @@
   function enrolledBusiness(tenant) {
     const section=panel(tenant.displayName,tenant.propertySlug+" · Managed enrollment");
     section.body.append(el("p","Existing staff permissions and operating settings are preserved. Use Business Go Live to manage commercial access for this website.","gate-note"),
-      button("Business Go Live",()=>navigate("goLive"),""));
+      button("Business Go Live",()=>navigate("goLive"),""),button("Website & promotions",()=>navigate("website")),button("Business permissions",()=>navigate("permissions")));
     content.replaceChildren(scopeSelector(()=>navigate(state.view)),section.node);
   }
   function needsAttention(item) { return ["blocked", "suspended"].includes(item.state); }
@@ -1303,6 +1303,140 @@
       control.addEventListener("change",update);
     }
   }
+  // Only changed values are sent. A blank inherited field must never overwrite a live profile.
+  function websiteContent(host,config) {
+    const saved=config.editor.content, readers=new Map();
+    const group=(name,note)=>{
+      const box=el("details",null,"appearance-group"), grid=el("div",null,"form-grid web-content");
+      box.append(el("summary",name));
+      if(note)box.append(el("p",note,"section-copy"));
+      box.append(grid);host.append(box);
+      return grid;
+    };
+    function watch(key,read){
+      const before=JSON.stringify(read());
+      readers.set(key,()=>{const v=read();return before===JSON.stringify(v)?undefined:v;});
+    }
+    function input(grid,key,label,size=160,type="text",hint=""){
+      const control=field(grid,{name:key,label,maxLength:size,type,hint,wide:type==="textarea"||type==="url"},saved[key]||"");
+      if(type==="url")control.placeholder="https://";
+      watch(key,()=>control.value.trim());
+      return control;
+    }
+    const lines=(grid,key,label,size,defaults=[])=>{
+      const box=field(grid,{name:key,label,type:"textarea",wide:true,maxLength:12000,hint:"One entry per line"},
+        (saved[key]||defaults).join("\n"));
+      watch(key,()=>box.value.split("\n").map(s=>s.trim()).filter(Boolean));
+    };
+    function list(grid,key,label,columns,max) {
+      const wrap=el("section",null,"wide content-list"), rows=el("div"), items=[];
+      const add=button("Add "+label,()=>append({}));
+      function append(item){
+        const row=el("div",null,"form-grid content-item"),inputs={};
+        for(const [name,title,size] of columns){
+          inputs[name]=field(row,{name:key+"."+name,label:title,maxLength:size,wide:size>320,
+            type:size>320?"textarea":"text",hint:name==="icon"?"Example • fas fa-star":""},item[name]??"");
+        }
+        const entry={row,inputs};
+        items.push(entry);
+        row.append(button("Remove "+label,()=>{
+          items.splice(items.indexOf(entry),1); row.remove();add.disabled=false;
+        },"secondary small"));
+        rows.append(row);add.disabled=items.length>=max;
+      }
+      for(const item of saved[key]||[])append(item);
+      wrap.append(rows,add);grid.append(wrap);
+      watch(key,()=>items.map(({inputs})=>Object.fromEntries(Object.entries(inputs).map(([k,c])=>[k,c.value.trim()]))));
+    }
+    const heading=(grid,key)=>{
+      input(grid,key+".eyebrow","Short introduction");
+      input(grid,key+".title","Section title",200);
+      input(grid,key+".subtitle","Description",600,"textarea");
+    };
+    const brand=group("Brand images & hero","Use public HTTPS image links you have permission to display. The owner can also upload a logo and banner from Business settings.");
+    input(brand,"branding.logoTextSecondary","Second logo text");
+    input(brand,"branding.logoUrl","Logo image URL",2000,"url");
+    input(brand,"hero.titleLine2","Headline • line 2");
+    input(brand,"hero.titleLine3","Headline • line 3");
+    input(brand,"hero.backgroundImageUrl","Banner image URL",2000,"url");
+    input(brand,"hero.backgroundImageAlt","Banner image description",300);
+    list(brand,"hero.stats","statistic",[["value","Value",80],["label","Label",120]],8);
+    const about=group("About & highlights");
+    input(about,"about.eyebrow","Short introduction");input(about,"about.title","About title",200);
+    lines(about,"about.paragraphs","Story paragraphs");
+    for(const k of ["primary","secondary"]){
+      input(about,"about."+k+"ImageUrl",C.label(k)+" photo URL",2000,"url");
+      input(about,"about."+k+"ImageAlt","Photo description",300);
+    }
+    list(about,"about.features","highlight",[["icon","Icon",75],["title","Title",160],["value","Detail",320]],12);
+    const events=group("Events & packages");heading(events,"events");
+    lines(events,"theme.guest.eventTypes","Event choices",80,["Wedding","Anniversary","Birthday"]);
+    const more=group("Guest forms & section headings","Optional questions appear above the submit button. Answers go into the existing staff notes or message. Avoid sensitive personal information.");
+    for(const [key,label] of [
+      ["galleryTitle","Gallery heading"],["galleryIntro","Gallery introduction"],
+      ["reviewsTitle","Reviews heading"],["reviewsIntro","Reviews introduction"],
+      ["eventsQuestion","Extra event question"],["contactQuestion","Extra contact question"],
+      ["contactSuccess","Contact confirmation"],["eventSuccess","Event confirmation"],
+      ...(config.food?[["reservationQuestion","Extra reservation question"],["cartTitle","Cart heading"],
+        ["orderHint","Order note hint"],["addressHint","Delivery address hint"]]:[]),
+      ...(config.rooms?[["roomsTitle","Rooms heading"],["roomsIntro","Rooms introduction"],["roomsDescription","Rooms description"]]:[])
+    ])input(more,"theme.guest."+key,label,key.endsWith("Question")?80:240);
+    list(events,"events.cards","event",[["icon","Icon",75],["title","Event name",160],["text","Description",600]],12);
+    if(config.food){
+      const grid=group("Table reservations","Automatic follows business and restaurant hours. Without saved hours it uses 6–10 PM. Custom times are also limited to opening hours. The last start time is included if open.");
+      heading(grid,"reservation");
+      const key="reservation.schedule",s=saved[key]||{};
+      const mode=field(grid,{name:"slotMode",label:"Availability",options:[["auto","Automatic"],["custom","Custom range"]]},s.mode||"auto");
+      const step=field(grid,{name:"slotStep",label:"Interval",options:[15,30,60].map(n=>[String(n),n+" minutes"])},s.interval||30);
+      const start=field(grid,{name:"slotStart",type:"time",label:"First start time",required:true},s.start||"18:00");
+      const end=field(grid,{name:"slotEnd",type:"time",label:"Last start time",required:true},s.end||"22:00");
+      mode.onchange=()=>{start.disabled=end.disabled=mode.value==="auto";};mode.onchange();
+      watch(key,()=>({mode:mode.value,interval:Number(step.value),start:start.value,end:end.value}));
+      lines(grid,"reservation.guestGroups","Guest groups",80,["1 Guest","2 Guests","3 Guests","4 Guests","5 Guests","6 Guests","7–10 Guests","10+ Guests (Contact Us)"]);
+      lines(grid,"reservation.occasions","Occasions",80,["Anniversary","Birthday","Business Dinner","Date Night","Other"]);
+      input(grid,"reservation.success","Confirmation message",240);
+    }
+    const contact=group("Contact, map & social links","Use a Google Maps directions link and a Google Maps embed URL. Paste the URL only.");
+    heading(contact,"contact_section");
+    input(contact,"contact.phone","Public phone",26,"tel");input(contact,"contact.email","Public email",254,"email");
+    input(contact,"contact.address","Street address",320);input(contact,"location.city","City",100);
+    input(contact,"location.state","State",100);input(contact,"location.mapLink","Directions URL",2000,"url");
+    input(contact,"location.mapEmbedUrl","Google Maps embed URL",2000,"url");
+    for(const k of ["facebook","instagram","youtube"])input(contact,"social."+k,C.label(k)+" URL",2000,"url");
+    input(contact,"footer.description","Footer description",1200,"textarea");
+    for(const [page,title] of [["home","Homepage"],["menu","Full menu"],["rooms","Rooms"]]){
+      if((page==="menu"&&!config.food)||(page==="rooms"&&!config.rooms))continue;
+      const grid=group(title+" · SEO & sharing","Blank fields use the website defaults. Sharing previews depend on the receiving app.");
+      const k="theme.seo."+page+".";
+      input(grid,k+"title","Page title",120);input(grid,k+"keywords","Keywords",300);
+      input(grid,k+"description","Search description",320,"textarea");
+      input(grid,k+"image","Social preview image URL",2000,"url");
+    }
+    list(group("Extra information pages","Add plain-text pages such as directions, policies or FAQs. Links appear in the homepage footer."),
+      "theme.pages","page",[["title","Page title",80],["body","Page text",3000]],8);
+    return ()=>{
+      const result={};
+      for(const [key,read] of readers){
+        const v=read();if(v===undefined)continue;
+        if(typeof v==="string"&&v&&(key.endsWith("Url")||key==="location.mapLink"||key.endsWith(".image")||key.startsWith("social."))){
+          if(!v.startsWith("https://"))throw Error("Use an HTTPS URL for "+key+".");
+          if(key==="location.mapEmbedUrl"&&!/^https:\/\/(www\.|maps\.)?google\.com\/maps[/?]/.test(v))throw Error("Use the Google Maps embed URL only.");
+        }
+        if(Array.isArray(v)){
+          if(key.startsWith("reservation.")&&(!v.length||new Set(v).size!==v.length||v.length>20||v.some(x=>x.length>80)))
+            throw Error("Provide 1–20 unique group sizes or occasions, up to 80 characters each.");
+          if(key==="theme.guest.eventTypes"&&(!v.length||new Set(v).size!==v.length||v.length>20||v.some(x=>x.length>80||x.length<2)))
+            throw Error("Use up to 20 unique event choices of 2–80 characters each.");
+          if(key==="about.paragraphs"&&(v.length>12||v.some(x=>x.length>2000)))throw Error("Use at most 12 story paragraphs of up to 2,000 characters.");
+          if(v.some(x=>typeof x==="object"&&(("title" in x&&!x.title)||("body" in x&&!x.body)||("label" in x&&(!x.label||!x.value)))))
+            throw Error("Complete or remove unfinished entries in "+key+".");
+        }
+        if(/[<>]/.test(JSON.stringify(v)))throw Error("Use plain text without HTML in "+key+".");
+        result[key]=v;
+      }
+      return result;
+    };
+  }
   function recoverOwner(tenant) {
     actionForm("Recover owner PIN",[
       {name:"identityChecked",label:"I verified the owner independently against the original onboarding records",type:"checkbox",required:true,wide:true},
@@ -1332,7 +1466,8 @@
     await loadScope();
     const detail=state.selected, tenant=detail?.tenant, resources=detail?.resources;
     if (tenant?.managed===false) return preservedBusiness();
-    if (tenant?.legacyEnrolled) return enrolledBusiness(tenant);
+    const legacy=tenant?.legacyEnrolled===true;
+    if(legacy&&!detail.release?.editor?.legacy)return enrolledBusiness(tenant);
     content.replaceChildren(scopeSelector(()=>navigate("permissions")));
     if (!tenant || !resources) {
       content.append(empty("Select a managed business","Complete the business setup to manage its permissions."));
@@ -1341,9 +1476,10 @@
     const approved=tenant.state==="approved_for_test";
     const info=panel(tenant.displayName,tenant.propertySlug+" · "+C.label(tenant.businessType),badge(tenant.privateClient && tenant.state==="approved_for_test" ? "private_client" : tenant.state));
     const shortcuts=el("div",null,"button-row");
-    if(approved)shortcuts.append(button("Recover owner PIN",()=>recoverOwner(tenant),"secondary"));
-    shortcuts.append(button("Operations & reports",()=>{state.step=approved?"operations":"activation";navigate("onboarding");}),
-      button("Website & promotions",()=>navigate("website")),button("Business Go Live",()=>navigate("goLive")));
+    if(approved&&!legacy)shortcuts.append(button("Recover owner PIN",()=>recoverOwner(tenant),"secondary"));
+    if(!legacy)shortcuts.append(button("Operations & reports",()=>{state.step=approved?"operations":"activation";navigate("onboarding");}));
+    else info.body.append(el("p","Website permissions apply only to the verified owner. Staff roles, sessions, tax access and commercial settings stay unchanged.","gate-note"));
+    shortcuts.append(button("Website & promotions",()=>navigate("website")),button("Business Go Live",()=>navigate("goLive")));
     info.body.append(shortcuts);
     content.append(info.node);
     const box=panel("Owner self-service","Turning off a catalogue section blocks editing. Existing products, photos, bookings and staff remain intact.");
@@ -1359,6 +1495,7 @@
     };
     for (const [key,[label,description]] of Object.entries(definitions)) {
       const r=resources[key], inherited=key==="rooms"||key==="staff";
+      if(legacy&&inherited)continue;
       const row=el("div",null,"permission-row");
       const access=el("label",null,"permission-access"), toggle=el("input");
       toggle.type="checkbox";toggle.name="grant-"+key;toggle.checked=r.enabled&&r.eligible;
@@ -1380,14 +1517,15 @@
       inputs[key]={toggle,limit};
       row.append(access,usage,control);form.append(row);
     }
-    form.append(el("p","Enter 0 to block additions. Leave the room or staff maximum blank to inherit the plan limit. Unavailable items still count until removed.","gate-note"));
+    form.append(el("p",legacy?"Enter 0 to block additions. Current entries stay in place.":"Enter 0 to block additions. Leave the room or staff maximum blank to inherit the plan limit. Unavailable items still count until removed.","gate-note"));
     const preferences=detail.release?.settings, settingsInputs={};
     const labels={profile:"Business profile & logo",hours:"Weekly hours & closures",hotel:"Stay policies & contacts",
       restaurant:"Guest ordering & delivery",website:"Website & banner",billing:"GST & invoice formats",advance:"Room advance policy"};
     if(preferences){
-      form.append(el("h3","Business settings"),el("p","Changes apply to this property. Account security stays available to its owner.","section-copy"));
+      form.append(el("h3","Business settings"),el("p","Changes apply to this property only.","section-copy"));
       for(const [k,title] of Object.entries(labels)){
-        const eligible=k==="website"?resources.gallery.eligible:k==="restaurant"?resources.items.eligible:
+        if(legacy&&["billing","advance"].includes(k))continue;
+        const eligible=legacy&&k==="hotel"?detail.release.editor.rooms:k==="website"?resources.gallery.eligible:k==="restaurant"?resources.items.eligible:
           ["hotel","advance"].includes(k)?resources.rooms.eligible:k==="billing"?resources.rooms.eligible||resources.items.eligible:true;
         const row=el("div",null,"permission-row"),label=el("label",null,"permission-access"),toggle=el("input");
         toggle.type="checkbox";toggle.name="setting-"+k;toggle.checked=eligible&&preferences[k];toggle.disabled=!approved||!eligible;
@@ -1400,7 +1538,7 @@
       const save=el("button","Save permissions","button");save.type="submit";form.append(save);
       form.onsubmit=event=>{
         event.preventDefault();
-        const rules={};
+        const rules=legacy?{rooms:{enabled:true,limit:null},staff:{enabled:true,limit:null}}:{};
         let different=false;
         for (const [k,{toggle,limit}] of Object.entries(inputs)) {
           const old=resources[k];
@@ -1442,10 +1580,14 @@
     setHeading(web ? "Website & promotions" : "Business Go Live",
       web ? "Choose the guest homepage and delegate offers to the owner." : "Review one business at a time. Reactivation restores private access only.");
     await loadScope();
-    const detail = state.selected, tenant=detail?.tenant, config=detail?.release;
+    const detail = state.selected, tenant=detail?.tenant;
+    let config=detail?.release;
     if (tenant?.managed === false) return preservedBusiness();
     const legacy=tenant?.legacyEnrolled===true;
-    if(legacy && web) return enrolledBusiness(tenant);
+    if(legacy&&web){
+      if(!config?.editor?.legacy)return enrolledBusiness(tenant);
+      config={...config,website:true,food:config.editor.food,rooms:config.editor.rooms};
+    }
     content.replaceChildren(scopeSelector(()=>navigate(state.view)));
     if (!tenant || !config) {
       content.append(empty("Select a managed business","Choose an enrolled business to see the controls."));
@@ -1453,7 +1595,7 @@
     }
     const live=tenant.isPubliclyActive===true, approved=tenant.state==="approved_for_test";
     const enabled=config.publicEnabled===true || tenant.commercialActivation===true || live;
-    const ready=detail.readiness?.configurationReady===true;
+    const ready=detail.readiness?.configurationReady===true || (web&&legacy&&config.editor?.legacy===true);
     const status=live ? "Live" : enabled ? "Guest access paused" : legacy ? "Managed · commercial off" : !approved ? C.label(tenant.state) : config.reviewed && ready && config.website ? "Reviewed · still private" : "Private test";
     const head=panel(tenant.displayName,tenant.propertySlug+" · "+C.label(tenant.businessType),badge(status));
     content.append(head.node);
@@ -1539,7 +1681,8 @@
         actions.append(resume);
         if (!ready) head.body.append(el("p","Resolve incomplete setup or an expired subscription before reactivation.","gate-note"));
       }
-      if (!legacy) actions.append(button("Permissions",()=>navigate("permissions")),button("Onboarding",()=>navigate("onboarding")),button("Website & promotions",()=>navigate("website")));
+      actions.append(button("Permissions",()=>navigate("permissions")),button("Website & promotions",()=>navigate("website")));
+      if(!legacy)actions.append(button("Onboarding",()=>navigate("onboarding")));
       actions.append(button("Subscription",()=>navigate("subscriptions")));
       head.body.append(actions);
       return;
@@ -1550,7 +1693,8 @@
       ()=>releaseRequest(tenant,config.ownerPromotions?"Revoke promotions":"Allow promotions",
         "Change this owner's website popup permission only.",{action:"promotions",allow:!config.ownerPromotions}),"");
     grant.disabled=!approved || (!config.ownerPromotions && (!ready || !config.website || !config.profileExists));
-    actions.append(grant,button("Business Go Live",()=>navigate("goLive")));
+    if(legacy)head.body.append(el("p","Edits appear on the existing guest website even while commercial access is off. Saving does not change ordering permissions or publication status.","gate-note"));
+    actions.append(grant,button("Business permissions",()=>navigate("permissions")),button("Business Go Live",()=>navigate("goLive")));
     head.body.append(actions);
     if (!config.website || !approved || !ready || !config.profileExists) {
       head.body.append(el("p",!config.website?"The current plan does not include a website.":"Complete onboarding and private approval with an eligible plan to edit this site.","gate-note"));
@@ -1560,7 +1704,7 @@
     content.append(section.node);
     const form=el("form"), grid=el("div",null,"form-grid");
     for (const [key,label] of [["brand","Logo text"],["tagline","Tagline"],["headline","Hero headline"]]) {
-      field(grid,{name:key,label,maxLength:160}, config[key]||"");
+      field(grid,{name:key,label,maxLength:160}, (key==="headline"?config.editor?.headline:null)??config[key]??"");
     }
     field(grid,{name:"layout",label:"Hero layout",options:["default","split","stacked"]},config.layout || "default");
     const palette=el("div",null,"site-palette"), colors={};
@@ -1574,7 +1718,7 @@
     const savedOrder=Array.isArray(config.sections?.order)?[...config.sections.order]:[];
     if (savedOrder.includes("menu") && !savedOrder.includes("rooms")) savedOrder.splice(savedOrder.indexOf("menu")+1,0,"rooms");
     const order=[...new Set([...savedOrder,...Object.keys(labels)])].filter(k=>Object.hasOwn(labels,k));
-    const rows=el("div",null,"site-order"), checks={};
+    const rows=el("div",null,"site-order"), checks={},initialOrder=order.join(","),initialChecks={};
     function renderOrder(focus) {
       rows.replaceChildren();
       order.forEach((key,i)=>{
@@ -1584,7 +1728,7 @@
         if (!checks[key]) {
           show.type="checkbox"; show.name="show-"+key; show.disabled=!supported;
           show.checked=!!supported && config.sections?.[key]!==false;
-          checks[key]=show;
+          checks[key]=show;initialChecks[key]=show.checked;
         }
         label.append(show,document.createTextNode(labels[key]+(supported?"":" · unavailable")));
         row.append(label);
@@ -1617,20 +1761,35 @@
     }
     const options={};
     const advanced=el("div");
+    const readContent=config.editor?websiteContent(advanced,config):null;
     websiteAppearance(advanced,config.options,options);
+    const basics=["brand","tagline","headline","layout"];
+    const initial=Object.fromEntries(basics.map(k=>[k,grid.querySelector('[name="'+k+'"]').value.trim()]));
+    form.addEventListener("invalid",e=>{const d=e.target.closest("details");if(d)d.open=true;},true);
     form.addEventListener("input",reflect);
     const save=el("button","Save website","button");save.type="submit";
-    const saveRow=el("div",null,"button-row");saveRow.append(save);
+    const saveRow=el("div",null,"button-row");saveRow.append(save,button("Cancel",()=>navigate("website")));
     if (config.canRestore) saveRow.append(button("Restore previous website",()=>releaseRequest(tenant,
       "Restore previous website","Undo the last saved homepage for this property. This consumes its restore point and clears private review.",{action:"restore"})));
     form.append(grid,el("h3","Theme colours"),palette,preview,el("h3","Section order & visibility"),rows,advanced,saveRow);
     reflect();
     form.onsubmit=event=>{
       event.preventDefault();
-      const site={colors,options,sections:{order}};
-      for (const key of ["brand","tagline","headline","layout"]) site[key]=form.elements.namedItem(key).value.trim();
-      for (const key of order) site.sections[key]=checks[key].checked;
-      releaseRequest(tenant,"Save website",live?"Update the public homepage.":"Save the private homepage and clear any prior readiness review.",{action:"website",site});
+      const site={colors,options,sections:{}};
+      if(!readContent)return errorBox(form,"Reload the workspace before saving changes.");
+      try{site.content=readContent();}catch(e){return errorBox(form,e.message);}
+      site.etag=config.editor.etag;
+      for(const key of basics){
+        const value=form.elements.namedItem(key).value.trim();
+        if(initial[key]!==value)site[key]=value;
+      }
+      for(const key of order)if(initialChecks[key]!==checks[key].checked)site.sections[key]=checks[key].checked;
+      if(initialOrder!==order.join(","))site.sections.order=order;
+      if(!basics.some(k=>k in site)&&![colors,options,site.sections,site.content].some(m=>Object.keys(m).length))
+        return errorBox(form,"No changes to save.");
+      if(new TextEncoder().encode(JSON.stringify(site)).length>17000)
+        return errorBox(form,"Save fewer sections at once. Your edits are still here.");
+      releaseRequest(tenant,"Save website",live||legacy?"Update the existing guest website. Commercial access stays unchanged.":"Save the private homepage and clear any prior readiness review.",{action:"website",site});
     };
     section.body.append(form);
   }

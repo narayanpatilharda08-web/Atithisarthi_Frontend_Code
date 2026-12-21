@@ -827,20 +827,25 @@ function setMetaContent(selector, value) {
   const el = document.querySelector(selector);
   const content = getSeoText(value, 500);
 
-  if (!el || !content) return;
-
-  el.setAttribute("content", content);
+  if(!content)return;
+  if(!el){
+    const match=selector.match(/^meta\[(name|property)="([^"]+)"\]$/);
+    if(!match)return;
+    const meta=document.createElement("meta");
+    meta.setAttribute(match[1],match[2]);meta.content=content;document.head.append(meta);
+  }else el.setAttribute("content",content);
 }
 
 function applySeoFromHotel(hotel = {}) {
   const hotelName = getSeoText(hotel.hotelName, 150) || "Hotel";
   const isMenuPage = document.body.classList.contains("menu-page");
-  const pageTitle = isMenuPage ? `${hotelName} | Full Menu` : hotelName;
+  const seo=hotel.seo?.[isMenuPage?"menu":"home"]||{};
+  const pageTitle = seo.title || (isMenuPage ? `${hotelName} | Full Menu` : hotelName);
   const fallbackDescription = isMenuPage
     ? `Browse the full menu for ${hotelName} with cart and ordering options.`
     : `Discover ${hotelName} dining, menu, reservations, gallery, reviews, and contact details.`;
   const description =
-    getSeoText(hotel.footer?.description, 320) ||
+    seo.description || getSeoText(hotel.footer?.description, 320) ||
     getSeoText(hotel.tagline, 320) ||
     fallbackDescription;
 
@@ -848,6 +853,14 @@ function applySeoFromHotel(hotel = {}) {
   setMetaContent('meta[name="description"]', description);
   setMetaContent('meta[property="og:title"]', pageTitle);
   setMetaContent('meta[property="og:description"]', description);
+  for(const [key,value] of Object.entries({keywords:seo.keywords,"og:image":seo.image,
+    "twitter:title":pageTitle,"twitter:description":description,"twitter:image":seo.image,
+    "twitter:card":seo.image?"summary_large_image":"summary"})){
+    if(!value)continue;
+    const attr=key.startsWith("og:")?"property":"name";
+    const meta=document.querySelector('meta['+attr+'="'+key+'"]')||document.createElement("meta");
+    meta.setAttribute(attr,key);meta.content=value;if(!meta.isConnected)document.head.append(meta);
+  }
 }
 
 function getThemeContentConfig() {
@@ -923,6 +936,38 @@ function applyFooterLabelsFromState() {
   });
 }
 
+function initGuestFields(guest={}){
+  for(const [selector,key] of Object.entries({
+    "#gallery .section-title":"galleryTitle","#gallery .section-eyebrow":"galleryIntro",
+    "#testimonials .section-title":"reviewsTitle","#testimonials .section-eyebrow":"reviewsIntro",
+    "#rooms .section-title":"roomsTitle","#rooms .section-eyebrow":"roomsIntro",
+    "#rooms .section-sub":"roomsDescription",".cart-drawer-title":"cartTitle","#ctSuccess p":"contactSuccess"
+  })){
+    const node=document.querySelector(selector);
+    if(node&&guest[key])node.textContent=guest[key];
+  }
+  for(const [id,key] of [["orderNote","orderHint"],["orderAddress","addressHint"]]){
+    const node=document.getElementById(id);
+    if(node&&guest[key])node.placeholder=guest[key];
+  }
+  const types=document.getElementById("eventType");
+  if(types&&guest.eventTypes?.length)types.replaceChildren(new Option("Select event type",""),...guest.eventTypes.map(t=>new Option(t,t)));
+  for(const [id,key] of [["eventForm","eventsQuestion"],["contactForm","contactQuestion"],["reservationForm","reservationQuestion"]]){
+    const form=document.getElementById(id);
+    if(!form||!guest[key]||form.querySelector("[data-guest-answer]"))continue;
+    const group=document.createElement("div"),label=document.createElement("label"),box=document.createElement("input");
+    group.className="form-group";box.type="text";box.id=id+"Extra";label.htmlFor=box.id;label.textContent=guest[key];
+    box.maxLength=160;box.dataset.guestAnswer=guest[key];group.append(label,box);
+    form.querySelector('button[type="submit"]')?.before(group);
+  }
+}
+function guestMessage(form,message,max){
+  const input=form.querySelector("[data-guest-answer]");
+  const answer=input?.value.trim();
+  const output=answer?[message,input.dataset.guestAnswer+" — "+answer].filter(Boolean).join("\n"):message;
+  if(output.length>max){showToast("Please shorten the message by "+(output.length-max)+" characters.");return null;}
+  return output;
+}
 function applyContentLabelsFromState() {
   applyNavLabelsFromState();
   applyMenuSectionCopyFromState();
@@ -991,7 +1036,7 @@ function renderAboutFeatures(features = []) {
     .map(
       (feature) => `
         <div class="about-feature reveal-text">
-          <i class="${feature.icon || "fas fa-star"}" aria-hidden="true"></i>
+          <i class="${escapeAttr(feature.icon || "fas fa-star")}" aria-hidden="true"></i>
           <div>
             <strong>${escapeHTML(feature.title || "")}</strong>
             <span>${escapeHTML(feature.value || "")}</span>
@@ -3248,9 +3293,10 @@ async function handleEventInquirySubmit(e) {
   const eventType = form.querySelector('[name="eventType"], [name="type"], #eventType')?.value.trim();
   const date = form.querySelector('[name="date"], #eventDate')?.value.trim();
   const guests = form.querySelector('[name="guests"], #eventGuests')?.value.trim();
-  const specialRequirements =
+  const specialRequirements=guestMessage(form,
     form.querySelector('[name="specialRequirements"], [name="message"], #eventRequirements, #specialRequirements')
-      ?.value.trim() || "";
+      ?.value.trim() || "",2000);
+  if(specialRequirements===null)return;
 
   if (!name || !phone || !eventType || !date) {
     showToast("Please fill all required event details.");
@@ -3281,7 +3327,7 @@ async function handleEventInquirySubmit(e) {
     ownerWhatsAppLink(message);
 
     form.reset();
-    showToast("Event inquiry saved successfully.");
+    showToast(window.APP_STATE?.hotel?.guest?.eventSuccess||"Event inquiry saved successfully.");
   } catch (error) {
     console.error("Event inquiry save failed:", error);
     showToast("Failed to save inquiry. Please try again.");
@@ -3315,8 +3361,9 @@ async function handleReservationSubmit(e) {
   const date = form.querySelector('[name="date"], #reservationDate, #reserveDate')?.value.trim();
   const time = form.querySelector('[name="time"], #reservationTime, #reserveTime')?.value.trim();
   const guests = form.querySelector('[name="guests"], #reservationGuests, #reserveGuests')?.value.trim();
-  const note =
-    form.querySelector('[name="note"], [name="notes"], #reservationNote, #reserveNote')?.value.trim() || "";
+  const note=guestMessage(form,
+    form.querySelector('[name="note"], [name="notes"], #reservationNote, #reserveNote')?.value.trim() || "",1000);
+  if(note===null)return;
 
   if (!name || !phone || !date || !time || !guests) {
     showToast("Please fill all required reservation details.");
@@ -3324,6 +3371,7 @@ async function handleReservationSubmit(e) {
   }
 
   const payload = getReservationPayload({
+    occasion: form.elements.occasion?.value || "",
     name,
     phone,
     date,
@@ -3349,10 +3397,48 @@ async function handleReservationSubmit(e) {
     }
   } catch (error) {
     console.error("Reservation save failed:", error);
-    showToast("Failed to save reservation. Please try again.");
+    showToast(error.status===409?error.message:"Failed to save reservation. Please try again.");
   }
 }
 
+// Calendar-day slots in property time. Opening is inclusive, closing is exclusive.
+// Keep in sync with the other repository's table reservation implementation.
+function tableSchedule(hotel, date, now=new Date()) {
+  const {hours,restaurant}=hotel.business||{};
+  const cfg=hotel.reservation?.schedule||{};
+  const zone=hours?.zone||"Asia/Kolkata";
+  const local=Object.fromEntries(new Intl.DateTimeFormat("en-GB",{timeZone:zone,year:"numeric",month:"2-digit",
+    day:"2-digit",hourCycle:"h23",hour:"2-digit",minute:"2-digit"}).formatToParts(now).map(p=>[p.type,p.value]));
+  const today=local.year+"-"+local.month+"-"+local.day;
+  const slots=[], result={today,slots,zone};
+  if(hours?.closed||!/^\d{4}-\d{2}-\d{2}$/.test(date)||date<today)return result;
+  const day=new Date(date+"T00:00:00Z");
+  if(!Number.isFinite(+day)||day.toISOString().slice(0,10)!==date)return result;
+  const i=(day.getUTCDay()+6)%7;
+  function open(row,time,previous=false){
+    if(!row||row.closed)return false;
+    if(row.open===row.close)return !previous;
+    if(row.open<row.close)return !previous&&time>=row.open&&time<row.close;
+    return previous?time<row.close:time>=row.open;
+  }
+  const minutes=s=>Number(s.slice(0,2))*60+Number(s.slice(3));
+  const step=[15,30,60].includes(cfg.interval)?cfg.interval:30;
+  const automatic=cfg.mode!=="custom";
+  const useHours=automatic && (hours?.week||restaurant?.open);
+  const start=useHours?0:automatic?1080:minutes(cfg.start);
+  const end=useHours?1439:automatic?1320:minutes(cfg.end);
+  const pad=n=>String(n).padStart(2,"0");
+  for(let m=0;m<1440;m++){
+    if(start<=end ? (m<start||m>end) : (m<start&&m>end)) continue;
+    if((m-start+1440)%step)continue;
+    const h=Math.floor(m/60),clock=pad(h)+":"+pad(m%60);
+    if(date===today && clock<=local.hour+":"+local.minute)continue;
+    if(hours?.week&&!open(hours.week[i],clock)&&!open(hours.week[(i+6)%7],clock,true))continue;
+    if(restaurant?.open&&!open(restaurant,clock)&&!open(restaurant,clock,true))continue;
+    slots.push((h%12||12)+":"+pad(m%60)+(h<12?" AM":" PM"));
+  }
+  return result;
+}
 function bindReservationForm() {
   const form =
     document.getElementById("reservationForm") ||
@@ -3361,10 +3447,31 @@ function bindReservationForm() {
   if (!form || form.dataset.boundSubmit === "true") return;
 
   const dateInput = form.querySelector('#reservationDate, #reserveDate, input[type="date"]');
-  if (dateInput) {
-    const today = new Date().toISOString().split("T")[0];
-    dateInput.min = today;
+  const hotel=window.APP_STATE?.hotel||{}, config=hotel.reservation||{};
+  const time=form.elements.time;
+  function choices(select,items,prompt){
+    if(!select||!Array.isArray(items))return;
+    const before=select.value;
+    select.replaceChildren(new Option(prompt,""),...items.map(item=>new Option(item,item)));
+    if(items.includes(before))select.value=before;
   }
+  if(dateInput && time){
+    const hint=document.createElement("small");
+    hint.setAttribute("role","status");
+    time.after(hint);
+    function update(){
+      const {today,slots,zone}=tableSchedule(hotel,dateInput.value);
+      dateInput.min=today;
+      choices(time,slots,dateInput.value?(slots.length?"Select time":"No times available"):"Select a date first");
+      hint.textContent=hotel.business?.hours?.closed?"Reservations temporarily paused.":
+        dateInput.value&&!slots.length?"No slots left. Try another date.":"Local time · "+zone;
+    }
+    dateInput.addEventListener("change",update);
+    form.addEventListener("reset",()=>setTimeout(update,0));
+    update();
+  }
+  choices(form.elements.guests,config.guestGroups,"Select guests");
+  choices(form.elements.occasion,config.occasions,"Select occasion");
 
   form.addEventListener("submit", handleReservationSubmit);
   form.dataset.boundSubmit = "true";
@@ -8601,8 +8708,9 @@ async function sendToSheet(data) {
       name: $("#ctName", form)?.value.trim(),
       email: $("#ctEmail", form)?.value.trim(),
       subject: $("#ctSubject", form)?.value.trim(),
-      message: $("#ctMessage", form)?.value.trim(),
+      message: guestMessage(form,$("#ctMessage", form)?.value.trim()||"",4000),
     };
+    if(data.message===null)return;
 
     const submitButton = form.querySelector('button[type="submit"]');
 
@@ -8941,6 +9049,7 @@ function renderReservationSection() {
   setText("reservationEyebrow", reservation.eyebrow);
   setText("reservationTitle", reservation.title);
   setText("reservationSubtitle", reservation.subtitle);
+  if(reservation.success)setText("reservationMessage",reservation.success);
 }
 
 function renderContactSection() {
@@ -8965,6 +9074,17 @@ function renderContactSection() {
     setLink("footerEmail", `mailto:${contact.email}`, contact.email);
   }
 
+  const listed=Array.isArray(hotel.footer?.openingHours)?hotel.footer.openingHours.map(normalizeFooterOpeningHourRow)
+    .filter(Boolean).map(row=>row.label+" · "+row.value).join("\n"):"";
+  const restaurant=hotel.business?.restaurant;
+  const hours=hotel.business?.hours?.closed?"Temporarily closed":listed||
+    (restaurant?.open?(restaurant.open===restaurant.close?"24 hours":restaurant.open+" – "+restaurant.close):"Contact us for hours");
+  for(const id of ["reservationHours","contactHours"]){
+    setText(id,hours);
+    const node=document.getElementById(id);
+    if(node)node.style.whiteSpace="pre-line";
+  }
+  setText("reservationContact",restaurant?.phone||contact?.phone||"Please use the contact form");
   const address = [...new Set([contact?.address || location?.address,location?.city,location?.state].filter(Boolean))].join(", ");
   setText("contactAddress", address);
   setText("footerAddress", address);
@@ -8999,6 +9119,7 @@ function renderFooterSection() {
       icon.className="fab fa-"+name;link.append(icon);social.append(link);
     }
   }
+  renderInformationPages(hotel.pages);
   document.getElementById("businessInformation")?.remove();
   const info = document.createElement("div"), r=hotel.business?.restaurant, h=hotel.reservation;
   info.id="businessInformation";
@@ -9013,6 +9134,26 @@ function renderFooterSection() {
     item.textContent=(label?label+" · ":"")+value;info.append(item);
   }
   if(info.childElementCount)document.getElementById("footerDescription")?.after(info);
+}
+
+function renderInformationPages(pages) {
+  const footer=document.getElementById("footerDescription");
+  document.getElementById("guestInfoLinks")?.remove();
+  if(!footer||!pages?.length)return;
+  const links=document.createElement("div"),dialog=document.createElement("dialog");
+  links.id="guestInfoLinks";dialog.setAttribute("aria-labelledby","guestInfoTitle");
+  dialog.style.cssText="margin:auto;width:min(92vw,42rem);max-height:85dvh;overflow:auto;padding:24px;border:0;border-radius:16px;color:#192d28;background:white;overflow-wrap:anywhere";
+  const heading=document.createElement("h2"),body=document.createElement("p"),close=document.createElement("button");
+  heading.id="guestInfoTitle";body.style.whiteSpace="pre-wrap";close.type="button";close.textContent="Close";close.className="btn btn-outline";
+  close.onclick=()=>dialog.close();dialog.append(heading,body,close);links.append(dialog);
+  for(const page of pages){
+    const link=document.createElement("button");
+    link.textContent=page.title;link.type="button";link.setAttribute("aria-haspopup","dialog");
+    link.style.cssText="text-decoration:underline;color:inherit;display:block;padding:.5rem 0;text-align:left";
+    link.onclick=()=>{heading.textContent=page.title;body.textContent=page.body;dialog.showModal();};
+    links.append(link);
+  }
+  footer.after(links);
 }
 
 function normalizeFooterOpeningHourRow(row) {
@@ -9081,6 +9222,7 @@ function getReservationPayload(values = {}) {
     date: values.date,
     time: values.time,
     guests: values.guests,
+    occasion: values.occasion || "",
     note: values.note || ""
   };
 }
@@ -10428,6 +10570,7 @@ async function startPublicHotel() {
     void Promise.resolve(window.APP_POPUP_READY).then(() => {
       HotelPopupNotificationModal.renderFromState();
     });
+    initGuestFields(window.APP_STATE.hotel?.guest);
     bindReservationForm();
     bindEventInquiryForm();
     bindTestimonialReviewForm();
