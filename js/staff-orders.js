@@ -5282,6 +5282,14 @@ function buildStaffReportsTable(title = "", rows = [], columns = []) {
   `;
 }
 
+function foodCollectionTable(report,build=buildStaffReportsTable) {
+  return build("Food collections by payment date · net of refunds", report?.payments?.byMethod || [], [
+    {label:"Method",key:"label"},
+    {label:"Entries",format:row=>String(row.orders || 0)},
+    {label:"Net collected",format:row=>formatMoney(row.revenue || 0)}
+  ]);
+}
+
 function renderStaffFoodBusinessReport(report = STAFF_STATE.businessReport) {
   const summaryWrap = $("#staffReportsSummary");
   const recommendationsWrap = $("#staffReportsRecommendations");
@@ -5378,11 +5386,7 @@ function renderStaffFoodBusinessReport(report = STAFF_STATE.businessReport) {
       { label: "Orders", format: (row) => String(row.orders || 0) },
       { label: "Amount", format: (row) => formatMoney(row.revenue || 0) }
     ]),
-    buildStaffReportsTable("Payment methods", report.payments?.byMethod || [], [
-      { label: "Method", key: "label" },
-      { label: "Orders", format: (row) => String(row.orders || 0) },
-      { label: "Amount", format: (row) => formatMoney(row.revenue || 0) }
-    ]),
+    foodCollectionTable(report),
     buildStaffReportsTable("Order status", report.orderStatuses || [], [
       { label: "Status", key: "label" },
       { label: "Orders", format: (row) => String(row.orders || 0) },
@@ -5535,6 +5539,7 @@ function renderStaffCombinedBusinessReport(report = STAFF_STATE.businessReport) 
 
   content.className = "staff-section-stage";
   content.innerHTML = [
+    foodCollectionTable(report?.food),
     buildStaffReportsTable("Food order sources", report?.food?.orderSources || [], [
       { label: "Source", key: "label" },
       { label: "Orders", format: (row) => String(row.orders || 0) },
@@ -7392,6 +7397,7 @@ function buildStaffModuleReportPrintDocument(report = {}) {
           { label: "Metric", key: "metric" },
           { label: "Value", key: "value" }
         ]),
+        foodCollectionTable(report.food,buildStaffReportPrintTable),
         buildStaffReportPrintTable("Food order sources", report.food?.orderSources || [], [
           { label: "Source", key: "label" },
           { label: "Orders", key: "orders" },
@@ -7507,6 +7513,7 @@ function buildStaffReportPrintDocument(report = STAFF_STATE.businessReport) {
       { label: "Sales", format: (row) => formatMoney(row.totalSales || 0) },
       { label: "Average", format: (row) => formatMoney(row.averageOrderValue || 0) }
     ])}
+    ${foodCollectionTable(report,buildStaffReportPrintTable)}
     ${buildStaffReportPrintTable("Payment status", report?.payments?.byStatus || [], [
       { label: "Status", key: "label" },
       { label: "Orders", format: (row) => String(row.orders || 0) },
@@ -7573,6 +7580,7 @@ function getStaffReportExportSections(report = STAFF_STATE.businessReport) {
   if (report.reportType === "combined") {
     return [
       { title: "Summary", rows: summaryRows },
+      { title: "Food collections by payment date", rows: report.food?.payments?.byMethod || [] },
       { title: "Food Sources", rows: report.food?.orderSources || [] },
       { title: "Room Sources", rows: report.rooms?.bookingSources || [] },
       { title: "Room Performance", rows: report.rooms?.roomPerformance || [] }
@@ -7587,7 +7595,7 @@ function getStaffReportExportSections(report = STAFF_STATE.businessReport) {
     { title: "Low Items", rows: report.items?.lowItems || [] },
     { title: "Customers", rows: report.customers?.topCustomers || [] },
     { title: "Staff Performance", rows: report.staffPerformance || [] },
-    { title: "Payments", rows: report.payments?.byMethod || [] },
+    { title: "Food collections by payment date", rows: report.payments?.byMethod || [] },
     { title: "Tables", rows: report.tables || [] },
     { title: "Cancellations", rows: report.cancellations || [] },
     { title: "Combos", rows: report.combos?.topCombos || [] }

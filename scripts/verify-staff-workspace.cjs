@@ -15,7 +15,7 @@ const owner = { role: "owner", isManager: true, kdsRole: "manager" };
 const staff = (job, rights) => ({ role: "staff", access: { job, rights },
   kdsRole: rights.includes("prepare") ? "kitchen" : "general" });
 
-async function workspace(t, role, { display = false, failPolicy = false, desk } = {}) {
+async function workspace(t, role, { display = false, failPolicy = false, desk, paidDemo = false, reportFor } = {}) {
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({ serviceWorkers: "block", viewport: { width: 1393, height: 850 } });
@@ -32,6 +32,10 @@ async function workspace(t, role, { display = false, failPolicy = false, desk } 
       if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
       const endpoint = url.pathname.slice("/api/staff".length);
       events.push(endpoint);
+      if (reportFor && endpoint==="/reports/business" && req.method()==="GET") {
+        const report=reportFor(url.searchParams.get("type"));
+        return route.fulfill({headers,json:{success:true,reportType:report.reportType,report}});
+      }
       if (desk && (endpoint.startsWith("/cashier/") || endpoint==="/orders/4/mark-paid")) {
         const response = desk(endpoint,req);
         if (response) return route.fulfill({headers,json:{success:true,...response}});
@@ -45,7 +49,7 @@ async function workspace(t, role, { display = false, failPolicy = false, desk } 
       }
       const orders = ["paid_history", "payment_pending", "payment_failed", "new"].map((status, i) => ({
         id: String(i + 1), orderSource: "website", orderType: "delivery", status,
-        paymentStatus: i === 0 ? "paid" : "unpaid", createdAt: new Date().toISOString(), items: []
+        paymentStatus: i === 0 || (i === 3 && paidDemo) ? "paid" : "unpaid", createdAt: new Date().toISOString(), items: []
       }));
       return route.fulfill({ headers, json: {
         success: true, token: "fixture", staffUser: user, rooms: [], requests: [], bookings: [],
@@ -235,4 +239,87 @@ test("cashier split, shift count and hotel day signing through staff UI",async t
   await button("View signed records").waitFor();
   assert.equal(stage,null);
   assert.equal(calls.length,5);
+});
+
+async function testCorrection(page,id,pin,reverse=false) {
+  const details=page.locator('[data-staff-order-details][data-order-id="'+id+'"]');
+  if (!await details.evaluate(el=>el.open)) await details.locator("summary").first().click();
+  await page.click('[data-pos-receipt="'+id+'"]');
+  const modal=page.locator("#cashDesk");
+  const label=reverse?"Reverse last correction":"Correct allocation";
+  await modal.getByRole("button",{name:label,exact:true}).click();
+  if (!reverse) await modal.locator('[name="method"]').first().selectOption("card");
+  const submit=modal.locator("button[type=submit]");
+  await modal.locator('[name="reason"]').fill(reverse?"Owner checked the original receipt":"Correction to card");
+  await modal.locator('[name="currentPin"]').fill(pin);
+  for (const [width,height] of [[320,568],[844,390],[1393,415]]) {
+    await page.setViewportSize({width,height});
+    assert(await modal.evaluate(d=>d.querySelector("#cashBody").scrollWidth<=d.querySelector("#cashBody").clientWidth+1));
+  }
+  await submit.click();
+  await modal.getByText("Correction history",{exact:true}).waitFor().catch(async error=>{
+    const panel=await modal.evaluate(d=>({status:d.querySelector("#cashStatus").textContent,
+      invalid:Array.from(d.querySelectorAll("input:invalid,textarea:invalid")).map(el=>el.name),
+      visible:d.open,actions:Array.from(d.querySelectorAll("button")).map(b=>b.textContent)}));
+    throw new Error(JSON.stringify(panel),{cause:error});
+  });
+  await modal.locator("section h3").first().getByText(reverse?/Cash/:/Card/).waitFor();
+  assert.equal(await modal.locator("input[type=password]").count(),0);
+  await modal.getByRole("button",{name:"Close cashier desk"}).click();
+  await page.setViewportSize({width:1393,height:850});
+}
+
+test("owner can correct a receipt and reverse only the last correction",async t=>{
+  const original=[{method:"cash",amount:4000},{method:"upi",amount:6000}];
+  const receipt={paid_at:new Date().toISOString(),tracked:true,closed:true,total:10000,original,parts:original,history:[],revision:0};
+  const calls=[];
+  const desk=(url,req)=>{
+    if (url==="/cashier/receipt/4/correct") {
+      const body=req.postDataJSON();
+      const after=body.action==="correct"?body.parts:original;
+      calls.push(body);
+      receipt.revision++;
+      receipt.history.unshift({action:body.action,before:receipt.parts,after,reason:body.reason,at:Date.now(),by:"Demo",revision:receipt.revision});
+      receipt.parts=after;
+    }
+    return {receipt,timezone:"Asia/Kolkata"};
+  };
+  const {page}=await workspace(t,owner,{desk,paidDemo:true});
+  page.on("dialog",d=>d.accept());
+  await page.click('.staff-view-tab[data-staff-view=orders]');
+  await page.click('[data-staff-order-source-card="website"]');
+  await page.click('[data-staff-order-status-filter="new"]');
+  await testCorrection(page,"4","739154");
+  await testCorrection(page,"4","739154",true);
+  assert.equal(calls.length,2);
+  assert.equal(calls[0].parts[0].amount,4000);
+  assert.equal(calls[0].parts[0].method,"card");
+  assert.equal(calls[1].revision,1);
+  assert.equal(calls[1].action,"reverse");
+  assert.equal(calls[1].parts,undefined);
+});
+
+test("food and combined report tables and CSV export actual net split entries",async t=>{
+  const food={reportType:"food",period:{label:"Today"},summary:{},payments:{byMethod:[
+    {label:"Cash",orders:1,revenue:40},{label:"UPI",orders:1,revenue:60.25}
+  ]}};
+  const reportFor=type=>type==="combined"?{reportType:type,summary:{},period:food.period,food,rooms:{}}:food;
+  const {page}=await workspace(t,{...owner,features:{...features,enableCombinedReports:true}},{reportFor});
+  await page.click('.staff-view-tab[data-staff-view=reports]');
+  for (const type of ["food","combined"]) {
+    const response=page.waitForResponse(r=>r.url().includes("/reports/business?") && new URL(r.url()).searchParams.get("type")===type && r.request().method()==="GET");
+    await page.click('[data-staff-report-type="'+type+'"]');
+    await response;
+    const card=page.locator("#staffReportsContent section").filter({hasText:"Food collections by payment date"});
+    await card.waitFor();
+    const rows=await card.locator("tbody tr").allTextContents();
+    assert.equal(rows.length,2);
+    assert.match(rows[0],/Cash[\s\S]*40/);
+    assert.match(rows[1],/UPI[\s\S]*60\.25/);
+    const [download]=await Promise.all([page.waitForEvent("download"),page.click("#staffReportsCsvBtn")]);
+    const csv=fs.readFileSync(await download.path(),"utf8");
+    assert.match(csv,/Food collections by payment date/);
+    assert.match(csv,/UPI[^\n]*60\.25/);
+    await download.delete();
+  }
 });

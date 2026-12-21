@@ -88,60 +88,66 @@
     open((family?"Table payment":"Record payment")+" · #"+id);
     run(()=>api("/cashier/quote/"+encodeURIComponent(id)+"?family="+Number(family)),q=>{
       const receipt=crypto.randomUUID();
-      const methods=["cash","upi","card","bank"];
-      const row=(key,amount)=>`<div class="cd-line">
-        <label>Method<select name="method">${methods.map(k=>`<option value="${k}" ${key===k?"selected":""}>${method[k]}</option>`).join("")}</select></label>
-        ${field("amount","Received (₹)",dec(amount))}
-        <label>Reference<input name="reference" maxlength="50" placeholder="Optional" autocomplete="off"></label>
-        ${action("remove","Remove")}</div>`;
-      const lines=()=>Array.from(body.querySelectorAll(".cd-line"));
-      const parts=()=>lines().map(l=>({method:l.querySelector("select").value,
-        amount:read(l.querySelector('[name="amount"]')),reference:l.querySelector('[name="reference"]').value.trim()}));
-      function update() {
-        const list=lines();
-        list[0].querySelector("button").hidden=list.length===1;
-        body.querySelector('[data-act="add"]').hidden=list.length===4;
-        let text="Enter valid amounts",ok=false;
-        try {
-          const items=parts(),left=q.total-items.reduce((v,p)=>v+p.amount,0);
-          text=left>0?money(left)+" remaining":left<0?money(-left)+" over":"Fully allocated";
-          if (items.some(p=>p.amount<=0)) text="Every amount must be positive";
-          else if (new Set(items.map(p=>p.method)).size!==items.length) text="Select each method once";
-          else ok=left===0;
-        } catch {}
-        body.querySelector("output").textContent=text;
-        body.querySelector("button[type=submit]").disabled=!ok;
-      }
-      show(`<section class="cd-banner"><small>Amount due</small><strong>${money(q.total)}</strong>
+      const intro=`<section class="cd-banner"><small>Amount due</small><strong>${money(q.total)}</strong>
           <p>${q.due.map(o=>"#"+esc(o.id)+" · "+money(o.amount)).join(" &nbsp; + &nbsp; ")}</p></section>
-        <p>${q.shift?"Opening cash and collections are tracked in your active shift.":"No open shift. This receipt will appear outside a shift. To start one, close this panel and open Cashier shifts."}</p>
-        <form><div class="cd-lines">${row("cash",q.total)}</div>
-          <div class="cd-actions">${action("add","+ Split payment")}<output aria-live="polite"></output></div>
-          <p>Confirm the amount received for each method. No money will be transferred. Never enter card details or PINs.</p>
-          <footer>${action("cancel","Cancel")}${submit("Record "+money(q.total))}</footer>
-        </form>`,(act,btn)=>{
-        if (act==="cancel") return clear();
-        if (act==="remove") btn.closest(".cd-line").remove();
-        if (act==="add") {
-          let left=q.total;
-          const used=lines().map(l=>l.querySelector("select").value);
-          for (const l of lines()) left-=Math.round(100*Number(l.querySelector('[name="amount"]').value||0));
-          body.querySelector(".cd-lines").insertAdjacentHTML("beforeend",row(methods.find(k=>!used.includes(k)),Math.max(0,left)));
-          lines().at(-1).querySelector('[name="amount"]').focus();
-        }
-        update();
-      },()=>{
-        const items=parts();
+        <p>${q.shift?"Opening cash and collections are tracked in your active shift.":"No open shift. This receipt will appear outside a shift. To start one, close this panel and open Cashier shifts."}</p>`;
+      allocationEditor(q,[{method:"cash",amount:q.total}],intro,
+        "<p>Confirm the amount received for each method. No money will be transferred. Never enter card details or PINs.</p>",
+        "Record "+money(q.total),clear,items=>{
         if (!window.confirm("Confirm receipt for "+q.due.map(o=>"#"+o.id).join(", ")+"?\n"+
           items.map(p=>method[p.method]+"  "+money(p.amount)).join("\n"))) return;
         run(()=>api("/orders/"+encodeURIComponent(id)+"/"+actionName,{receipt,stamp:q.stamp,parts:items}),result=>{
           applyStaffOrderMutationResult(result,id);
+          STAFF_STATE.businessReportLoaded=false;
           setStaffOrdersActionStatus(money(q.total)+" recorded · "+items.map(p=>method[p.method]+" "+money(p.amount)).join(" + "),"success");
           clear();
         },true);
-      },update);
-      update();
+      });
     });
+  }
+
+  function allocationEditor(q,initial,intro,approval,label,cancel,send) {
+    const methods=["cash","upi","card","bank"];
+    const row=(key,amount,reference="")=>`<div class="cd-line">
+      <label>Method<select name="method">${methods.map(k=>`<option value="${k}" ${key===k?"selected":""}>${method[k]}</option>`).join("")}</select></label>
+      ${field("amount","Received (₹)",dec(amount))}
+      <label>Reference<input name="reference" value="${esc(reference)}" maxlength="50" placeholder="Optional" autocomplete="off"></label>
+      ${action("remove","Remove")}</div>`;
+    const lines=()=>Array.from(body.querySelectorAll(".cd-line"));
+    const parts=()=>lines().map(l=>({method:l.querySelector("select").value,
+      amount:read(l.querySelector('[name="amount"]')),reference:l.querySelector('[name="reference"]').value.trim()}));
+    function update() {
+      const list=lines();
+      list[0].querySelector("button").hidden=list.length===1;
+      body.querySelector('[data-act="add"]').hidden=list.length===4;
+      let text="Enter valid amounts",ok=false;
+      try {
+        const items=parts(),left=q.total-items.reduce((v,p)=>v+p.amount,0);
+        text=left>0?money(left)+" remaining":left<0?money(-left)+" over":"Fully allocated";
+        if (items.some(p=>p.amount<=0)) text="Every amount must be positive";
+        else if (new Set(items.map(p=>p.method)).size!==items.length) text="Select each method once";
+        else ok=left===0;
+      } catch {}
+      body.querySelector("output").textContent=text;
+      body.querySelector("button[type=submit]").disabled=!ok;
+    }
+    show(`${intro}<form><div class="cd-lines">${initial.map(p=>row(p.method,p.amount,p.reference)).join("")}</div>
+        <div class="cd-actions">${action("add","+ Split payment")}<output aria-live="polite"></output></div>
+        ${approval}
+        <footer>${action("cancel","Cancel")}${submit(label)}</footer>
+      </form>`,(act,btn)=>{
+      if (act==="cancel") return cancel();
+      if (act==="remove") btn.closest(".cd-line").remove();
+      if (act==="add") {
+        let left=q.total;
+        const used=lines().map(l=>l.querySelector("select").value);
+        for (const l of lines()) left-=Math.round(100*Number(l.querySelector('[name="amount"]').value||0));
+        body.querySelector(".cd-lines").insertAdjacentHTML("beforeend",row(methods.find(k=>!used.includes(k)),Math.max(0,left)));
+        lines().at(-1).querySelector('[name="amount"]').focus();
+      }
+      update();
+    },form=>send(parts(),form),update);
+    update();
   }
 
   function shiftCard(s,summary=false) {
@@ -150,7 +156,10 @@
       <p>${time(s.opened)} — ${s.closed?time(s.closed):"Open"} · ${s.orders} orders</p>
       ${metrics([["Opening float",money(s.opening)],...sums,["Expected cash",money(s.expected)]])}
       ${s.closed?`${metrics([["Counted",money(s.counted)],["Difference",money(s.variance)]])}
-        <p>Closed by ${esc(s.closedBy)} · ${esc(s.note)}</p>`:
+        <p>Closed by ${esc(s.closedBy)} · ${esc(s.note)}</p>
+        ${s.currentSums && Object.keys(s.sums).some(k=>s.sums[k]!==s.currentSums[k])?
+          `<h3>After corrections</h3>${metrics(Object.entries(s.currentSums).map(([k,v])=>[method[k],money(v)]))}
+          <p>Cash adjustment ${money(s.cashAdjustment)} · Revised difference ${money(s.variance-s.cashAdjustment)}</p>`:""}`:
         summary?"":`<form data-shift="${s.id}">${field("counted","Counted cash including float (₹)")}
           <output aria-live="polite"></output>${note("Handover note")}
           <footer>${submit("Close shift")}</footer></form>`}</section>`;
@@ -186,9 +195,9 @@
     });
   }
   const tenderGrid=net=>metrics(Object.entries(method).map(([k,v])=>[v,money(net[k])]));
-  function auditCard(s) {
+  function auditCard(s,signed) {
     return !s?"":`<section><h3>Night audit · rooms</h3>
-      ${metrics([["Occupied at midnight",s.occupied],["Active rooms now",s.rooms],["In-house balance now",money(s.inHouseDue)],
+      ${metrics([["Occupied at midnight",s.occupied],[signed?"Rooms at signing":"Active rooms now",s.rooms],[signed?"Balance at signing":"In-house balance now",money(s.inHouseDue)],
         ["Arrivals due",s.scheduledArrivals],["Checked in",s.arrivals],["No-shows",s.noShows],
         ["Departures due",s.scheduledDepartures],["Checked out",s.departures]])}
       <p>Actual check-ins and departures use their recorded time. Review pending stays in Rooms. Signing preserves the figures without modifying stays, rates or invoices.</p></section>`;
@@ -244,8 +253,9 @@
           ${r.entries.map(e=>`<p>${time(e.at)} · ${esc(e.source)} #${esc(e.id)} · ${esc(method[e.key])} <b>${money(e.value)}</b> ${esc(e.reference)}</p>`).join("")}</details>
         </section>
         ${r.shifts.length?`<details><summary>POS handovers · ${r.shifts.length}</summary>
-        ${r.shifts.map(s=>`<p>${esc(s.cashier)} · ${time(s.opened)} · ${s.closed?"Expected "+money(s.expected)+" · Counted "+money(s.counted)+" · Difference "+money(s.variance)+" · "+esc(s.note):"Open"}</p>`).join("")}</details>`:""}
-        ${auditCard(r.stay)}
+        ${r.shifts.map(s=>`<p>${esc(s.cashier)} · ${time(s.opened)} · ${s.closed?"Expected "+money(s.expected)+" · Counted "+money(s.counted)+" · Difference "+money(s.variance)+" · "+esc(s.note):"Open"}
+          ${s.cashAdjustment?" · Later cash adjustment "+money(s.cashAdjustment)+" · Revised difference "+money(s.variance-s.cashAdjustment):""}</p>`).join("")}</details>`:""}
+        ${auditCard(r.stay,r.signedNight)}
         ${r.issues.length?`<details open><summary>Needs review · ${r.issues.length}</summary><ul>${r.issues.map(i=>"<li>"+esc(i)+"</li>").join("")}</ul></details>`:""}
         ${signForm(d)}
         <h3>Signed records</h3>${d.history.map(h=>`<details><summary>${h.stage==="night"?"Night audit":"Daily close"} · v${h.revision} · ${time(h.at)}</summary>
@@ -283,18 +293,66 @@
     open(btn.textContent);
     if (btn.dataset.desk==="shift") shiftList(); else dayView();
   }));
+  function allocationLabel(parts) {
+    return parts.map(p=>method[p.method]+" "+money(p.amount)+(p.reference?" · "+p.reference:"")).join(" + ");
+  }
+  function displayReceipt(id,r,success="") {
+    if (!r) return show("<p>No POS allocation for this order. Check the original payment, room or gateway record.</p>");
+    const owner=isStaffOwnerSession() && Array.isArray(r.history);
+    const history=owner ? r.history : [];
+    const undo=history[0]?.action==="correct";
+    message(success);
+    show(`<section class="cd-banner"><small>Received · ${time(r.paid_at)}</small>
+      <strong>${money(r.parts.reduce((s,p)=>s+p.amount,0))}</strong>
+      <p>${r.tracked?"Recorded in shift":"Outside a shift"}${r.revision?" · Revised v"+r.revision:""}</p></section>
+      ${r.parts.map(p=>`<section><h3>${esc(method[p.method])} · ${money(p.amount)}</h3><p>${esc(p.reference)}</p></section>`).join("")}
+      ${owner?`<div class="cd-actions">${action("correct","Correct allocation",true)}
+        ${undo?action("reverse","Reverse last correction"):""}</div>
+        <p>Only the method, split and reference can change. The receipt total and invoice stay the same.</p>`:""}
+      ${history.length?`<h3>Correction history</h3>
+        ${history.map(h=>`<details><summary>v${h.revision} · ${h.action==="reverse"?"Reversed":"Corrected"} · ${time(h.at)}</summary>
+          <p>${esc(h.by)} · ${esc(h.reason)}</p>
+          <p>From ${esc(allocationLabel(h.before))}</p><p>To ${esc(allocationLabel(h.after))}</p></details>`).join("")}
+        <p>Original allocation · ${esc(allocationLabel(r.original))}</p>`:""}`,
+      act=>editReceipt(id,r,act));
+  }
+  function editReceipt(id,r,act) {
+    const reverse=act==="reverse";
+    const requestId=crypto.randomUUID();
+    const title=reverse?"Reverse last correction":"Save correction";
+    const intro=`<section class="cd-banner"><small>${reverse?"Reverse correction":"Correct allocation"} · #${esc(id)}</small>
+      <strong>${money(r.total)}</strong><p>Current · ${esc(allocationLabel(r.parts))}</p></section>
+      <p>No money moves. This updates the original collection date. Review any affected signed daily close.
+      ${r.closed?"The closed shift keeps its signed count and shows a separate adjustment.":""}</p>`;
+    const approval=`<label>Reason<textarea name="reason" minlength="4" maxlength="300" required rows="2" placeholder="Explain the correction without sensitive details"></textarea></label>
+      <label>Confirm owner PIN<input name="currentPin" type="password" autocomplete="off" required inputmode="numeric" minlength="4" maxlength="12" pattern="[0-9]{4,12}"></label>
+      <p>Never include a PIN or card details in a reference or reason.</p>`;
+    const cancel=()=>displayReceipt(id,r);
+    function save(items,form) {
+      const reason=form.elements.reason.value.trim();
+      if (reason.length<4) throw Error("Enter a clear reason with at least four characters.");
+      const currentPin=form.elements.currentPin.value;
+      form.elements.currentPin.value="";
+      if (!window.confirm(title+" for #"+id+"?\n"+allocationLabel(items)+"\nThe total stays "+money(r.total)+". No refund is issued.")) return;
+      const payload={action:act,requestId,revision:r.revision,currentPin,reason,...(reverse?{}:{parts:items})};
+      run(()=>api("/cashier/receipt/"+encodeURIComponent(id)+"/correct",payload),data=>{
+        STAFF_STATE.businessReportLoaded=false;
+        displayReceipt(id,data.receipt,"Saved. Review the collection date in Reports.");
+      },true);
+    }
+    message("");
+    if (!reverse) return allocationEditor(r,r.parts,intro,approval,title,cancel,save);
+    const restore=r.history[0].before;
+    show(intro+`<form><section><h3>Restore previous allocation</h3><p>${esc(allocationLabel(restore))}</p></section>
+      ${approval}<footer>${action("cancel","Cancel")}${submit(title)}</footer></form>`,cancel,form=>save(restore,form));
+  }
   document.addEventListener("click",e=>{
     const id=e.target.closest("[data-pos-receipt]")?.dataset.posReceipt;
     if (!id || !staffCan("collect")) return;
     open("POS receipt · #"+id);
     run(()=>api("/cashier/receipt/"+encodeURIComponent(id)),data=>{
       timezone=data.timezone;
-      const r=data.receipt;
-      if (!r) return show("<p>No POS allocation for this order. Check the original payment, room or gateway record.</p>");
-      show(`<section class="cd-banner"><small>Received · ${time(r.paid_at)}</small>
-        <strong>${money(r.parts.reduce((s,p)=>s+p.amount,0))}</strong>
-        <p>${r.tracked?"Recorded in shift":"Outside a shift"}</p></section>
-        ${r.parts.map(p=>`<section><h3>${esc(method[p.method])} · ${money(p.amount)}</h3><p>${esc(p.reference)}</p></section>`).join("")}`);
+      displayReceipt(id,data.receipt);
     });
   });
   window.cashierDesk={clear,payment};
