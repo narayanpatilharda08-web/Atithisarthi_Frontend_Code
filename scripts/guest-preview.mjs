@@ -20,7 +20,8 @@ export default {
       if(!/^https:\/\/[a-z0-9-]+\.up\.railway\.app\/api$/.test(api))return unavailable();
       const signal=AbortSignal.timeout(6500);
       const read=async path=>{
-        const response=await fetch(api+path,{redirect:"error",signal,headers:{Origin:origin,Accept:"application/json"}});
+        // Use manual redirects for the deployed compatibility date. Reject every 3xx via response.ok.
+        const response=await fetch(api+path,{redirect:"manual",signal,headers:{Origin:origin,Accept:"application/json"}});
         if(!response.ok)return null;
         return (await response.json()).hotel;
       };

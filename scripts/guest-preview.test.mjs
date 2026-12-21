@@ -13,7 +13,7 @@ test("sharing pages use only the exact resolved guest site and escaped saved met
     calls.push(url);
     assert.equal(options.headers.Origin,origin);
     assert.equal(options.headers.Cookie,undefined);
-    assert.equal(options.redirect,"error");
+    assert.equal(options.redirect,"manual");
     return Response.json({hotel:url.includes("/tenant/resolve")?{slug:"restaurant"}:hotel});
   });
   const run=(path,method="GET")=>preview.fetch(new Request(origin+path,{method,headers:{Cookie:"private"}}),env);
@@ -30,5 +30,7 @@ test("sharing pages use only the exact resolved guest site and escaped saved met
   assert.equal((await run("/share/home","POST")).status,404);
   assert.equal((await preview.fetch(new Request("https://www.servehotels.xyz/share/home"),env)).status,404);
   hotel.hotel_slug="other";
+  assert.equal((await run("/share/home")).status,404);
+  globalThis.fetch.mock.mockImplementation(async()=>Response.redirect("https://other.invalid/"));
   assert.equal((await run("/share/home")).status,404);
 });
