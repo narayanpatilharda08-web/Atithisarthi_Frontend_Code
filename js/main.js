@@ -5383,7 +5383,7 @@ function initMenuAndCart() {
             <p class="menu-assistant-copy">This hotel has Smart Waiter turned off right now. You can still browse the live menu, add items to cart, and order normally.</p>
             <p class="menu-assistant-guard-copy">Menu browsing, cart, checkout, QR ordering, and the rest of the page continue to work as usual.</p>
           </div>
-          <span class="menu-assistant-guard-chip is-limited">Currently unavailable</span>
+          <span class="menu-assistant-guard-chip is-limited">Smart Waiter unavailable</span>
         </div>
       `;
 

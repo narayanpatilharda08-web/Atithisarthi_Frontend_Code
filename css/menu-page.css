@@ -56,8 +56,13 @@ body.menu-page .section-sub {
   color: rgba(255, 255, 255, 0.74);
 }
 
+body.menu-page .navbar.scrolled .nav-link:not(.nav-cta, .active-link),
+body.menu-page .navbar.scrolled .nav-logo {
+  color: #fff;
+}
+
 body.menu-page .menu-tabs {
-  margin-bottom: 28px;
+  margin-bottom: 20px;
 }
 
 body.menu-page .menu-toolbar-sticky {
@@ -221,13 +226,13 @@ body.menu-page .menu-card-name,
 body.menu-page .menu-card h3,
 body.menu-page .menu-card h4,
 body.menu-page .menu-card strong,
-body.menu-page .qty-value {
+body.menu-page .menu-card .qty-value {
   color: #1a1a1a !important;
 }
 
 body.menu-page .menu-card-desc,
 body.menu-page .menu-card p,
-body.menu-page .menu-card span {
+body.menu-page .menu-card .menu-card-tags span {
   color: #5f5f5f;
 }
 
@@ -246,18 +251,18 @@ body.menu-page .menu-inline-tag {
   color: #5f4a1f !important;
 }
 
-body.menu-page .qty-control {
+body.menu-page .menu-card .qty-control {
   background: #f8f8f8 !important;
   border: 1px solid rgba(160, 120, 48, 0.18) !important;
 }
 
-body.menu-page .qty-btn {
+body.menu-page .menu-card .qty-btn {
   background: rgba(201, 168, 76, 0.16) !important;
   color: #1a1a1a !important;
 }
 
 body.menu-page .remove-mini-btn,
-body.menu-page .remove-item-btn {
+body.menu-page .menu-card .remove-item-btn {
   background: rgba(255, 80, 80, 0.1) !important;
   border: 1px solid rgba(255, 80, 80, 0.18) !important;
   color: #c0392b !important;
@@ -293,7 +298,43 @@ body.menu-page .floating-cart-btn {
 
 body.menu-page .menu-scroll-hint {
   margin-bottom: 14px;
-  color: rgba(255, 255, 255, 0.7);
+}
+body.menu-page .menu-add-btn {
+  justify-content: center;
+}
+body.menu-page .menu-card-badge {
+  align-self: flex-start;
+  right: auto;
+  max-width: calc(100% - 28px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+body.menu-page .menu-tag-area {
+  min-width: 0;
+}
+body.menu-page .menu-search-state {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 767px) {
+  body.menu-page .menu-search-scope {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    width: 100%;
+    border-radius: 26px;
+  }
+  body.menu-page .menu-scope-btn {
+    width: 100%;
+    min-height: 42px;
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  body.menu-page .menu-results-bar {
+    justify-content: space-between;
+  }
 }
 
 /* ===== MOTION OVERRIDES ===== */
@@ -400,18 +441,8 @@ body.menu-page .cart-drawer {
     padding: 12px;
   }
 
-  body.menu-page .menu-search-scope,
   body.menu-page .menu-scope-btn {
-    width: 100%;
-  }
-
-  body.menu-page .menu-scope-btn {
-    justify-content: center;
-  }
-
-  body.menu-page .floating-cart-btn {
-    right: max(16px, env(safe-area-inset-right));
-    bottom: max(18px, env(safe-area-inset-bottom));
+    padding-inline: 6px;
   }
 }
 

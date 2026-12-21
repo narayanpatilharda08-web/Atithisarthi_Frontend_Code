@@ -130,19 +130,19 @@
   </main>
 
   <dialog id="roomsGalleryDialog" class="public-room-gallery room-gallery" aria-labelledby="roomsGalleryTitle" aria-describedby="roomsGalleryCaption" aria-modal="true">
-    <header class="room-gallery__header">
+    <header class="public-room-gallery-head room-gallery__header">
       <div class="room-gallery__heading"><p class="section-eyebrow">Room Gallery</p><h3 id="roomsGalleryTitle">Room photos</h3></div>
-      <div class="room-gallery__header-actions"><span id="roomsGalleryCounter" class="room-gallery__counter" aria-live="polite">1 / 1</span><button id="roomsGalleryFullscreen" class="room-booking-close room-gallery__utility" type="button" aria-label="View gallery full screen"><i class="fas fa-expand" aria-hidden="true"></i></button><button id="roomsGalleryClose" class="room-booking-close room-gallery__close" type="button" aria-label="Close room gallery"><i class="fas fa-times" aria-hidden="true"></i></button></div>
+      <div class="public-room-gallery-head-actions room-gallery__header-actions"><span id="roomsGalleryCounter" class="room-gallery__counter" aria-live="polite">1 / 1</span><button id="roomsGalleryFullscreen" class="room-booking-close room-gallery__utility" type="button" aria-label="View gallery full screen"><i class="fas fa-expand" aria-hidden="true"></i></button><button id="roomsGalleryClose" class="room-booking-close room-gallery__close" type="button" aria-label="Close room gallery"><i class="fas fa-times" aria-hidden="true"></i></button></div>
     </header>
-    <div id="roomsGalleryStage" class="room-gallery__stage" aria-busy="true">
+    <div id="roomsGalleryStage" class="public-room-gallery-stage room-gallery__stage" aria-busy="true">
       <p id="roomsGalleryLoading" class="room-gallery__loading" role="status">Loading room photo…</p>
       <p id="roomsGalleryError" class="room-gallery__error" role="status" hidden>This room photo could not be loaded.</p>
       <button id="roomsGalleryPrevious" class="public-room-gallery-arrow room-gallery__nav room-gallery__nav--previous is-previous" type="button" aria-label="Previous room photo"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
       <img id="roomsGalleryImage" class="room-gallery__image" alt="" width="1600" height="900" decoding="async" fetchpriority="high" />
       <button id="roomsGalleryNext" class="public-room-gallery-arrow room-gallery__nav room-gallery__nav--next is-next" type="button" aria-label="Next room photo"><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
     </div>
-    <div class="room-gallery__meta"><p id="roomsGalleryCaption"></p></div>
-    <div id="roomsGalleryThumbnails" class="room-gallery__thumbnails" role="listbox" aria-label="Choose a room photo"></div>
+    <div class="public-room-gallery-meta room-gallery__meta"><p id="roomsGalleryCaption"></p></div>
+    <div id="roomsGalleryThumbnails" class="public-room-gallery-thumbnails room-gallery__thumbnails" role="listbox" aria-label="Choose a room photo"></div>
     <footer class="room-gallery__footer"><button id="roomsGalleryBook" class="btn btn-gold room-gallery__book" type="button">Book this room</button></footer>
   </dialog>
 
