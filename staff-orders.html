@@ -4854,6 +4854,10 @@ overflow-x: auto;
 scrollbar-width: thin;
 }
 
+.staff-orders-workspace .staff-orders-status-tab[hidden] {
+display: none;
+}
+
 .staff-orders-workspace .staff-orders-status-tab {
 display: inline-flex;
 flex: 0 0 auto;
@@ -11830,6 +11834,7 @@ Streamline operations, delight customers, and grow your business with confidence
           <button class="staff-orders-status-tab" type="button" data-staff-order-status-filter="cancelled" aria-pressed="false">Cancelled <span class="staff-orders-status-count" data-staff-order-status-count>0</span></button>
           <button class="staff-orders-status-tab" type="button" data-staff-order-status-filter="payment_pending" aria-pressed="false">Payment pending <span class="staff-orders-status-count" data-staff-order-status-count>0</span></button>
           <button class="staff-orders-status-tab" type="button" data-staff-order-status-filter="payment_failed" aria-pressed="false">Payment failed <span class="staff-orders-status-count" data-staff-order-status-count>0</span></button>
+          <button class="staff-orders-status-tab" type="button" data-staff-order-status-filter="paid_history" aria-pressed="false" hidden>Paid · Historical <span class="staff-orders-status-count" data-staff-order-status-count>0</span></button>
         </div>
 
         <details id="staffOrdersFiltersPanel" class="staff-orders-filter-panel">
@@ -11881,6 +11886,7 @@ Streamline operations, delight customers, and grow your business with confidence
                 <option value="cancelled">Cancelled only</option>
                 <option value="payment_pending">Payment pending only</option>
                 <option value="payment_failed">Payment failed only</option>
+                <option value="paid_history">Paid · Historical only</option>
               </select>
             </label>
             <button id="staffOrdersAttentionToggle" class="staff-btn secondary" type="button" aria-pressed="false">Needs Attention</button>

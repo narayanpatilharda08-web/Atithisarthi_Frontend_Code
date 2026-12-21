@@ -247,6 +247,41 @@ test("login audio respects the chosen property's setting including explicit opt-
   assert.equal(ctx.shouldUnlockStaffLoginAudio("b"),true);
 });
 
+test("room policy requests require access, coalesce and ignore late responses after a session change", async () => {
+  const start = source.indexOf("async function loadStaffRoomAdvancePolicySafely(");
+  const policy = source.slice(start, source.indexOf("async function saveStaffRoomAdvancePolicy(", start));
+  const reads = [], applied = [];
+  let token = "", allowed = false;
+  const status = { textContent: "" };
+  const state = { staffUser: {hotelSlug:"one"}, roomAdvancePolicyState:"idle" };
+  const ctx = {
+    STAFF_STATE: state, STAFF_API_BASE: "/api/staff", getStaffToken: () => token,
+    canStaffAccessView: view => allowed && view === "rooms", $: () => status,
+    staffFetchJson: () => new Promise((resolve, reject) => reads.push({resolve,reject})),
+    syncStaffRoomAdvanceFields() {}, fillStaffRoomAdvancePolicy: value => applied.push(value.version)
+  };
+  vm.runInNewContext(policy, ctx);
+  await ctx.loadStaffRoomAdvancePolicySafely();
+  token = "fixture";
+  await ctx.loadStaffRoomAdvancePolicySafely();
+  assert.equal(reads.length, 0);
+  allowed = true;
+  const first = ctx.loadStaffRoomAdvancePolicySafely();
+  await ctx.loadStaffRoomAdvancePolicySafely();
+  assert.equal(reads.length, 1);
+  state.staffUser = {hotelSlug:"two"};
+  state.roomAdvancePolicyState = "idle";
+  const second = ctx.loadStaffRoomAdvancePolicySafely();
+  reads[1].resolve({success:true, policy:{advanceMode:"optional",version:9}});
+  await second;
+  reads[0].resolve({success:true, policy:{advanceMode:"required",version:1}});
+  await first;
+  await ctx.loadStaffRoomAdvancePolicySafely();
+  assert.deepEqual(applied, [9]);
+  assert.equal(reads.length, 2);
+  assert.equal(state.roomAdvancePolicyState, "ready");
+});
+
 test("kitchen starts tickets and stream immediately, with no late summary on logout", async () => {
   let resolve;
   const events = [];

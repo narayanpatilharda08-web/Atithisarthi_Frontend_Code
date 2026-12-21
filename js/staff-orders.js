@@ -222,6 +222,7 @@ const STAFF_STATE = {
   supportRequestsLoaded: false,
   reservationsLoaded: false,
   roomsLoaded: false,
+  roomAdvancePolicyState: "idle",
   inquiriesLoaded: false,
   contactSubmissionsLoaded: false,
   testimonialsLoaded: false,
@@ -1797,6 +1798,15 @@ function resetStaffDashboardState() {
   STAFF_STATE.supportRequestsLoaded = false;
   STAFF_STATE.reservationsLoaded = false;
   STAFF_STATE.roomsLoaded = false;
+  STAFF_STATE.roomAdvancePolicyState = "idle";
+  fillStaffRoomAdvancePolicy();
+  const policySave = $("#staffRoomAdvancePolicySaveBtn");
+  if (policySave) {
+    policySave.disabled = false;
+    policySave.textContent = "Save Advance Policy";
+  }
+  const policyStatus = $("#staffRoomAdvancePolicyStatus");
+  if (policyStatus) policyStatus.textContent = "";
   STAFF_STATE.inquiriesLoaded = false;
   STAFF_STATE.contactSubmissionsLoaded = false;
   STAFF_STATE.testimonialsLoaded = false;
@@ -6243,6 +6253,7 @@ function renderStaffOrdersStatusNavigation() {
     const isActive = status === selectedStatus;
     const count = button.querySelector("[data-staff-order-status-count]");
 
+    if (status === "paid_history") button.hidden = !isActive && !counts[status];
     button.classList.toggle("is-active", isActive);
     button.setAttribute("aria-pressed", String(isActive));
     if (count) count.textContent = String(counts[status] || 0);
@@ -10480,7 +10491,7 @@ function syncStaffRoomNegotiatedRateFields({ clearDisabled = true } = {}) {
   });
 }
 
-let STAFF_ROOM_ADVANCE_POLICY = {
+const DEFAULT_STAFF_ROOM_ADVANCE_POLICY = {
   advanceMode: "optional",
   minimumType: "fixed",
   minimumValue: 0,
@@ -10493,6 +10504,7 @@ let STAFF_ROOM_ADVANCE_POLICY = {
   version: 1,
   schemaReady: false
 };
+let STAFF_ROOM_ADVANCE_POLICY = { ...DEFAULT_STAFF_ROOM_ADVANCE_POLICY };
 
 function syncStaffRoomAdvanceFields() {
   const option = $("#staffRoomAdvanceOptionInput")?.value || "no_advance";
@@ -10503,7 +10515,10 @@ function syncStaffRoomAdvanceFields() {
   const splitFields = [...document.querySelectorAll(".staff-room-advance-split")];
   const summary = $("#staffRoomAdvanceSummary");
   const advanceDisabled = STAFF_ROOM_ADVANCE_POLICY.advanceMode === "disabled";
-  const canUseAdvance = isStaffManagerSession() || (staffCan("advance") && STAFF_ROOM_ADVANCE_POLICY.allowStaffAdvance);
+  const policyReady = STAFF_STATE.roomAdvancePolicyState === "ready";
+  const canUseAdvance = policyReady && (isStaffManagerSession() || (staffCan("advance") && STAFF_ROOM_ADVANCE_POLICY.allowStaffAdvance));
+  const policyPanel = $("#staffRoomAdvancePolicyPanel");
+  if (policyPanel) policyPanel.disabled = !policyReady;
   if (advanceDisabled || !canUseAdvance) {
     const optionInput = $("#staffRoomAdvanceOptionInput");
     if (optionInput) {
@@ -10532,7 +10547,9 @@ function syncStaffRoomAdvanceFields() {
     if (!needsMethod) methodInput.value = "";
   }
   if (summary) {
-    summary.textContent = advanceDisabled
+    summary.textContent = !policyReady
+      ? (STAFF_STATE.roomAdvancePolicyState === "error" ? "Advance settings unavailable. Refresh Rooms to retry." : "Checking advance settings…")
+      : advanceDisabled
       ? "Advance payment is disabled for this hotel."
       : !canUseAdvance
         ? "Manager policy does not permit Staff to record an advance."
@@ -10592,7 +10609,7 @@ function applyStaffRoomAdvanceMethodPolicy() {
 }
 
 function fillStaffRoomAdvancePolicy(policy = {}) {
-  STAFF_ROOM_ADVANCE_POLICY = { ...STAFF_ROOM_ADVANCE_POLICY, ...policy };
+  STAFF_ROOM_ADVANCE_POLICY = { ...DEFAULT_STAFF_ROOM_ADVANCE_POLICY, ...policy };
   const valueMap = {
     staffRoomAdvancePolicyModeInput: STAFF_ROOM_ADVANCE_POLICY.advanceMode,
     staffRoomAdvancePolicyMinimumTypeInput: STAFF_ROOM_ADVANCE_POLICY.minimumType,
@@ -10621,16 +10638,26 @@ function fillStaffRoomAdvancePolicy(policy = {}) {
   syncStaffRoomAdvanceFields();
 }
 
-async function loadStaffRoomAdvancePolicy() {
-  const result = await staffFetchJson(`${STAFF_API_BASE}/room-booking/advance-policy`);
-  fillStaffRoomAdvancePolicy(result.policy || {});
-}
-
 async function loadStaffRoomAdvancePolicySafely() {
+  const session = STAFF_STATE.staffUser;
+  if (!session || !getStaffToken() || !canStaffAccessView("rooms", session) ||
+      !["idle", "error"].includes(STAFF_STATE.roomAdvancePolicyState)) return;
+  const status = $("#staffRoomAdvancePolicyStatus");
+  STAFF_STATE.roomAdvancePolicyState = "loading";
+  if (status) status.textContent = "Checking advance settings…";
+  syncStaffRoomAdvanceFields();
   try {
-    await loadStaffRoomAdvancePolicy();
+    const result = await staffFetchJson(`${STAFF_API_BASE}/room-booking/advance-policy`);
+    if (STAFF_STATE.staffUser !== session) return;
+    if (!result.success || !["disabled", "optional", "required"].includes(result.policy?.advanceMode)) {
+      throw new Error("Advance policy is unavailable.");
+    }
+    STAFF_STATE.roomAdvancePolicyState = "ready";
+    fillStaffRoomAdvancePolicy(result.policy);
+    if (status) status.textContent = "Automatic cancellation remains disabled.";
   } catch (error) {
-    const status = $("#staffRoomAdvancePolicyStatus");
+    if (STAFF_STATE.staffUser !== session) return;
+    STAFF_STATE.roomAdvancePolicyState = "error";
     if (status) {
       status.textContent =
         error.message || "Advance policy is unavailable.";
@@ -10640,7 +10667,8 @@ async function loadStaffRoomAdvancePolicySafely() {
 }
 
 async function saveStaffRoomAdvancePolicy() {
-  if (!isStaffManagerSession()) return;
+  const session = STAFF_STATE.staffUser;
+  if (!isStaffManagerSession() || STAFF_STATE.roomAdvancePolicyState !== "ready") return;
   const button = $("#staffRoomAdvancePolicySaveBtn");
   const status = $("#staffRoomAdvancePolicyStatus");
   const payload = {
@@ -10673,12 +10701,13 @@ async function saveStaffRoomAdvancePolicy() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
     });
+    if (STAFF_STATE.staffUser !== session) return;
     fillStaffRoomAdvancePolicy(result.policy || payload);
     if (status) status.textContent = "Advance policy saved. Automatic cancellation remains disabled.";
   } catch (error) {
-    if (status) status.textContent = error.message || "Failed to save advance policy.";
+    if (STAFF_STATE.staffUser === session && status) status.textContent = error.message || "Failed to save advance policy.";
   } finally {
-    if (button) {
+    if (button && STAFF_STATE.staffUser === session) {
       button.disabled = false;
       button.textContent = "Save Advance Policy";
     }
@@ -10698,7 +10727,9 @@ function resetStaffRoomBookingForm() {
   if (sourceInput) sourceInput.value = "staff";
   const advanceOptionInput = $("#staffRoomAdvanceOptionInput");
   if (advanceOptionInput) advanceOptionInput.value = "no_advance";
-  syncStaffRoomAdvanceFields();
+  // The owner policy fieldset is nested inside the booking form. Native reset
+  // also resets its checkboxes and select fields to their original HTML values.
+  fillStaffRoomAdvancePolicy(STAFF_ROOM_ADVANCE_POLICY);
   syncStaffRoomNegotiatedRateFields();
   renderStaffRoomBookingRoomOptions();
   setStaffRoomBookingStatus("");
@@ -10907,6 +10938,7 @@ async function handleStaffRoomBookingSubmit(event) {
     setStaffRoomBookingStatus(getStaffRoomBookingErrorMessage(error), true);
   } finally {
     setStaffFormDisabled(form, false);
+    syncStaffRoomAdvanceFields();
     if (submitButton) {
       submitButton.disabled = false;
     }
@@ -13303,8 +13335,10 @@ function openStaffView(view = "dashboard") {
     void loadStaffReservations();
   }
 
-  if (nextView === "rooms" && !STAFF_STATE.roomsLoaded) {
-    void loadStaffRooms();
+  if (nextView === "rooms") {
+    if (!STAFF_STATE.roomsLoaded) void loadStaffRooms();
+    // A workspace that started in Kitchen skips the initial Rooms requests.
+    void loadStaffRoomAdvancePolicySafely();
   }
 
   if (
@@ -16889,6 +16923,7 @@ function bindStaffOrderActions() {
   if (roomsRefreshButton) {
     roomsRefreshButton.addEventListener("click", () => {
       void loadStaffRooms();
+      void loadStaffRoomAdvancePolicySafely();
     });
   }
 
