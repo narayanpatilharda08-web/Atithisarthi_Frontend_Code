@@ -1195,7 +1195,7 @@
         ...(data ? {release:{...data,propertyId:String(tenant.propertyId),...(publish?{ownerApproved:true,commercialActivation:true}:{})}} : {})
       }, title+" · "+tenant.displayName+" / "+tenant.propertySlug);
       if (result) {
-        message(title+" saved for "+tenant.displayName+". "+(result.isPubliclyActive ? "Public website live." : tenant.legacyEnrolled?"Commercial access is off. The existing site is unchanged.":"Public access is off."));
+        message(C.releaseNotice(tenant,result,title,data?.action));
         await navigate(state.view);
       }
     },{note:tenant.displayName+" · "+tenant.propertySlug+" — "+help,submit:"Review change"});

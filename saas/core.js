@@ -112,7 +112,14 @@
     if (!Number.isSafeInteger(Number(amountMinor))) return "Amount unavailable";
     try { return new Intl.NumberFormat("en-IN", { style: "currency", currency: currencyCode }).format(Number(amountMinor) / 100); } catch { return `${amountMinor} minor units`; }
   }
-  const api = Object.freeze({ NAV, SENSITIVE, STEPS, privateDefaults, stepsFor, progressFor, unwrap, rows, statusTone, label, matches, staffLoginUrl, safeError, normalizedHost, integer, identity, currency, resourceValues });
+  function releaseNotice(tenant, result, title, action) {
+    const saved = action === "website" ? "Website saved" : action === "restore" ? "Previous website restored" : title + " saved";
+    const status = result.isPubliclyActive ? "Public website live." :
+      result.commercialActivation ? "Commercial approval is on. Guest access is paused." :
+      tenant.legacyEnrolled ? "Commercial access is off. The existing website remains available." : "Public access is off.";
+    return saved + " for " + tenant.displayName + ". " + status;
+  }
+  const api = Object.freeze({ NAV, SENSITIVE, STEPS, privateDefaults, stepsFor, progressFor, unwrap, rows, statusTone, label, matches, staffLoginUrl, safeError, normalizedHost, integer, identity, currency, resourceValues, releaseNotice });
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ServeSaas = api;
 }(typeof window !== "undefined" ? window : globalThis));

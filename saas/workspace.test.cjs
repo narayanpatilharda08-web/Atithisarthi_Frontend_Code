@@ -2,6 +2,17 @@
 const test = require("node:test"), assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path"), vm = require("node:vm"), crypto = require("node:crypto");
 const C = require("./core.js");
 
+test("legacy website edits and restores show the correct confirmation independently of commercial access",()=>{
+  const tenant={legacyEnrolled:true,displayName:"Fictional hotel"};
+  const paused={isPubliclyActive:false,commercialActivation:true};
+  assert.equal(C.releaseNotice(tenant,{},"Save website","website"),
+    "Website saved for Fictional hotel. Commercial access is off. The existing website remains available.");
+  assert.match(C.releaseNotice(tenant,{},"Restore previous website","restore"),/^Previous website restored for Fictional hotel\./);
+  assert.match(C.releaseNotice(tenant,paused,"Save website","website"),/Guest access is paused/);
+  assert.match(C.releaseNotice(tenant,{isPubliclyActive:true},"Save website","website"),/Public website live/);
+  assert.match(C.releaseNotice({legacyEnrolled:false,displayName:"Demo"},{},"Save website","website"),/Public access is off/);
+});
+
 test("restaurant onboarding excludes rooms and hotel-only excludes food setup", () => {
   const restaurant = C.stepsFor("restaurant").map(item => item.id), hotel = C.stepsFor("hotel").map(item => item.id), combined = C.stepsFor("hotel_restaurant").map(item => item.id);
   assert(!restaurant.includes("rooms")); assert(restaurant.includes("menu")); assert(!hotel.includes("menu")); assert(!hotel.includes("outlets")); assert(hotel.includes("rooms")); assert.equal(combined.length, 15); assert.deepEqual(C.stepsFor("unsupported"), []);
