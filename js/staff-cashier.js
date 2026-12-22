@@ -248,7 +248,7 @@
         ${d.stale?"<p class='cd-error'>Records changed after signing. Review and sign a new revision.</p>":""}
         ${metrics([["Received",money(r.gross)],["Refunds",money(r.refunds)],["Net receipts",money(r.total)]])}
         <section><h3>Expected by method</h3>${tenderGrid(r.net)}
-          <p>Outside POS shifts ${money(r.offShift)} · Unpaid orders ${money(r.unpaid)} · TEST net excluded ${money(r.test)}</p>
+          <p>Outside POS shifts ${money(r.offShift)} · Outstanding orders ${money(r.unpaid)}${r.unverified?` (includes ${money(r.unverified)} with missing payment status)`:""} · TEST net excluded ${money(r.test)}</p>
           <details><summary>Payment details · ${r.entries.length}</summary>
           ${r.entries.map(e=>`<p>${time(e.at)} · ${esc(e.source)} #${esc(e.id)} · ${esc(method[e.key])} <b>${money(e.value)}</b> ${esc(e.reference)}</p>`).join("")}</details>
         </section>

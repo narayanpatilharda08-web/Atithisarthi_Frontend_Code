@@ -78,7 +78,12 @@ const StaffReports = (() => {
     const f=type==="combined" ? report.food||{} : type==="food"?report:{};
     const r=type==="combined" ? report.rooms||{} : type==="rooms"?report:{};
     const s=report.summary||{}, a=f.summary||{}, b=r.summary||{};
-    const orders=f.register||[], stays=r.guestStays||[], credits=r.payments||{};
+    const orders=(f.register||[]).map(o=>o.paymentUnverified?{...o,payment:"Verify status"}:o);
+    const stays=r.guestStays||[], credits=r.payments||{};
+    const unknown=orders.filter(o=>o.paymentUnverified && o.due>0);
+    const verification=unknown.length?[["Included in food due • verify payment status",sum(unknown,"due")]]:[];
+    const returned=b.returnedAdvances?[["Excess payments returned • excluded from revenue deductions",b.returnedAdvances]]:[];
+    const dueNote=unknown.length?"Verify status means no payment status was recorded. Check the original receipt before collecting.":"";
     const receipt=o=>sum(o.payments?.byMethod||[],"revenue");
     const timeZone=p.timeZone||"Asia/Kolkata";
     const local=new Intl.DateTimeFormat("sv-SE",{timeZone});
@@ -95,14 +100,14 @@ const StaffReports = (() => {
       add("summary","Restaurant trading statement",statement("Sales and settlement",[
         ["Orders received",a.totalOrders,"Orders"],["Cancelled",a.cancelledOrders,"Orders"],
         ["Gross order value",a.grossRevenue],["Less refunds",a.refunds],["Net sales",a.netRevenue??a.totalRevenue],
-        ["Paid sales",a.paidRevenue],["Outstanding",a.unpaidAmount],["Room service included",a.roomServiceRevenue],
+        ["Paid sales",a.paidRevenue],["Outstanding",a.unpaidAmount],...verification,["Room service included",a.roomServiceRevenue],
         ["Discounts included",a.discounts],["Tax included",a.taxes],["Average order",a.averageOrderValue],
         ["Highest net order",a.highestOrderValue],["Net collections by payment date",receipt(f)]
       ]),method(f,"Food"),groups("Order sources",f.orderSources));
       add("daily","Daily sales",sales(f));
       add("orders","Order and bill register",section("Orders by creation date",[day,order,bill,source,status,label("payment","Payment"),gross,refund,net,due],orders,
         "A blank bill number means no bill number was recorded. Cancelled orders contribute zero sales."));
-      add("dues","Outstanding orders",section("Unpaid orders",[day,order,bill,source,col("table","Table"),status,due],orders.filter(o=>o.due>0)));
+      add("dues","Outstanding orders",section("Orders to review",[day,order,bill,source,col("table","Table"),status,label("payment","Payment"),due],orders.filter(o=>o.due>0),dueNote));
       add("tax","Tax and discount register",
         section("Recorded components",[col("label","Tax"),n("count","Entries",false),m("amount","Tax recorded")],f.taxSummary,"Uses the tax breakdown stored with each order."),
         section("Food tax and discounts",[day,order,bill,gross,discount,tax,refund,net],orders.filter(o=>o.status!=="cancelled"),taxNote));
@@ -132,7 +137,7 @@ const StaffReports = (() => {
         ["Bookings",b.totalBookings,"Bookings"],["Available room nights",b.availableRoomNights,"Nights"],
         ["Booked room nights",b.roomNightsSold,"Nights"],["Booked occupancy",b.occupancyRate,"%"],
         ["Average daily rate",b.adr],["Revenue per available room",b.revpar],["Average booking",b.averageBookingValue],
-        ["Gross stay revenue",b.grossRoomRevenue],["Less refunds",b.refunds],["Net room revenue",b.netRoomRevenue],
+        ["Gross stay revenue",b.grossRoomRevenue],["Less refunds",b.refunds],["Net room revenue",b.netRoomRevenue],...returned,
         ["Paid against stays",b.paidAmount],["Outstanding",b.unpaidAmount],["Advances included",b.advances],
         ["Discounts included",b.discounts],["Tax included",b.taxes],["Net collections by payment date",receipt(r)]
       ]),method(r,"Room"),statuses("Booking status",r.bookingStatuses,true));
@@ -149,7 +154,9 @@ const StaffReports = (() => {
       add("tax","Room tax and discounts",section("Allocated tax and discounts",[booking,room,checkIn,gross,tax,discount,refund,m("net","Net room")],stays.filter(x=>x.periodNights),taxNote));
       add("exceptions","Cancellations, no-shows and refunds",
         section("Cancellations and no-shows",[booking,room,guest,checkIn,checkOut,status,m("bookingTotal","Booking value")],stays.filter(x=>["cancelled","no_show"].includes(x.status))),
-        section("Refunds allocated to stays",[booking,room,guest,gross,refund,m("net","Net room")],stays.filter(x=>x.refund>0)));
+        section("Refunds allocated to stays",[booking,room,guest,gross,refund,m("net","Net room")],stays.filter(x=>x.refund>0)),
+        ...(returned.length?[section("Excess payments returned",[booking,room,checkIn,m("returnedAdvance","Returned")],
+          stays.filter(x=>x.returnedAdvance>0),"These returns offset receipts above the booking value. The cashbook shows the refund by payment date.")]:[]));
       add("rooms","Room and room type performance",
         section("Room performance",[room,col("roomType","Type"),n("bookings","Bookings"),n("nightsSold","Nights"),pct("occupancyRate","Booked %"),m("revenue","Gross"),m("averageRate","Rate",false)],r.roomPerformance),
         section("By room type",[col("roomType","Type"),n("totalRooms","Rooms"),n("bookings","Bookings"),n("nightsSold","Nights"),pct("occupancyRate","Booked %"),m("revenue","Gross"),m("adr","Gross ADR",false)],r.roomTypePerformance));
@@ -162,7 +169,7 @@ const StaffReports = (() => {
         ["Food sales",s.foodRevenue],["Room service included in food",s.roomServiceRevenue],
         ["Room revenue",s.roomRevenue],["Combined net revenue",s.combinedRevenue],
         ["Food orders",s.foodOrders,"Orders"],["Room bookings",s.roomBookings,"Bookings"],
-        ["Outstanding food",s.pendingFoodAmount],["Outstanding rooms",s.pendingRoomAmount],
+        ["Outstanding food",s.pendingFoodAmount],...verification,["Outstanding rooms",s.pendingRoomAmount],...returned,
         ["Net collections by payment date",receipt(f)+receipt(r)]
       ]),method(f,"Food"),method(r,"Room"));
       const mix = [
@@ -185,7 +192,7 @@ const StaffReports = (() => {
       if (r.dailyRooms!==null) add("daily","Daily revenue and receipts",section("Day book",[day,m("food","Food"),m("room","Rooms"),m("net","Revenue"),m("cashFood","Food receipts"),m("cashRoom","Room receipts"),m("received","Net receipts")],
         [...combined.values()].sort((x,y)=>x.date.localeCompare(y.date))));
       add("sources","Business sources",groups("Order sources",f.orderSources),groups("Booking channels",r.bookingSourceGroups,true),groups("Booking sources",r.bookingSources,true));
-      add("dues","Outstanding by department",section("Food due",[day,order,bill,source,due],orders.filter(o=>o.due>0)),
+      add("dues","Outstanding by department",section("Food due",[day,order,bill,source,label("payment","Payment"),due],orders.filter(o=>o.due>0),dueNote),
         section("Room due",[booking,room,checkOut,due],stays.filter(x=>x.due>0)));
     }
     add("collections","Collections and cashbook",...(hasFood?[method(f,"Food"),ledger(f,"Food")]:[]),...(hasRooms?[method(r,"Room"),ledger(r,"Rooms")]:[]));
