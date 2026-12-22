@@ -1,0 +1,133 @@
+/* The report is a printable document. Only its filters belong to the workspace. */
+#staffReportsPanel .report-choices, #staffReportsPanel .report-picker,
+#staffReportPaging:not([hidden]) {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  flex-wrap:wrap;
+  min-width:0;
+}
+#staffReportsPanel .report-picker { flex:1 1 330px; font-size:13px; font-weight:650; }
+#staffReportsPanel .report-picker .staff-select { flex:1 1 220px; min-width:0; width:100%; max-width:100%; }
+#staffReportsSummary:has([hidden]), #staffReportsPanel [hidden] { display:none; }
+#staffReportPaging { justify-content:center; font-size:13px; }
+#staffReportPaging .staff-btn { width:auto; }
+#staffReportsPanel #staffReportsContent.folio, .folio {
+  --ink:#282620;
+  --rule:#d9d3ca;
+  --tone:#81482e;
+  --tint:#f5efe7;
+  box-sizing:border-box;
+  background:white;
+  color:var(--ink);
+  border:1px solid var(--rule);
+  border-top:4px solid var(--tone);
+  padding:clamp(18px,3.2cqi,44px);
+  box-shadow:0 4px 15px #4f32130b;
+  border-radius:2px;
+  display:block;
+  min-width:0;
+  width:100%;
+  max-width:1160px;
+  margin-inline:auto;
+  font:14px/1.48 Arial,sans-serif;
+  font-variant-numeric:tabular-nums;
+  text-align:left;
+  overflow-wrap:anywhere;
+}
+.folio * { box-sizing:border-box; }
+.folio :is(p,h2,h4) { margin:0; letter-spacing:normal; color:inherit; }
+.folio .folio-head, .folio .folio-meta, .folio .folio-part h4, .folio .folio-sign {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  align-items:baseline;
+  gap:6px 16px;
+}
+.folio .folio-head { align-items:flex-end; border-bottom:3px double var(--ink); padding-bottom:15px; }
+.folio .folio-brand { color:var(--tone); font-size:14px; font-weight:bold; }
+.folio .folio-head h2 { font: bold clamp(23px,3cqi,32px)/1.12 Georgia,serif; margin-top:6px; }
+.folio .folio-date { text-align:right; }
+.folio .folio-date p { color:#695647; text-transform:uppercase; letter-spacing:1.1px; font-size:11px; }
+.folio .folio-date strong { display:block; margin-top:5px; font-size:14px; }
+.folio .folio-meta { font-size:12px; color:#625e58; margin-top:8px; }
+.folio .folio-warning { padding:9px 12px; margin-top:10px; background:#fff4dc; color:#73440c; border-left:3px solid #ab5f21; }
+.folio .folio-part { display:block; margin:25px 0 0; min-width:0; }
+.folio .folio-part h4 { font-size:16px; line-height:1.3; color:var(--ink); margin:0 0 8px; }
+.folio .folio-part small { font:normal 12px Arial,sans-serif; }
+.folio .folio-note { color:#645a50; font-size:12px; margin:0 0 10px; }
+.folio .folio-scroll { overflow-x:auto; max-width:100%; }
+.folio .folio-scroll:focus-visible { outline:2px solid var(--tone); outline-offset:2px; }
+.folio .folio-scroll table { border-collapse:collapse; width:100%; font-size:14px; background:white; line-height:1.4; }
+.folio table :is(th,td) { text-align:left; padding:9px 10px; font-size:inherit; border:0; border-bottom:1px solid var(--rule); vertical-align:top; overflow-wrap:normal; word-break:normal; }
+.folio table th { font-size:12px; font-weight:700; color:#544131; background:var(--tint); border-block:1px solid #bcae9c; }
+.folio table td:not(.figure) { max-width:32em; overflow-wrap:anywhere; }
+.folio .folio-pairs td:first-child { width:56%; }
+.folio table .figure { text-align:right; }
+.folio table td.figure { white-space:nowrap; }
+.folio table .folio-total { display:table-row-group; }
+.folio table .folio-total td { border-top:1.5px solid #685946; border-bottom:3px double #685946; background:#fbf8f4; font-weight:bold; }
+.folio .folio-empty { border-block:1px solid var(--rule); padding:10px 0; color:#675f55; }
+.folio .folio-end { border-top:1px solid #9f9789; margin-top:26px; padding-top:10px; color:#615a52; font-size:12px; }
+.folio .folio-sign { display:none; }
+.folio-print { margin:0; background:#eeeae4; }
+.folio-tools { padding:15px; text-align:center; }
+.folio-tools button { background:#80452d; color:white; font-weight:bold; border-radius:6px; padding:12px 20px; cursor:pointer; border:0; }
+.folio-print .folio-sign { display:flex; margin-top:55px; text-align:center; }
+.folio-sign span { width:26%; padding-top:5px; border-top:1px solid var(--rule); }
+
+@container (max-width: 740px) {
+  #staffReportsPanel .report-picker { gap:6px; }
+  #staffReportsPanel .report-picker span { flex-basis:100%; }
+  #staffReportsPanel .report-choices { gap:10px; }
+  #staffReportsPanel #staffReportsContent.folio { padding:16px 12px; }
+  #staffReportsPanel .folio-date { text-align:left; }
+  #staffReportsPanel .folio-meta { font-size:11px; }
+  #staffReportsPanel .folio-part { margin-top:19px; }
+  #staffReportsPanel .folio-scroll table { font-size:13px; }
+  #staffReportsPanel .folio-scroll :is(td,th) { padding:8px 5px; }
+  #staffReportsPanel .folio-pairs td:first-child { width:auto; }
+  #staffReportsPanel .folio-wide, #staffReportsPanel .folio-wide tbody, #staffReportsPanel .folio-wide tfoot { display:block; }
+  #staffReportsPanel .folio-wide thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  #staffReportsPanel .folio-wide tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); padding:6px 0; border-top:1px solid #b6ad9f; }
+  #staffReportsPanel .folio-wide tr td { text-align:left; padding:5px; white-space:normal; overflow-wrap:anywhere; border:0; max-width:none; }
+  #staffReportsPanel .folio-wide tr td::before { content:attr(data-label); display:block; font-size:11px; color:#64584d; }
+  #staffReportsPanel .folio-wide tr td:first-child { font-weight:bold; color:#80452d; }
+  #staffReportsPanel .folio-wide .folio-total td:empty { display:none; }
+  #staffReportsPanel .folio-wide .folio-total tr { background:var(--tint); border-bottom:3px double #685946; }
+  #staffReportsPanel .folio-wide .folio-total td:first-child { grid-column:1/-1; }
+  #staffReportsPanel .folio-wide .folio-total td:first-child::before { content:none; }
+  #staffReportsPanel #staffReportsPrintBtn { flex:1.4; padding-inline:6px; }
+}
+@container (max-width: 410px) {
+  #staffReportsPanel .folio-pairs :is(th,td):nth-child(2) { display:none; }
+  #staffReportsPanel .folio-pairs td:first-child::after { content:" · " attr(data-unit); font-size:11px; color:#64584d; }
+  #staffReportsPanel .folio-pairs td.figure { white-space:normal; overflow-wrap:anywhere; }
+  #staffReportPaging:not([hidden]) { gap:5px; }
+  #staffReportPaging .staff-btn { padding-inline:8px; }
+}
+@media print {
+  @page {
+    size:A4;
+    margin:14mm 12mm 15mm;
+    @bottom-left { content:"ServeHotels   /   Management report"; font:8pt Arial,sans-serif; color:#685946; }
+    @bottom-right { content:"Page " counter(page) " of " counter(pages); font:8pt Arial,sans-serif; color:#685946; }
+  }
+  .folio-tools { display:none; }
+  .folio-print, .folio-print .folio { background:white; padding:0; border:0; box-shadow:none; font-size:10pt; }
+  .folio-print .folio { print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+  .folio .folio-scroll { overflow:visible; }
+  .folio .folio-scroll table { font-size:9pt; line-height:1.25; }
+  .folio .folio-scroll table.folio-wide { font-size:8pt; table-layout:fixed; }
+  .folio table :is(th,td), .folio table td.figure { white-space:normal; overflow-wrap:anywhere; padding:3.5pt 3pt; font-size:inherit; }
+  .folio .folio-head h2 { font-size:21pt; }
+  .folio .folio-part { margin-top:11pt; }
+  .folio-print .folio-sign { margin-top:32pt; }
+  .folio-print .folio-end { margin-top:13pt; padding-top:6pt; }
+  .folio-print .folio-pairs :is(td,th) { padding-block:2.75pt; }
+  .folio-print .folio-part:has(.folio-mini) { break-inside:avoid; }
+  .folio .folio-part h4 { font-size:12pt; }
+  .folio .folio-part h4, .folio .folio-note, .folio thead { break-after:avoid; }
+  .folio thead { display:table-header-group; }
+  .folio tr, .folio-end, .folio-sign, .folio-head { break-inside:avoid; }
+}

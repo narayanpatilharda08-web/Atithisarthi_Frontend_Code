@@ -1914,6 +1914,8 @@ function resetStaffDashboardState() {
   STAFF_STATE.businessReport = null;
   STAFF_STATE.businessReportType = "food";
   STAFF_STATE.businessReportLoaded = false;
+  const picker=$("#staffReportRegister");
+  if (picker) { picker.replaceChildren(); delete picker.dataset.module; }
   STAFF_STATE.supportRequests = [];
   STAFF_STATE.reservations = [];
   STAFF_STATE.rooms = [];
@@ -1974,6 +1976,7 @@ function resetStaffDashboardState() {
   clearStaffOrdersOperationalSummary();
   clearStaffOrdersActionStatus();
   setStaffReportsLoading("Open this view to load hotel-scoped business reports.", false);
+  if (typeof clearRoomReport==="function") clearRoomReport();
   setStaffSectionLastUpdated("#staffDashboardLastUpdated", "Not refreshed yet");
   setStaffSectionLastUpdated("#staffReportsLastUpdated", "Reports not loaded yet");
   setStaffSectionLastUpdated("#staffRoomsLastUpdated", "Not refreshed yet");
@@ -5369,366 +5372,57 @@ function renderStaffReportsCenter() {
   });
 }
 
+let staffStatement = null;
 function setStaffReportsLoading(message = "Loading business reports...", isLoading = true) {
-  const summary = $("#staffReportsSummary");
-  const recommendations = $("#staffReportsRecommendations");
-  const content = $("#staffReportsContent");
-  const printButton = $("#staffReportsPrintBtn");
-  const csvButton = $("#staffReportsCsvBtn");
-  const excelButton = $("#staffReportsExcelBtn");
-
-  [printButton, csvButton, excelButton].forEach((button) => {
-    if (button) button.disabled = true;
-  });
-
-  if (summary) {
-    summary.hidden = true;
-    summary.innerHTML = "";
+  staffStatement=null;
+  for (const id of ["staffReportsPrintBtn","staffReportsCsvBtn","staffReportsExcelBtn","staffReportRegister"]) {
+    const el=$("#"+id);
+    if (el) el.disabled=true;
   }
-
-  if (recommendations) {
-    recommendations.hidden = true;
-    recommendations.innerHTML = "";
-  }
-
+  const panel=$("#staffReportsSummary");
+  if (panel) panel.hidden=true;
+  const content=$("#staffReportsContent");
   if (content) {
-    content.className = `staff-empty staff-section-stage${isLoading ? " is-loading" : ""}`;
-    content.textContent = message;
+    content.className="staff-empty staff-section-stage"+(isLoading?" is-loading":"");
+    content.textContent=message;
   }
 }
 
-function buildStaffReportsTable(title = "", rows = [], columns = []) {
-  const safeRows = Array.isArray(rows) ? rows : [];
-  const safeColumns = Array.isArray(columns) ? columns : [];
-
-  return `
-    <section class="staff-summary-card">
-      <p class="staff-summary-label">${escapeHTML(title)}</p>
-      ${
-        safeRows.length
-          ? `
-            <div style="overflow-x:auto;">
-              <table style="width:100%; border-collapse:collapse; min-width:560px;">
-                <thead>
-                  <tr>
-                    ${safeColumns.map((column) => `<th style="text-align:left; padding:10px; border-bottom:1px solid var(--staff-border); color:var(--staff-text-strong);">${escapeHTML(column.label)}</th>`).join("")}
-                  </tr>
-                </thead>
-                <tbody>
-                  ${safeRows
-                    .map((row) => `
-                      <tr>
-                        ${safeColumns
-                          .map((column) => `<td style="padding:10px; border-bottom:1px solid var(--staff-border);">${escapeHTML(column.format ? column.format(row) : row?.[column.key] || "")}</td>`)
-                          .join("")}
-                      </tr>
-                    `)
-                    .join("")}
-                </tbody>
-              </table>
-            </div>
-          `
-          : `<p class="staff-empty-copy">No report rows available for this period.</p>`
-      }
-    </section>
-  `;
-}
-
-function foodCollectionTable(report,build=buildStaffReportsTable) {
-  return build("Food collections by payment date · net of refunds", report?.payments?.byMethod || [], [
-    {label:"Method",key:"label"},
-    {label:"Entries",format:row=>String(row.orders || 0)},
-    {label:"Net collected",format:row=>formatMoney(row.revenue || 0)}
-  ]);
-}
-
-function renderStaffFoodBusinessReport(report = STAFF_STATE.businessReport) {
-  const summaryWrap = $("#staffReportsSummary");
-  const recommendationsWrap = $("#staffReportsRecommendations");
-  const content = $("#staffReportsContent");
-
-  if (!summaryWrap || !content) return;
-
-  if (!report || typeof report !== "object") {
-    setStaffReportsLoading("No business report data is available yet.", false);
-    return;
-  }
-
-  const printButton = $("#staffReportsPrintBtn");
-  const csvButton = $("#staffReportsCsvBtn");
-  const excelButton = $("#staffReportsExcelBtn");
-
-  const summary = report.summary || {};
-  const items = report.items || {};
-  const customers = report.customers || {};
-  const recommendations = Array.isArray(report.recommendations) ? report.recommendations : [];
-  const topItems = Array.isArray(items.topItems) ? items.topItems : [];
-  const lowItems = Array.isArray(items.lowItems) ? items.lowItems : [];
-  const topCustomers = Array.isArray(customers.topCustomers) ? customers.topCustomers : [];
-  const staffPerformance = Array.isArray(report.staffPerformance) ? report.staffPerformance : [];
-  const paymentStatuses = Array.isArray(report.payments?.byStatus) ? report.payments.byStatus : [];
-  const orderSources = Array.isArray(report.orderSources) ? report.orderSources : [];
-  const tables = Array.isArray(report.tables) ? report.tables : [];
-  const topCombos = Array.isArray(report.combos?.topCombos) ? report.combos.topCombos : [];
-
-  summaryWrap.hidden = false;
-  summaryWrap.innerHTML = [
-    buildStaffSummaryCard(
-      "Net food revenue",
-      formatMoney(summary.totalRevenue || 0),
-      `Gross ${formatMoney(summary.grossRevenue || summary.totalRevenue || 0)} - refunds ${formatMoney(summary.refunds || 0)}`
-    ),
-    buildStaffSummaryCard(
-      "Paid revenue",
-      formatMoney(summary.paidRevenue || 0),
-      `${summary.paidOrders || 0} paid / ${summary.unpaidOrders || 0} unpaid`
-    ),
-    buildStaffSummaryCard(
-      "Average order",
-      formatMoney(summary.averageOrderValue || 0),
-      `Highest order ${formatMoney(summary.highestOrderValue || 0)}`
-    ),
-    buildStaffSummaryCard(
-      "Tax and discounts",
-      formatMoney(summary.taxes || 0),
-      `${formatMoney(summary.discounts || 0)} discounts; ${customers.repeatCustomers || 0} repeat customers`
-    )
-  ].join("");
-
-  if (recommendationsWrap) {
-    recommendationsWrap.hidden = !recommendations.length;
-    recommendationsWrap.innerHTML = recommendations.length ? `
-      <section class="staff-summary-card">
-        <p class="staff-summary-label">Report Recommendations</p>
-        <ul class="staff-item-sales-list">
-          ${recommendations.map((item) => `<li class="staff-item-sales-row"><p class="staff-item-sales-copy">${escapeHTML(item)}</p></li>`).join("")}
-        </ul>
-      </section>
-    ` : "";
-  }
-
-  content.className = "staff-section-stage";
-  content.innerHTML = [
-    buildStaffReportsTable("Top-selling items", topItems, [
-      { label: "Item", key: "itemName" },
-      { label: "Qty", format: (row) => String(row.quantitySold || 0) },
-      { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) },
-      { label: "Orders", format: (row) => String(row.orderCount || 0) }
-    ]),
-    buildStaffReportsTable("Low-selling items", lowItems, [
-      { label: "Item", key: "itemName" },
-      { label: "Qty", format: (row) => String(row.quantitySold || 0) },
-      { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) },
-      { label: "Last ordered", format: (row) => row.lastOrderedAt ? formatOrderDate(row.lastOrderedAt) : "" }
-    ]),
-    buildStaffReportsTable("Top customers", topCustomers, [
-      { label: "Customer", key: "customerName" },
-      { label: "Phone", key: "phoneMasked" },
-      { label: "Orders", format: (row) => String(row.totalOrders || 0) },
-      { label: "Spend", format: (row) => formatMoney(row.totalSpend || 0) }
-    ]),
-    buildStaffReportsTable("Staff performance", staffPerformance, [
-      { label: "Staff", key: "staffName" },
-      { label: "Orders", format: (row) => String(row.ordersTaken || 0) },
-      { label: "Sales", format: (row) => formatMoney(row.totalSales || 0) },
-      { label: "Avg", format: (row) => formatMoney(row.averageOrderValue || 0) }
-    ]),
-    buildStaffReportsTable("Payment status", paymentStatuses, [
-      { label: "Status", key: "label" },
-      { label: "Orders", format: (row) => String(row.orders || 0) },
-      { label: "Amount", format: (row) => formatMoney(row.revenue || 0) }
-    ]),
-    foodCollectionTable(report),
-    buildStaffReportsTable("Order status", report.orderStatuses || [], [
-      { label: "Status", key: "label" },
-      { label: "Orders", format: (row) => String(row.orders || 0) },
-      { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) }
-    ]),
-    buildStaffReportsTable("Order sources", orderSources, [
-      { label: "Source", key: "label" },
-      { label: "Orders", format: (row) => String(row.orders || 0) },
-      { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) }
-    ]),
-    buildStaffReportsTable("Table activity", tables, [
-      { label: "Table", key: "label" },
-      { label: "Orders", format: (row) => String(row.orders || 0) },
-      { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) }
-    ]),
-    buildStaffReportsTable("Combo performance", topCombos, [
-      { label: "Combo", key: "itemName" },
-      { label: "Qty", format: (row) => String(row.quantitySold || 0) },
-      { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) },
-      { label: "Orders", format: (row) => String(row.orderCount || 0) }
-    ]),
-    buildStaffReportsTable("Cancellations", report.cancellations || [], [
-      { label: "Order", key: "orderId" },
-      { label: "Source", key: "source" },
-      { label: "Amount", format: (row) => formatMoney(row.amount || 0) },
-      { label: "Reason", key: "reason" }
-    ])
-  ].join("");
-
-  if (printButton) {
-    printButton.disabled = false;
-  }
-  if (csvButton) csvButton.disabled = false;
-  if (excelButton) excelButton.disabled = false;
-}
-
-function enableStaffReportExports() {
-  [$("#staffReportsPrintBtn"), $("#staffReportsCsvBtn"), $("#staffReportsExcelBtn")]
-    .forEach((button) => {
-      if (button) button.disabled = false;
-    });
-}
-
-function renderStaffRoomBusinessReport(report = STAFF_STATE.businessReport) {
-  const summaryWrap = $("#staffReportsSummary");
-  const recommendationsWrap = $("#staffReportsRecommendations");
-  const content = $("#staffReportsContent");
-  if (!summaryWrap || !content) return;
-
-  const summary = report?.summary || {};
-  const roomPerformance = Array.isArray(report?.roomPerformance) ? report.roomPerformance : [];
-  const roomTypePerformance = Array.isArray(report?.roomTypePerformance) ? report.roomTypePerformance : [];
-  const bookingStatuses = Array.isArray(report?.bookingStatuses) ? report.bookingStatuses : [];
-  const bookingSources = Array.isArray(report?.bookingSources) ? report.bookingSources : [];
-  const guestStays = Array.isArray(report?.guestStays) ? report.guestStays : [];
-
-  summaryWrap.hidden = false;
-  summaryWrap.innerHTML = [
-    buildStaffSummaryCard("Net room revenue", formatMoney(summary.netRoomRevenue || 0), `Gross ${formatMoney(summary.grossRoomRevenue || 0)} - refunds ${formatMoney(summary.refunds || 0)}`),
-    buildStaffSummaryCard("Occupancy", `${Number(summary.occupancyRate || 0).toFixed(1)}%`, `${summary.roomNightsSold || 0} sold / ${summary.availableRoomNights || 0} available room nights`),
-    buildStaffSummaryCard("ADR", formatMoney(summary.adr || 0), `${summary.totalBookings || 0} booking${Number(summary.totalBookings || 0) === 1 ? "" : "s"}`),
-    buildStaffSummaryCard("Pending room amount", formatMoney(summary.unpaidAmount || 0), `${summary.availableRooms || 0} sellable / ${summary.maintenanceRooms || 0} maintenance rooms`)
-  ].join("");
-
-  if (recommendationsWrap) {
-    recommendationsWrap.hidden = false;
-    recommendationsWrap.innerHTML = `
-      <section class="staff-summary-card">
-        <p class="staff-summary-label">Room report basis</p>
-        <ul class="staff-item-sales-list">
-          <li class="staff-item-sales-row"><p class="staff-item-sales-copy">${escapeHTML(report?.basis?.occupancyFormula || "Occupied room nights / available room nights x 100")}</p></li>
-          <li class="staff-item-sales-row"><p class="staff-item-sales-copy">${escapeHTML(report?.basis?.revenueRecognition || "Room values use overlapping stay nights.")}</p></li>
-          <li class="staff-item-sales-row"><p class="staff-item-sales-copy">${escapeHTML(report?.basis?.maintenanceBasis || "Maintenance uses current room state.")}</p></li>
-        </ul>
-      </section>`;
-  }
-
-  content.className = "staff-section-stage";
-  content.innerHTML = [
-    buildStaffReportsTable("Booking status", bookingStatuses, [
-      { label: "Status", key: "label" },
-      { label: "Bookings", format: (row) => String(row.orders || 0) },
-      { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) }
-    ]),
-    buildStaffReportsTable("Booking channel", report?.bookingSourceGroups || [], [
-      { label: "Channel", key: "label" },
-      { label: "Bookings", format: (row) => String(row.orders || 0) },
-      { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) }
-    ]),
-    buildStaffReportsTable("Booking source", bookingSources, [
-      { label: "Source", key: "label" },
-      { label: "Bookings", format: (row) => String(row.orders || 0) },
-      { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) }
-    ]),
-    buildStaffReportsTable("Room performance", roomPerformance, [
-      { label: "Room", key: "roomNumber" },
-      { label: "Type", key: "roomType" },
-      { label: "Nights", format: (row) => String(row.nightsSold || 0) },
-      { label: "Occupancy", format: (row) => `${Number(row.occupancyRate || 0).toFixed(1)}%` },
-      { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) },
-      { label: "ADR", format: (row) => formatMoney(row.averageRate || 0) }
-    ]),
-    buildStaffReportsTable("Room-type performance", roomTypePerformance, [
-      { label: "Room type", key: "roomType" },
-      { label: "Rooms", format: (row) => String(row.totalRooms || 0) },
-      { label: "Nights sold", format: (row) => String(row.nightsSold || 0) },
-      { label: "Occupancy", format: (row) => `${Number(row.occupancyRate || 0).toFixed(1)}%` },
-      { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) },
-      { label: "ADR", format: (row) => formatMoney(row.adr || 0) }
-    ]),
-    buildStaffReportsTable("Guest stays", guestStays, [
-      { label: "Guest", key: "guestName" },
-      { label: "Phone", key: "phoneMasked" },
-      { label: "Room", key: "roomNumber" },
-      { label: "Check-in", key: "checkInDate" },
-      { label: "Check-out", key: "checkOutDate" },
-      { label: "Status", key: "status" }
-    ])
-  ].join("");
-  enableStaffReportExports();
-}
-
-function renderStaffCombinedBusinessReport(report = STAFF_STATE.businessReport) {
-  const summaryWrap = $("#staffReportsSummary");
-  const recommendationsWrap = $("#staffReportsRecommendations");
-  const content = $("#staffReportsContent");
-  if (!summaryWrap || !content) return;
-  const summary = report?.summary || {};
-
-  summaryWrap.hidden = false;
-  summaryWrap.innerHTML = [
-    buildStaffSummaryCard("Combined revenue", formatMoney(summary.combinedRevenue || 0), "Food plus Room revenue"),
-    buildStaffSummaryCard("Food revenue", formatMoney(summary.foodRevenue || 0), `${summary.foodOrders || 0} food order${Number(summary.foodOrders || 0) === 1 ? "" : "s"}`),
-    buildStaffSummaryCard("Room revenue", formatMoney(summary.roomRevenue || 0), `${summary.roomBookings || 0} room booking${Number(summary.roomBookings || 0) === 1 ? "" : "s"}`),
-    buildStaffSummaryCard("Room Service", formatMoney(summary.roomServiceRevenue || 0), "Included once inside Food revenue")
-  ].join("");
-
-  if (recommendationsWrap) {
-    recommendationsWrap.hidden = false;
-    recommendationsWrap.innerHTML = `
-      <section class="staff-summary-card">
-        <p class="staff-summary-label">Verified accounting rules</p>
-        <ul class="staff-item-sales-list">
-          <li class="staff-item-sales-row"><p class="staff-item-sales-copy">${escapeHTML(report?.basis?.accountingRule || "Combined revenue = Food revenue + Room revenue.")}</p></li>
-          <li class="staff-item-sales-row"><p class="staff-item-sales-copy">${escapeHTML(report?.basis?.roomServiceTreatment || "Room Service is counted once.")}</p></li>
-          <li class="staff-item-sales-row"><p class="staff-item-sales-copy">${escapeHTML(report?.basis?.paymentRule || "Payment summaries remain separate.")}</p></li>
-        </ul>
-      </section>`;
-  }
-
-  content.className = "staff-section-stage";
-  content.innerHTML = [
-    foodCollectionTable(report?.food),
-    buildStaffReportsTable("Food order sources", report?.food?.orderSources || [], [
-      { label: "Source", key: "label" },
-      { label: "Orders", format: (row) => String(row.orders || 0) },
-      { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) }
-    ]),
-    buildStaffReportsTable("Room booking channels", report?.rooms?.bookingSourceGroups || [], [
-      { label: "Channel", key: "label" },
-      { label: "Bookings", format: (row) => String(row.orders || 0) },
-      { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) }
-    ]),
-    buildStaffReportsTable("Room booking sources", report?.rooms?.bookingSources || [], [
-      { label: "Source", key: "label" },
-      { label: "Bookings", format: (row) => String(row.orders || 0) },
-      { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) }
-    ]),
-    buildStaffReportsTable("Room performance", report?.rooms?.roomPerformance || [], [
-      { label: "Room", key: "roomNumber" },
-      { label: "Nights", format: (row) => String(row.nightsSold || 0) },
-      { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) },
-      { label: "ADR", format: (row) => formatMoney(row.averageRate || 0) }
-    ])
-  ].join("");
-  enableStaffReportExports();
+function showStaffStatement(reset=false) {
+  if (!staffStatement) return;
+  const chooser=$("#staffReportRegister"), {model}=staffStatement;
+  const selected=model.lists.find(s=>s.id===chooser.value)||model.lists[0];
+  const total=Math.max(1,...selected.sections.map(sec=>Math.ceil(sec.rows.length/StaffReports.pageSize)));
+  const page=reset ? 0 : Math.min(total-1,Math.max(0,staffStatement.page));
+  Object.assign(staffStatement,{selected,page});
+  $("#staffReportsContent").innerHTML=StaffReports.render(model,selected,page);
+  $("#staffReportPaging").hidden=total<=1;
+  $("#staffReportPage").textContent="Page "+(page+1)+" of "+total;
+  $("#staffReportPrev").disabled=page===0;
+  $("#staffReportNext").disabled=page+1>=total;
 }
 
 function renderStaffBusinessReport(report = STAFF_STATE.businessReport) {
   renderStaffReportsCenter();
-  const reportType = String(report?.reportType || STAFF_STATE.businessReportType || "food").trim();
-  if (reportType === "rooms") {
-    renderStaffRoomBusinessReport(report);
+  if (!report || !canStaffUseReportType(report.reportType)) {
+    setStaffReportsLoading("No report available for this selection.",false);
     return;
   }
-  if (reportType === "combined") {
-    renderStaffCombinedBusinessReport(report);
-    return;
+  const model=StaffReports.book(report);
+  const chooser=$("#staffReportRegister");
+  const previous=chooser.dataset.module===model.type ? chooser.value : "";
+  const index=staffStatement?.page || 0;
+  if (model.type!==chooser.dataset.module || chooser.length!==model.lists.length ||
+      model.lists.some((s,i)=>chooser.options[i].value!==s.id)) {
+    chooser.replaceChildren(...model.lists.map(s=>new Option(s.name,s.id)));
+    chooser.dataset.module=model.type;
+    chooser.value=model.lists.some(s=>s.id===previous)?previous:"summary";
   }
-  renderStaffFoodBusinessReport(report);
+  staffStatement={model,page:index,report};
+  $("#staffReportsSummary").hidden=false;
+  $("#staffReportsContent").className="folio";
+  showStaffStatement();
+  for (const id of ["staffReportsPrintBtn","staffReportsCsvBtn","staffReportsExcelBtn","staffReportRegister"]) $("#"+id).disabled=false;
 }
 
 function getStaffOrdersAttentionSummary(orders = []) {
@@ -7440,342 +7134,50 @@ function buildStaffBillPrintDocument(order = {}) {
 </html>`;
 }
 
-function buildStaffReportPrintRows(rows = [], columns = []) {
-  const safeRows = Array.isArray(rows) ? rows : [];
-  const safeColumns = Array.isArray(columns) ? columns : [];
-
-  if (!safeRows.length) {
-    return `<tr><td colspan="${Math.max(1, safeColumns.length)}">No data available.</td></tr>`;
+function currentStaffStatement() {
+  if (!staffStatement || staffStatement.report!==STAFF_STATE.businessReport ||
+      !staffCan("reports") || !canStaffUseReportType(staffStatement.model.type)) {
+    window.alert("Refresh the report before exporting.");
+    return null;
   }
-
-  return safeRows
-    .map((row) => `
-      <tr>
-        ${safeColumns
-          .map((column) => `<td>${escapeHTML(column.format ? column.format(row) : row?.[column.key] || "")}</td>`)
-          .join("")}
-      </tr>
-    `)
-    .join("");
-}
-
-function buildStaffReportPrintTable(title = "", rows = [], columns = []) {
-  return `
-    <section class="report-section">
-      <h2>${escapeHTML(title)}</h2>
-      <table>
-        <thead>
-          <tr>${columns.map((column) => `<th>${escapeHTML(column.label)}</th>`).join("")}</tr>
-        </thead>
-        <tbody>${buildStaffReportPrintRows(rows, columns)}</tbody>
-      </table>
-    </section>
-  `;
-}
-
-function buildStaffModuleReportPrintDocument(report = {}) {
-  const reportType = report.reportType === "rooms" ? "Room" : "Combined";
-  const summary = report.summary || {};
-  const period = report.period || {};
-  const summaryRows = Object.entries(summary).map(([metric, value]) => ({ metric, value }));
-  const tables = report.reportType === "rooms"
-    ? [
-        buildStaffReportPrintTable("Summary", summaryRows, [
-          { label: "Metric", key: "metric" },
-          { label: "Value", key: "value" }
-        ]),
-        buildStaffReportPrintTable("Booking status", report.bookingStatuses || [], [
-          { label: "Status", key: "label" },
-          { label: "Bookings", key: "orders" },
-          { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) }
-        ]),
-        buildStaffReportPrintTable("Room performance", report.roomPerformance || [], [
-          { label: "Room", key: "roomNumber" },
-          { label: "Type", key: "roomType" },
-          { label: "Nights", key: "nightsSold" },
-          { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) },
-          { label: "ADR", format: (row) => formatMoney(row.averageRate || 0) }
-        ])
-      ]
-    : [
-        buildStaffReportPrintTable("Summary", summaryRows, [
-          { label: "Metric", key: "metric" },
-          { label: "Value", key: "value" }
-        ]),
-        foodCollectionTable(report.food,buildStaffReportPrintTable),
-        buildStaffReportPrintTable("Food order sources", report.food?.orderSources || [], [
-          { label: "Source", key: "label" },
-          { label: "Orders", key: "orders" },
-          { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) }
-        ]),
-        buildStaffReportPrintTable("Room booking sources", report.rooms?.bookingSources || [], [
-          { label: "Source", key: "label" },
-          { label: "Bookings", key: "orders" },
-          { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) }
-        ])
-      ];
-
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHTML(reportType)} Reports</title><style>@page{size:A4;margin:16mm}body{font-family:Arial,sans-serif;color:#151515}.actions{text-align:right}button{padding:10px 14px;background:#111;color:#fff;border:0;border-radius:8px}header{border-bottom:2px solid #111;margin-bottom:18px;padding-bottom:12px}table{width:100%;border-collapse:collapse;margin:8px 0 20px}th,td{border:1px solid #ccc;padding:7px;text-align:left;font-size:12px}th{background:#f3f3f3}.report-section{break-inside:avoid}@media print{.actions{display:none}}</style></head><body><div class="actions"><button onclick="window.print()">Print / Save PDF</button></div><header><h1>${escapeHTML(report.hotelName || report.hotelSlug || "Hotel")} - ${escapeHTML(reportType)} Reports</h1><p>${escapeHTML(period.label || "Business report")}</p><p>${escapeHTML(report.basis?.accountingRule || report.basis?.occupancyFormula || "Hotel-scoped report")}</p></header>${tables.join("")}<footer>Hotel-scoped owner report.</footer></body></html>`;
+  return staffStatement;
 }
 
 function buildStaffReportPrintDocument(report = STAFF_STATE.businessReport) {
-  if (report?.reportType === "rooms" || report?.reportType === "combined") {
-    return buildStaffModuleReportPrintDocument(report);
-  }
-  const summary = report?.summary || {};
-  const items = report?.items || {};
-  const customers = report?.customers || {};
-  const period = report?.period || {};
-  const recommendations = Array.isArray(report?.recommendations) ? report.recommendations : [];
-  const generatedLabel = period.generatedAt ? formatOrderDate(period.generatedAt) : formatOrderDate(new Date().toISOString());
-  const periodLabel = period.label || "Business report";
-  const title = `${report?.hotelName || "Hotel"} - ${periodLabel} Report`;
+  if (!staffStatement || report!==staffStatement.report) return "";
+  return StaffReports.printDocument(staffStatement.model,staffStatement.selected,$("#staffReportStyle").href);
+}
 
-  return `<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>${escapeHTML(title)}</title>
-  <style>
-    @page { size: A4; margin: 16mm; }
-    body { margin: 0; font-family: Arial, sans-serif; color: #151515; background: #fff; }
-    .report { max-width: 980px; margin: 0 auto; }
-    .actions { display: flex; justify-content: flex-end; margin: 0 0 18px; }
-    button { border: 0; border-radius: 8px; background: #111; color: #fff; padding: 10px 14px; cursor: pointer; }
-    .report-header { display: flex; justify-content: space-between; gap: 18px; border-bottom: 2px solid #111; padding-bottom: 16px; margin-bottom: 18px; }
-    h1, h2, h3, p { margin: 0; }
-    h1 { font-size: 24px; line-height: 1.2; }
-    h2 { font-size: 16px; margin: 0 0 10px; }
-    .muted { color: #555; font-size: 12px; line-height: 1.55; }
-    .summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 18px 0; }
-    .summary-card { border: 1px solid #ddd; border-radius: 10px; padding: 12px; }
-    .summary-card span { display: block; color: #555; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
-    .summary-card strong { display: block; margin-top: 7px; font-size: 18px; }
-    .report-section { break-inside: avoid; margin-top: 20px; }
-    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-    th, td { border: 1px solid #d6d6d6; padding: 7px; text-align: left; font-size: 12px; vertical-align: top; }
-    th { background: #f3f3f3; font-weight: 700; }
-    ul { margin: 8px 0 0; padding-left: 18px; }
-    li { margin: 5px 0; font-size: 12px; line-height: 1.45; }
-    footer { margin-top: 24px; padding-top: 12px; border-top: 1px solid #ddd; color: #666; font-size: 11px; text-align: center; }
-    @media print {
-      .actions { display: none; }
-      .report { max-width: none; }
-    }
-  </style>
-</head>
-<body>
-  <main class="report">
-    <div class="actions">
-      <button type="button" onclick="window.print()">Print / Save PDF</button>
-    </div>
-    <header class="report-header">
-      <div>
-        <h1>${escapeHTML(report?.hotelName || "Hotel")}</h1>
-        <p class="muted">${escapeHTML(periodLabel)} business report</p>
-      </div>
-      <div class="muted">
-        <p>Generated: ${escapeHTML(generatedLabel)}</p>
-        <p>Range: ${escapeHTML(period.range || "")}</p>
-        ${period.from ? `<p>From: ${escapeHTML(formatOrderDate(period.from))}</p>` : ""}
-        ${period.to ? `<p>To: ${escapeHTML(formatOrderDate(period.to))}</p>` : ""}
-      </div>
-    </header>
-
-    <section class="summary-grid">
-      <article class="summary-card"><span>Total Revenue</span><strong>${escapeHTML(formatMoney(summary.totalRevenue || 0))}</strong></article>
-      <article class="summary-card"><span>Total Orders</span><strong>${escapeHTML(String(summary.totalOrders || 0))}</strong></article>
-      <article class="summary-card"><span>Paid Revenue</span><strong>${escapeHTML(formatMoney(summary.paidRevenue || 0))}</strong></article>
-      <article class="summary-card"><span>Pending Amount</span><strong>${escapeHTML(formatMoney(summary.unpaidAmount || 0))}</strong></article>
-    </section>
-
-    <section class="report-section">
-      <h2>Recommendations</h2>
-      <ul>${recommendations.map((item) => `<li>${escapeHTML(item)}</li>`).join("")}</ul>
-    </section>
-
-    ${buildStaffReportPrintTable("Top-selling items", items.topItems || [], [
-      { label: "Item", key: "itemName" },
-      { label: "Qty", format: (row) => String(row.quantitySold || 0) },
-      { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) },
-      { label: "Orders", format: (row) => String(row.orderCount || 0) }
-    ])}
-    ${buildStaffReportPrintTable("Low-selling items", items.lowItems || [], [
-      { label: "Item", key: "itemName" },
-      { label: "Qty", format: (row) => String(row.quantitySold || 0) },
-      { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) },
-      { label: "Last ordered", format: (row) => row.lastOrderedAt ? formatOrderDate(row.lastOrderedAt) : "" }
-    ])}
-    ${buildStaffReportPrintTable("Top customers", customers.topCustomers || [], [
-      { label: "Customer", key: "customerName" },
-      { label: "Phone", key: "phoneMasked" },
-      { label: "Orders", format: (row) => String(row.totalOrders || 0) },
-      { label: "Spend", format: (row) => formatMoney(row.totalSpend || 0) }
-    ])}
-    ${buildStaffReportPrintTable("Staff performance", report?.staffPerformance || [], [
-      { label: "Staff", key: "staffName" },
-      { label: "Orders", format: (row) => String(row.ordersTaken || 0) },
-      { label: "Sales", format: (row) => formatMoney(row.totalSales || 0) },
-      { label: "Average", format: (row) => formatMoney(row.averageOrderValue || 0) }
-    ])}
-    ${foodCollectionTable(report,buildStaffReportPrintTable)}
-    ${buildStaffReportPrintTable("Payment status", report?.payments?.byStatus || [], [
-      { label: "Status", key: "label" },
-      { label: "Orders", format: (row) => String(row.orders || 0) },
-      { label: "Amount", format: (row) => formatMoney(row.revenue || 0) }
-    ])}
-    ${buildStaffReportPrintTable("Order sources", report?.orderSources || [], [
-      { label: "Source", key: "label" },
-      { label: "Orders", format: (row) => String(row.orders || 0) },
-      { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) }
-    ])}
-    ${buildStaffReportPrintTable("Table activity", report?.tables || [], [
-      { label: "Table", key: "label" },
-      { label: "Orders", format: (row) => String(row.orders || 0) },
-      { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) }
-    ])}
-    ${buildStaffReportPrintTable("Combo performance", report?.combos?.topCombos || [], [
-      { label: "Combo", key: "itemName" },
-      { label: "Qty", format: (row) => String(row.quantitySold || 0) },
-      { label: "Revenue", format: (row) => formatMoney(row.revenue || 0) },
-      { label: "Orders", format: (row) => String(row.orderCount || 0) }
-    ])}
-    <footer>Generated by Restaurants Management platform. Hotel-scoped owner report.</footer>
-  </main>
-</body>
-</html>`;
+function printStaffStatement(html) {
+  const win=window.open("","_blank","width=960,height=1000");
+  if (!win) return window.alert("Allow popups to open the print preview.");
+  win.opener=null;
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
+  win.document.getElementById("printStatement").addEventListener("click",()=>win.print());
+  win.focus();
 }
 
 function openStaffBusinessReportPrint() {
-  if (!STAFF_STATE.businessReport) {
-    window.alert("Load a report before exporting.");
-    return;
-  }
-
-  const printWindow = window.open("", "_blank", "width=900,height=1000");
-
-  if (!printWindow) {
-    window.alert("Please allow popups to open the report export view.");
-    return;
-  }
-
-  printWindow.document.open();
-  printWindow.document.write(buildStaffReportPrintDocument(STAFF_STATE.businessReport));
-  printWindow.document.close();
-  printWindow.focus();
+  if (currentStaffStatement()) printStaffStatement(buildStaffReportPrintDocument());
 }
 
-function getStaffReportExportSections(report = STAFF_STATE.businessReport) {
-  if (!report || typeof report !== "object") return [];
-  const summaryRows = Object.entries(report.summary || {}).map(([metric, value]) => ({ metric, value }));
-
-  if (report.reportType === "rooms") {
-    return [
-      { title: "Summary", rows: summaryRows },
-      { title: "Booking Status", rows: report.bookingStatuses || [] },
-      { title: "Booking Sources", rows: report.bookingSources || [] },
-      { title: "Room Performance", rows: report.roomPerformance || [] },
-      { title: "Room Type Performance", rows: report.roomTypePerformance || [] },
-      { title: "Guest Stays", rows: report.guestStays || [] },
-      { title: "Payments", rows: report.payments?.byMethod || [] },
-      { title: "Maintenance", rows: report.maintenance || [] }
-    ];
-  }
-
-  if (report.reportType === "combined") {
-    return [
-      { title: "Summary", rows: summaryRows },
-      { title: "Food collections by payment date", rows: report.food?.payments?.byMethod || [] },
-      { title: "Food Sources", rows: report.food?.orderSources || [] },
-      { title: "Room Sources", rows: report.rooms?.bookingSources || [] },
-      { title: "Room Performance", rows: report.rooms?.roomPerformance || [] }
-    ];
-  }
-
-  return [
-    { title: "Summary", rows: summaryRows },
-    { title: "Order Status", rows: report.orderStatuses || [] },
-    { title: "Order Sources", rows: report.orderSources || [] },
-    { title: "Top Items", rows: report.items?.topItems || [] },
-    { title: "Low Items", rows: report.items?.lowItems || [] },
-    { title: "Customers", rows: report.customers?.topCustomers || [] },
-    { title: "Staff Performance", rows: report.staffPerformance || [] },
-    { title: "Food collections by payment date", rows: report.payments?.byMethod || [] },
-    { title: "Tables", rows: report.tables || [] },
-    { title: "Cancellations", rows: report.cancellations || [] },
-    { title: "Combos", rows: report.combos?.topCombos || [] }
-  ];
-}
-
-function getStaffSpreadsheetCellValue(value) {
-  const text = value === null || value === undefined
-    ? ""
-    : typeof value === "object"
-      ? JSON.stringify(value)
-      : String(value);
-  // Excel-compatible exports must neutralize formulas even when an attacker
-  // prefixes the trigger with spaces, tabs, or line breaks.
-  return /^[\s\u0000-\u001f]*[=+\-@]/.test(text) ? `'${text}` : text;
-}
-
-function buildStaffReportCsv(report = STAFF_STATE.businessReport) {
-  const lines = [
-    ["Hotel", report?.hotelName || report?.hotelSlug || ""],
-    ["Report Type", report?.reportType || "food"],
-    ["Period", report?.period?.label || ""],
-    []
-  ];
-
-  getStaffReportExportSections(report).forEach((section) => {
-    const rows = Array.isArray(section.rows) ? section.rows : [];
-    const headers = [...new Set(rows.flatMap((row) => Object.keys(row || {})))];
-    lines.push([section.title]);
-    if (headers.length) {
-      lines.push(headers);
-      rows.forEach((row) => lines.push(headers.map((header) => row?.[header])));
-    } else {
-      lines.push(["No data"]);
-    }
-    lines.push([]);
-  });
-
-  return lines.map((row) => row.map((value) => {
-    const safeValue = getStaffSpreadsheetCellValue(value).replace(/"/g, '""');
-    return `"${safeValue}"`;
-  }).join(",")).join("\r\n");
-}
-
-function buildStaffReportExcelHtml(report = STAFF_STATE.businessReport) {
-  const sections = getStaffReportExportSections(report).map((section) => {
-    const rows = Array.isArray(section.rows) ? section.rows : [];
-    const headers = [...new Set(rows.flatMap((row) => Object.keys(row || {})))];
-    return `<h2>${escapeHTML(section.title)}</h2><table border="1"><thead><tr>${headers.map((header) => `<th>${escapeHTML(header)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${headers.map((header) => `<td>${escapeHTML(getStaffSpreadsheetCellValue(row?.[header]))}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
-  }).join("");
-  return `<!doctype html><html><head><meta charset="utf-8"></head><body><h1>${escapeHTML(report?.hotelName || report?.hotelSlug || "Hotel")}</h1><p>${escapeHTML(report?.period?.label || "")}</p>${sections}</body></html>`;
-}
-
-function downloadStaffBusinessReport(format = "csv") {
-  const report = STAFF_STATE.businessReport;
-  if (!report) {
-    window.alert("Load a report before exporting.");
-    return;
-  }
-
-  const hotelPart = String(report.hotelSlug || report.hotelName || "hotel").replace(/[^a-z0-9_-]+/gi, "-").replace(/^-+|-+$/g, "").toLowerCase() || "hotel";
-  const typePart = String(report.reportType || "food").replace(/[^a-z0-9_-]+/gi, "-");
-  const isExcel = format === "excel";
-  const content = isExcel ? buildStaffReportExcelHtml(report) : buildStaffReportCsv(report);
-  const blob = new Blob([isExcel ? content : `\uFEFF${content}`], {
-    type: isExcel ? "application/vnd.ms-excel;charset=utf-8" : "text/csv;charset=utf-8"
-  });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${hotelPart}-${typePart}-report.${isExcel ? "xls" : "csv"}`;
+function downloadStaffBusinessReport(format="csv") {
+  const statement=currentStaffStatement();
+  if (!statement) return;
+  const {model,selected,report}=statement;
+  const excel=format==="excel";
+  const blob=excel?StaffReports.workbook(model,selected):
+    new Blob(["\uFEFF",StaffReports.csv(model,selected)],{type:"text/csv;charset=utf-8"});
+  const link=document.createElement("a");
+  link.href=URL.createObjectURL(blob);
+  const file=[report.hotelSlug||model.property,model.type,selected.id,model.range].join("-").toLowerCase();
+  link.download=file.replace(/[^a-z0-9_-]+/g,"-")+(excel?".xlsx":".csv");
   document.body.appendChild(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
 }
 
 async function loadStaffFoodOrderBill(orderId = "") {
@@ -14938,6 +14340,7 @@ async function loadStaffBusinessReport({ silent = false } = {}) {
     const params = getStaffBusinessReportQueryParams();
     const result = await staffFetchJson(`${STAFF_API_BASE}/reports/business?${params.toString()}`);
     if (session !== STAFF_STATE.staffUser || request !== staffReportRequest) return;
+    if (!result.report || result.report.reportType!==params.get("type")) throw new Error("Report selection changed. Please refresh.");
     staffAppliedReportQuery = params.toString();
     if (silent && STAFF_STATE.businessReportLoaded && JSON.stringify(STAFF_STATE.businessReport) === JSON.stringify(result.report)) {
       setStaffSectionLastUpdated("#staffReportsLastUpdated", getStaffLastUpdatedLabel());
@@ -15009,9 +14412,9 @@ function setDefaultStaffReportFilterValues() {
   const monthInput = $("#staffReportsMonthInput");
   const fromInput = $("#staffReportsFromDateInput");
   const toInput = $("#staffReportsToDateInput");
-  const today = new Date();
-  const todayText = today.toISOString().slice(0, 10);
-  const monthText = today.toISOString().slice(0, 7);
+  const todayText = new Intl.DateTimeFormat("sv-SE",{timeZone:STAFF_STATE.businessReport?.period?.timeZone||"Asia/Kolkata"}).format(new Date());
+  const today = new Date(todayText+"T00:00:00Z");
+  const monthText = todayText.slice(0,7);
 
   if (monthInput && !monthInput.value) {
     monthInput.value = monthText;
@@ -15023,7 +14426,7 @@ function setDefaultStaffReportFilterValues() {
 
   if (fromInput && !fromInput.value) {
     const weekAgo = new Date(today);
-    weekAgo.setDate(today.getDate() - 6);
+    weekAgo.setUTCDate(today.getUTCDate() - 6);
     fromInput.value = weekAgo.toISOString().slice(0, 10);
   }
 }
@@ -16658,6 +16061,14 @@ function bindStaffOrderActions() {
     });
   }
 
+  $("#staffReportRegister")?.addEventListener("change",()=>showStaffStatement(true));
+  for (const [id,step] of [["staffReportPrev",-1],["staffReportNext",1]]) {
+    $("#"+id)?.addEventListener("click",()=>{
+      if (!staffStatement) return;
+      staffStatement.page+=step;
+      showStaffStatement();
+    });
+  }
   if (reportsRefreshButton) {
     reportsRefreshButton.addEventListener("click", () => {
       void loadStaffBusinessReport();

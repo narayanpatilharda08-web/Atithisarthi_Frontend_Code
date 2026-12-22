@@ -771,9 +771,9 @@ test("Report layout respects module visibility and restores the date controls",a
     reportType:type,summary:{},recommendations:[],period:{label:"Today"}
   })});
   await page.click('.staff-view-tab[data-staff-view=reports]');
-  await page.waitForSelector("#staffReportsSummary .staff-summary-card");
+  await page.waitForSelector("#staffReportsContent .folio-head");
   assert(await page.isHidden('[data-staff-report-type="combined"]'));
-  assert(await page.isHidden("#staffReportsRecommendations"));
+  assert.equal(await page.locator("#staffReportsContent .staff-summary-card").count(),0);
   await page.selectOption("#staffReportsRangeInput","custom");
   await page.waitForSelector("#staffReportsFromDateInput");
   await checkDashboardControls(page,"#staffReportsPanel");
@@ -783,10 +783,11 @@ test("Report layout respects module visibility and restores the date controls",a
   await page.selectOption("#staffReportsRangeInput","today");
   await page.click('[data-staff-report-type="rooms"]');
   await page.waitForSelector('[data-staff-report-type="rooms"][aria-pressed=true]');
-  await page.waitForSelector("#staffReportsRecommendations");
+  await page.waitForSelector("#staffReportRegister[data-module=rooms]");
+  assert(await page.isVisible("#staffReportsContent .folio-end"));
   await page.click('[data-staff-report-type="food"]');
-  await page.waitForSelector("#staffReportsSummary .staff-summary-card");
-  await page.waitForSelector("#staffReportsRecommendations",{state:"hidden"});
+  await page.waitForSelector("#staffReportsContent .folio-head");
+  await page.waitForSelector("#staffReportRegister[data-module=food]");
 });
 
 test("Kitchen keeps stage selection, clear, refresh and ticket actions accessible",async t => {
@@ -832,4 +833,127 @@ test("food and combined report tables and CSV export actual net split entries",a
     assert.match(csv,/UPI[^\n]*60\.25/);
     await download.delete();
   }
+});
+
+test("statements switch locally, paginate, and export every row to A4, XLSX and safe CSV",async t=>{
+  const out=process.env.REPORT_QA_DIR;
+  if(out) fs.mkdirSync(out,{recursive:true});
+  const period={label:"December",range:"month",from:"2026-12-01",to:"2026-12-04",generatedAt:"2026-12-03T14:10:00Z",timeZone:"Asia/Kolkata"};
+  const base={hotelName:"Lakeview Inn • Sample",hotelSlug:"lakeview-sample",period};
+  const register=Array.from({length:64},(_,i)=>({date:"2026-12-0"+(1+i%3),orderId:String(801+i),bill:"F-2026-"+(401+i),
+    table:"T"+(i%5+1),source:["QR","Staff-assisted","Room Service","Website"][i%4],status:"completed",
+    payment:i<60?"paid":"unpaid",gross:315,discount:0,tax:15,refund:i===0?15:0,net:i===0?300:315,paid:i<60?i===0?300:315:0,due:i<60?0:315}));
+  const dailySales=[0,1,2].map(i=>({date:register[i].date,orders:i?21:22,cancelled:0,gross:i?6615:6930,
+    tax:i?315:330,discount:0,refund:i?0:15,net:i?6615:6915,paid:6295-(i===0?10:-5),due:i===0?630:315}));
+  const method=[{label:"Cash",orders:20,revenue:6300},{label:"UPI",orders:41,revenue:12585}];
+  const food={...base,reportType:"food",summary:{totalOrders:64,cancelledOrders:0,grossRevenue:20160,refunds:15,netRevenue:20145,
+    paidRevenue:18885,unpaidAmount:1260,roomServiceRevenue:5040,taxes:960,discounts:0,averageOrderValue:314.77,highestOrderValue:315},
+    dailySales,register,payments:{byMethod:method,daily:dailySales.map(x=>({...x,receipts:6300,refunds:x.refund,cash:2100,upi:x.paid-2100,card:0,bank:0,other:0,online:0,total:x.paid}))},
+    itemRows:[{itemName:"  =Example() <b> & rice",quantitySold:1,orderCount:1,revenue:300}],
+    recommendations:["Sample note"],orderSources:[{label:"QR",orders:16,cancellations:0,revenue:5025},{label:"Other",orders:48,cancellations:0,revenue:15120}]};
+  const stays=Array.from({length:6},(_,i)=>({roomNumber:String(101+i),guestName:"Sample Guest "+(i+1),bookingId:"B-"+(201+i),phoneMasked:"******0012",
+    checkInDate:period.from,checkOutDate:period.to,status:"checked_in",paymentStatus:"partial",periodNights:3,net:6300,paid:5000,advance:1000,due:1300,gross:6300,discount:0,refund:0,tax:300,balance:1300}));
+  const rooms={...base,reportType:"rooms",bookingStatuses:[{label:"checked_in",orders:6,revenue:37800}],summary:{totalBookings:6,availableRoomNights:24,roomNightsSold:18,occupancyRate:75,
+    grossRoomRevenue:37800,refunds:0,netRoomRevenue:37800,averageBookingValue:6300,discounts:0,advances:6000,unpaidAmount:7800,
+    taxes:1800,paidAmount:30000,adr:2100,revpar:1575},guestStays:stays,arrivals:stays,departures:[],
+    dailyRooms:dailySales.map(x=>({date:x.date,sold:6,inHouse:6,rooms:8,net:12600,occupancy:75,adr:2100,revpar:1575})),
+    payments:{byMethod:[{label:"Card",orders:6,revenue:30000}],daily:[{date:period.from,total:30000,receipts:30000,card:30000,refunds:0}]}};
+  const combined={...base,reportType:"combined",food,rooms,summary:{foodRevenue:20145,roomRevenue:37800,combinedRevenue:57945,
+    foodOrders:64,roomBookings:6,roomServiceRevenue:5040,pendingFoodAmount:1260,pendingRoomAmount:7800}};
+  const {page,events}=await workspace(t,{...owner,features:{...features,enableCombinedReports:true}},
+    {fixture:()=>null,reportFor:k=>({food,rooms,combined})[k]});
+  // Let the dashboard's initial order sync finish before counting report requests.
+  await page.waitForFunction(()=>!orderSyncRunning && !orderSyncTimer && !staffOrdersRequestController);
+  await page.click('.staff-view-tab[data-staff-view=reports]');
+  const sel=page.locator('#staffReportRegister');
+  const shot=async name=>{if(out)await page.screenshot({path:path.join(out,name+".jpg"),quality:85})};
+  const save=async(id,name,ext)=>{
+    const [file]=await Promise.all([page.waitForEvent("download"),page.click(id)]);
+    assert(file.suggestedFilename().endsWith("."+ext));
+    if(out)await file.saveAs(path.join(out,name+"."+ext));
+    const bytes=fs.readFileSync(await file.path());
+    await file.delete();return bytes;
+  };
+  let checks=0;
+  for (const [type,views] of Object.entries({food:["summary","daily","orders","items"],rooms:["summary","occupancy","arrivals"],combined:["summary","daily","departments"]})) {
+    if (type!=="food") await page.click('[data-staff-report-type="'+type+'"]');
+    await page.waitForSelector('#staffReportRegister[data-module='+type+']:enabled');
+    const reads=events.filter(x=>x==="/reports/business").length;
+    const options=await sel.locator("option").evaluateAll(opts=>opts.map(o=>o.value));
+    for(const view of views) assert(options.includes(view));
+    for (const width of [320,390,568,768,1081,1393,1600]) {
+      await page.setViewportSize({width,height:width===568?320:920});
+      const issues=await page.evaluate(options=>{
+        const picker=document.querySelector("#staffReportRegister"),content=document.querySelector("#staffReportsContent"),bad=[];
+        for(const id of options) {
+          picker.value=id;picker.dispatchEvent(new Event("change"));
+          if(document.documentElement.scrollWidth>innerWidth+1 || !content.querySelector("h2") ||
+            content.scrollWidth>content.clientWidth+1 || content.querySelector(".staff-summary-card") ||
+            /undefined|NaN|\[object Object\]/.test(content.innerText)) bad.push(id);
+        }
+        return bad;
+      },options);
+      assert.deepEqual(issues,[],type+" at "+width+" "+issues.join(","));
+      checks+=options.length;
+      if (width===390||width===1600) {await sel.selectOption(views[1]);await shot(type+"-"+width)}
+    }
+    // Switching statements must not require a new business report. Returning
+    // from the print window may legitimately trigger a visibility refresh.
+    assert.equal(events.filter(x=>x==="/reports/business").length,reads);
+    for(const view of views){
+      const name=type+"-"+view;
+      await sel.selectOption(view);
+      if (view==="orders") {
+        await page.click("#staffReportNext");
+        assert.match(await page.locator("#staffReportsContent").innerText(),/F-2026-464/);
+      }
+      const csv=(await save("#staffReportsCsvBtn",name,"csv")).toString();
+      const xlsx=await save("#staffReportsExcelBtn",name,"xlsx");
+      assert.equal(xlsx.subarray(0,2).toString(),"PK");
+      assert(csv.includes(base.hotelName));
+      if (view==="orders") {assert(csv.includes("F-2026-401") && csv.includes("F-2026-464"));assert(xlsx.includes("F-2026-464"))}
+      if (view==="items") assert(csv.includes("'  =Example()"));
+      const [preview]=await Promise.all([page.waitForEvent("popup"),page.click("#staffReportsPrintBtn")]);
+      await preview.waitForLoadState("load");
+      await preview.emulateMedia({media:"print"});
+      assert(await preview.isHidden("#printStatement"));
+      assert.equal(await preview.locator("h2").innerText(),await page.locator("#staffReportsContent h2").innerText());
+      assert.equal(await preview.locator("b").count(),0);
+      if (view==="orders") assert.equal(await preview.locator("table tbody tr").count(),64);
+      const pdf=await preview.pdf({format:"A4",preferCSSPageSize:true,printBackground:true});
+      assert(pdf.length>4000);
+      if(out)fs.writeFileSync(path.join(out,name+".pdf"),pdf);
+      await preview.close();
+    }
+  }
+  t.diagnostic(checks+" responsive statement checks and ten sets of PDF, XLSX and CSV");
+});
+
+test("front desk report prints completed stays and clears a stale export on date changes",async t=>{
+  const {page}=await workspace(t,owner,{fixture:path=>path==="/room-management/reports/summary"?{json:{
+    success:true,hotelSlug:"sample",period:{from:"2026-12-01",to:"2026-12-20"},
+    summary:{completedStays:1,roomTax:105,netRoomRevenue:2100,gstComponents:{sgst:52.5,cgst:52.5}},
+    bookings:[{id:"B-1",room_id:42,booking_source:"  =A1",total_amount:2205}],
+    maintenance:[{room_id:42,status:"completed",cost:125,start_at:"2026-12-01T03:00:00Z"}]
+  }}:null});
+  await page.click(".staff-view-tab[data-staff-view=rooms]");
+  if(!await page.isVisible('[data-room-shell-view="reports"]')) await page.click("#roomMoreBtn");
+  await page.click('[data-room-shell-view="reports"]');
+  await page.waitForSelector("#staffRoomReportContent .folio-head");
+  assert.match(await page.locator("#staffRoomReportContent").innerText(),/2,100.00/);
+  for(const width of [320,390,768,1393]){
+    await page.setViewportSize({width,height:820});
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"front desk page width "+width);
+  }
+  const [file]=await Promise.all([page.waitForEvent("download"),page.click("#staffRoomReportCsvBtn")]);
+  assert(fs.readFileSync(await file.path(),"utf8").includes("'  =A1"));
+  await file.delete();
+  const [preview]=await Promise.all([page.waitForEvent("popup"),page.click("#staffRoomReportPrintBtn")]);
+  await preview.waitForSelector(".folio-head");
+  assert.match(await preview.locator(".folio").innerText(),/Included CGST/);
+  await preview.close();
+  await page.fill("#staffRoomReportFromInput","2026-12-02");
+  await page.dispatchEvent("#staffRoomReportFromInput","change");
+  assert(await page.isDisabled("#staffRoomReportPrintBtn"));
+  assert(await page.isDisabled("#staffRoomReportCsvBtn"));
 });

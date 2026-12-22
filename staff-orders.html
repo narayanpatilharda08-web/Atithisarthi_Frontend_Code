@@ -10732,6 +10732,7 @@ body.is-kds-display-mode .staff-kds-card:focus-within {
   <link rel="stylesheet" href="css/owner-settings.css">
   <link rel="stylesheet" href="css/staff-cashier.css">
   <link rel="stylesheet" href="css/staff-responsive.css">
+  <link id="staffReportStyle" rel="stylesheet" href="css/staff-reports.css">
 </head>
 <body class="loader-active">
   <div
@@ -11197,18 +11198,23 @@ Streamline operations, delight customers, and grow your business with confidence
           <button class="staff-btn secondary" type="button" data-desk="day" hidden>Daily reconciliation</button>
         </div>
 
+        <div class="report-choices">
         <div id="staffReportsCenter" class="staff-reports-center" role="group" aria-label="Report type">
           <button class="staff-btn secondary" type="button" data-staff-requires-feature="food_reports" data-staff-report-type="food" aria-label="Food reports" title="Orders, revenue, items and payments">Food</button>
           <button class="staff-btn secondary" type="button" data-staff-requires-feature="room_reports" data-staff-report-type="rooms" aria-label="Room reports" title="Bookings, occupancy and room revenue">Rooms</button>
           <button class="staff-btn secondary" type="button" data-staff-requires-feature="combined_reports" data-staff-report-type="combined" aria-label="Combined reports" title="Food and room revenue, including room service once">Combined</button>
         </div>
 
+        <label class="report-picker"><span>Statement</span>
+          <select id="staffReportRegister" class="staff-select" disabled><option>Choose report</option></select>
+        </label>
+        </div>
         <div class="staff-actions staff-section-toolbar">
           <div class="desk-report-dates">
             <select id="staffReportsRangeInput" class="staff-select" aria-label="Report range">
               <option value="today">Today</option>
               <option value="yesterday">Yesterday</option>
-              <option value="week">Current Week</option>
+              <option value="week">Last 7 days</option>
               <option value="month" selected>Current Month</option>
               <option value="last_month">Last Month</option>
               <option value="month_select">Choose month</option>
@@ -11221,17 +11227,20 @@ Streamline operations, delight customers, and grow your business with confidence
             <button id="staffReportsRefreshBtn" class="staff-btn secondary" type="button">Refresh</button>
           </div>
           <div class="desk-report-exports" role="group" aria-label="Export report">
-            <button id="staffReportsPrintBtn" class="staff-btn" type="button" aria-label="Export PDF" disabled>PDF</button>
+            <button id="staffReportsPrintBtn" class="staff-btn" type="button" aria-label="Export PDF" title="Print or save PDF" disabled>PDF</button>
             <button id="staffReportsCsvBtn" class="staff-btn secondary" type="button" aria-label="Export CSV" disabled>CSV</button>
             <button id="staffReportsExcelBtn" class="staff-btn secondary" type="button" aria-label="Export Excel" disabled>Excel</button>
           </div>
         </div>
 
-        <div id="staffReportsSummary" class="staff-summary-grid" hidden></div>
-        <div id="staffReportsRecommendations" class="staff-section-stage" hidden></div>
-        <div id="staffReportsContent" class="staff-empty staff-section-stage">
-          Open this view to load hotel-scoped business reports.
+        <div id="staffReportsSummary" hidden>
+          <nav id="staffReportPaging" aria-label="Statement pages" hidden>
+            <button id="staffReportPrev" class="staff-btn secondary" type="button">Previous</button>
+            <span id="staffReportPage" aria-live="polite"></span>
+            <button id="staffReportNext" class="staff-btn secondary" type="button">Next</button>
+          </nav>
         </div>
+        <article id="staffReportsContent" class="staff-empty staff-section-stage" aria-label="Report preview"></article>
       </section>
 
       <section id="staffGatewayPanel" class="staff-view-panel staff-gateway-panel desk-panel" data-staff-view-panel="gateway" data-staff-owner-only aria-label="Property payment gateway" hidden>
@@ -12241,8 +12250,8 @@ Streamline operations, delight customers, and grow your business with confidence
           <div class="staff-room-subview-head">
             <button class="staff-btn secondary" type="button" data-staff-room-back-home aria-label="Back to room overview" title="Back to room overview"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg></button>
             <div><h4 tabindex="-1">Room reports</h4></div></div>
-          <div class="staff-section-toolbar"><label class="staff-field"><span class="staff-label">From</span><input id="staffRoomReportFromInput" class="staff-input" type="date"></label><label class="staff-field"><span class="staff-label">To</span><input id="staffRoomReportToInput" class="staff-input" type="date"></label><button id="staffRoomReportRunBtn" class="staff-btn" type="button">Run Report</button><button id="staffRoomReportCsvBtn" class="staff-btn secondary" type="button">Export Safe CSV</button></div>
-          <p id="staffRoomReportStatus" class="staff-status" role="status" aria-live="polite"></p><div id="staffRoomReportSummary" class="staff-summary-grid"></div><div id="staffRoomReportContent" class="professional-room-list"></div>
+          <div class="staff-section-toolbar"><label class="staff-field"><span class="staff-label">From</span><input id="staffRoomReportFromInput" class="staff-input" type="date"></label><label class="staff-field"><span class="staff-label">To</span><input id="staffRoomReportToInput" class="staff-input" type="date"></label><button id="staffRoomReportRunBtn" class="staff-btn" type="button">Run Report</button><button id="staffRoomReportCsvBtn" class="staff-btn secondary" type="button" disabled>Bookings CSV</button><button id="staffRoomReportPrintBtn" class="staff-btn secondary" type="button" disabled>Print / PDF</button></div>
+          <p id="staffRoomReportStatus" class="staff-status" role="status" aria-live="polite"></p><article id="staffRoomReportContent" class="folio" hidden></article>
         </section>
 
         <section id="staffRoomBookingsView" class="staff-room-operations-view" data-staff-room-operations-view="bookings" aria-labelledby="staffRoomBookingsTitle" hidden>
@@ -12859,6 +12868,7 @@ Streamline operations, delight customers, and grow your business with confidence
     <div id="cashStatus" role="status" aria-live="polite"></div>
     <div id="cashBody"></div>
   </dialog>
+  <script src="js/staff-reports.js" defer></script>
   <script src="js/staff-orders.js" defer></script>
   <script src="js/staff-cashier.js" defer></script>
   <script src="js/staff-team.js" defer></script>

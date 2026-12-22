@@ -308,36 +308,51 @@ async function loadProfessionalRoomConfiguration() {
 
 function professionalReportDates() {
   const toInput = document.getElementById("staffRoomReportToInput"), fromInput = document.getElementById("staffRoomReportFromInput");
-  const today = new Date(), from = new Date(today); from.setDate(from.getDate() - 29);
+  const today = new Date(new Intl.DateTimeFormat("sv-SE",{timeZone:STAFF_STATE.businessReport?.period?.timeZone||"Asia/Kolkata"}).format(new Date())+"T00:00:00Z");
+  const from = new Date(today); from.setUTCDate(from.getUTCDate()-29);
   if (toInput && !toInput.value) toInput.value = today.toISOString().slice(0, 10);
   if (fromInput && !fromInput.value) fromInput.value = from.toISOString().slice(0, 10);
   return { from: fromInput?.value || "", to: toInput?.value || "" };
 }
 
+let roomReportSeq=0;
+function clearRoomReport() {
+  roomReportSeq++;
+  PROFESSIONAL_ROOM_STATE.report=null;
+  const target=document.getElementById("staffRoomReportContent");
+  target.replaceChildren();
+  target.hidden=true;
+  for (const id of ["staffRoomReportCsvBtn","staffRoomReportPrintBtn"]) document.getElementById(id).disabled=true;
+}
 async function loadProfessionalRoomReport() {
+  clearRoomReport();
   if (!staffCan("reports")) return;
-  const dates = professionalReportDates();
-  professionalRoomStatus("staffRoomReportStatus", "Loading Room Reports...");
+  const dates=professionalReportDates(), seq=roomReportSeq, staff=STAFF_STATE.staffUser;
+  professionalRoomStatus("staffRoomReportStatus","Loading room activity…");
   try {
-    const data = await staffFetchJson(`${STAFF_API_BASE}/room-management/reports/summary?${new URLSearchParams(dates)}`);
-    PROFESSIONAL_ROOM_STATE.report = data;
-    const summary = data.summary || {}, target = document.getElementById("staffRoomReportSummary");
-    if (target) target.innerHTML = [["Bookings",summary.bookings],["Completed Stays",summary.completedStays],["Occupied Nights",summary.occupiedRoomNights],["Net Room Revenue",professionalRoomMoney(summary.netRoomRevenue)],["Room GST",professionalRoomMoney(summary.roomTax)],["Refunds",professionalRoomMoney(summary.refunds)],["Net Payments",professionalRoomMoney(summary.netPayments)],["ADR",professionalRoomMoney(summary.adr)],["Payments",professionalRoomMoney(summary.payments)],["Room Shifts",summary.roomShifts],["Maintenance",summary.maintenanceEvents]].map(([label,value])=>professionalRoomSummaryCard(label,value ?? 0)).join("");
-    const content = document.getElementById("staffRoomReportContent");
-    if (content) content.innerHTML = `<section><h5>Report formulas</h5>${Object.entries(data.formulas || {}).map(([key,value])=>`<div class="professional-room-list-row"><strong>${professionalRoomEscape(key)}</strong><p>${professionalRoomEscape(value)}</p></div>`).join("")}</section>`;
-    professionalRoomStatus("staffRoomReportStatus", `Report loaded for ${data.period.from} to ${data.period.to}.`);
-  } catch (error) { professionalRoomStatus("staffRoomReportStatus", error.message || "Report could not be loaded.", true); }
+    const data=await staffFetchJson(`${STAFF_API_BASE}/room-management/reports/summary?${new URLSearchParams(dates)}`);
+    if (seq!==roomReportSeq || staff!==STAFF_STATE.staffUser) return;
+    const {model,selected}=StaffReports.operations(data,dates);
+    const target=document.getElementById("staffRoomReportContent");
+    target.innerHTML=StaffReports.render(model,selected,0,true);
+    target.hidden=false;
+    PROFESSIONAL_ROOM_STATE.report={...data,period:data.period||dates,model,selected,staff};
+    for(const id of ["staffRoomReportCsvBtn","staffRoomReportPrintBtn"]) document.getElementById(id).disabled=false;
+    professionalRoomStatus("staffRoomReportStatus","");
+  } catch(error) {
+    if(seq===roomReportSeq && staff===STAFF_STATE.staffUser) professionalRoomStatus("staffRoomReportStatus",error.message||"Room report could not be loaded.",true);
+  }
 }
 
 function safeCsvCell(value) {
   let text = String(value ?? "");
-  if (/^[=+\-@]/.test(text)) text = `'${text}`;
+  if (/^[\s\u0000-\u001f]*[=+\-@]/.test(text)) text = `'${text}`;
   return `"${text.replaceAll('"', '""')}"`;
 }
 
 function exportProfessionalRoomCsv() {
   const report = PROFESSIONAL_ROOM_STATE.report;
-  if (!report) return professionalRoomStatus("staffRoomReportStatus", "Run the report before exporting.", true);
+  if (!report || report.staff!==STAFF_STATE.staffUser || !staffCan("reports")) return professionalRoomStatus("staffRoomReportStatus", "Run the report before exporting.", true);
   const lines = [["Booking ID","Room ID","Check In","Check Out","Status","Source","Nights","Total"], ...(report.bookings || []).map((item)=>[item.id,item.room_id,item.check_in_date,item.check_out_date,item.booking_status,item.booking_source,item.total_nights,item.total_amount])].map((row)=>row.map(safeCsvCell).join(","));
   const url = URL.createObjectURL(new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
   const anchor = document.createElement("a"); anchor.href=url; anchor.download=`room-report-${report.period.from}-${report.period.to}.csv`; anchor.click(); URL.revokeObjectURL(url);
@@ -476,6 +491,11 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("staffRoomMaintenanceForm")?.addEventListener("submit", (event) => { event.preventDefault(); const start=document.getElementById("staffMaintenanceStartInput").value,end=document.getElementById("staffMaintenanceEndInput").value; void submitProfessionalForm(event.currentTarget,"/maintenance",{roomId:Number(document.getElementById("staffMaintenanceRoomInput").value),startAt:new Date(start).toISOString(),endAt:end?new Date(end).toISOString():null,description:document.getElementById("staffMaintenanceDescriptionInput").value},"staffRoomMaintenanceStatus"); });
   document.getElementById("staffRoomReportRunBtn")?.addEventListener("click", () => void loadProfessionalRoomReport());
   document.getElementById("staffRoomReportCsvBtn")?.addEventListener("click", exportProfessionalRoomCsv);
+  for(const id of ["staffRoomReportFromInput","staffRoomReportToInput"]) document.getElementById(id)?.addEventListener("change",clearRoomReport);
+  document.getElementById("staffRoomReportPrintBtn")?.addEventListener("click",()=>{
+    const r=PROFESSIONAL_ROOM_STATE.report;
+    if (r?.staff===STAFF_STATE.staffUser && staffCan("reports")) printStaffStatement(StaffReports.printDocument(r.model,r.selected,document.getElementById("staffReportStyle").href));
+  });
 
   document.addEventListener("change", event => {
     if (event.target.matches("[data-professional-shift-form] [name=targetRoomId]")) showRoomShiftPrice(event.target.form);
