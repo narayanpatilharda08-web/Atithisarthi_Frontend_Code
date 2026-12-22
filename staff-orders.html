@@ -7992,13 +7992,17 @@ mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' vi
 }
 
 .staff-reference-shell .staff-reference-sound-settings {
-  display: inline-grid;
-  grid-template-columns: auto minmax(82px, 92px);
+  display: inline-flex;
   align-items: center;
   min-width: 0;
 }
 
+.staff-reference-shell #staffSoundAlertToggleBtn {
+  flex: none;
+}
+
 .staff-reference-shell .staff-reference-volume-field {
+  width: 92px;
   display: block;
   position: relative;
   min-width: 0;
@@ -8379,10 +8383,6 @@ width: 20px;
 height: 20px;
 }
 
-.staff-reference-shell .staff-reference-sound-settings {
-grid-template-columns: 44px minmax(82px, 92px);
-}
-
 .staff-reference-shell #staffBrowserAlertToggleBtn {
 width: 46px;
 }
@@ -8398,7 +8398,6 @@ width: 186px;
 
 .staff-reference-shell .staff-reference-sound-settings {
 grid-column: span 2;
-grid-template-columns: 44px minmax(0, 1fr);
 }
 
 .staff-reference-shell #staffBrowserAlertToggleBtn {

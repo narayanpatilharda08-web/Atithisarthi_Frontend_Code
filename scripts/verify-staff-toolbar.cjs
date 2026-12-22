@@ -72,5 +72,16 @@ test("owner toolbar keeps alerts distinct and account actions reachable", async 
     await page.keyboard.press("Escape");
     await page.waitForSelector("#staffProfileMenu", { state: "hidden" });
   }
+  // Check immediately after rotation, before another interaction can trigger a reflow.
+  for (const width of [560, 561, 390, 568, 320, 568, 480, 481, 560, 768]) {
+    await page.setViewportSize({ width, height: width > 560 ? 320 : 844 });
+    const spill = await page.evaluate(() => {
+      const button = document.getElementById("staffSoundAlertToggleBtn");
+      const volume = document.getElementById("staffSoundVolumeSelect").getBoundingClientRect();
+      const labelEnd = Math.max(...Array.from(button.children, child => child.getBoundingClientRect().right));
+      return Math.max(button.scrollWidth - button.clientWidth, labelEnd - volume.left);
+    });
+    assert.ok(spill <= 1, "sound label spills into volume at " + width + "px by " + spill + "px");
+  }
   assert.deepEqual(errors, []);
 });
