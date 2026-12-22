@@ -7,38 +7,87 @@
 <meta name="app-backend-base-url" content="https://atithisarthibackendcode04-production-af89bdd5.up.railway.app" />
 <meta name="app-api-base-url" content="https://atithisarthibackendcode04-production-af89bdd5.up.railway.app/api" />
   <title>Your QR Table Order</title>
+  <link rel="stylesheet" href="css/guest-order.css" />
   <link rel="stylesheet" href="css/qr-order-status.css" />
 </head>
-<body>
-  <a class="qr-skip-link" href="#qrStatusMain">Skip to order status</a>
-  <main id="qrStatusMain" class="qr-status-shell" aria-labelledby="qrStatusTitle" aria-busy="true" tabindex="-1">
-    <section class="qr-status-card">
-      <p class="qr-status-kicker">Your table order</p>
-      <h1 id="qrStatusTitle">Order received</h1>
-      <p id="qrStatusMessage" class="qr-status-message" role="status" aria-live="polite">Loading your latest order status…</p>
-      <div id="qrStatusBadge" class="qr-status-badge" role="status" aria-live="polite">Loading</div>
-    </section>
-
-    <section class="qr-status-card" aria-labelledby="qrItemsTitle">
-      <div class="qr-status-heading-row">
-        <h2 id="qrItemsTitle">Your items</h2>
-        <span id="qrVersionLabel">Version 1</span>
+<body class="guest">
+  <a class="skip" href="#qrStatusMain">Skip to order status</a>
+  <main class="wrap" id="qrStatusMain" aria-labelledby="qrStatusTitle" tabindex="-1">
+    <header class="head">
+      <div class="brand"><div class="logo"><svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true"><path d="M16 27V14C16 8 22 4 28 4c0 8-3 13-12 13m0 6C8 23 4 19 4 11c8 0 12 3 12 12m0-6 6-7m-6 13-6-6"/></svg></div>
+        <div><div class="name" id="trackingHotelName">Your order</div>
+        <div class="sub"><span id="trackingOrderId"></span> <span id="trackingCreatedAt"></span></div></div>
       </div>
-      <div id="qrItemsList" class="qr-items-list" aria-live="polite" aria-busy="true"></div>
-      <label class="qr-note-field" for="qrOrderNote">
-        <span>Order note</span>
-        <textarea id="qrOrderNote" maxlength="1000" rows="3" aria-describedby="qrEditPolicy" disabled></textarea>
-      </label>
-      <div class="qr-status-actions">
-        <button id="qrEditButton" type="button" hidden>Edit order</button>
-        <button id="qrCancelEditButton" type="button" class="secondary" hidden>Cancel</button>
-        <button id="qrSaveButton" type="button" hidden>Save correction</button>
-        <button id="qrRetryButton" type="button" class="secondary" hidden>Retry</button>
+      <div id="guestType" class="type" hidden></div>
+    </header>
+    <div class="grid">
+      <div class="col">
+        <section class="hero card">
+          <div class="intro"><div class="copy">
+            <div class="kicker"><span class="dot"></span><span id="qrStatusBadge" role="status">Checking status</span></div>
+            <h1 id="qrStatusTitle">Finding your order…</h1>
+            <p class="desc" id="trackingStatusDescription"></p>
+          </div>
+          <svg class="cloche" aria-hidden="true" viewBox="0 0 174 138" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="88" cy="69" r="62" fill="#f7da9e" opacity=".07" stroke="none"/><path d="M16 106h142m-136 5h130l-13 7H35z" fill="#efbb76"/><path d="M30 100a57 55 0 0 1 114 0z" fill="#ecc792"/><path d="M38 96c3-26 18-42 43-48-21 9-29 24-30 48z" fill="#fff1cf" stroke="none"/><path d="M113 54c16 17 18 31 16 45h14q-2-30-30-45" fill="#d8985d" stroke="none"/><path d="M81 44c-10-13 21-13 12 0M41 125h90M11 125h16m111 0h14M58 35q-7-6 0-13t1-14m12 19q-4-5 0-10M110 32q-4-6 0-11"/>
+<path d="m135 15 3 11 10 3-10 3-3 11-3-11-10-3 10-3ZM24 48l2 7 7 2-7 2-2 7-2-7-7-2 7-2Z" fill="#ffdfad"/><circle cx="157" cy="72" r="2" fill="currentColor"/><circle cx="42" cy="34" r="1" fill="currentColor"/></svg>
+          </div>
+          <ol id="trackingTimeline" class="progress" aria-label="Order progress" hidden></ol>
+        </section>
+        <div class="guestTools">
+          <span id="trackingUpdatedHint" class="small"></span>
+          <button id="qrRetryButton" type="button">Refresh</button>
+        </div>
+        <p id="qrStatusMessage" class="notice" aria-live="polite" hidden></p>
+        <section id="guestService" class="card" hidden>
+          <div class="row"><h2 id="guestServiceTitle"></h2><span class="muted" id="guestDestination"></span></div>
+          <div id="guestActions" class="actions"></div>
+          <div id="guestRequests" aria-live="polite"></div>
+          <p id="guestResult" class="notice" role="status" hidden></p>
+        </section>
+        <section id="guestHelp" class="card" hidden>
+          <h2>Order help</h2>
+          <div id="guestQuestions"></div>
+          <a href="#" id="guestPhone" hidden>Call restaurant</a>
+        </section>
       </div>
-      <p id="qrEditPolicy" class="qr-status-policy">Editing is available only while your KOT remains new.</p>
-    </section>
+      <div id="guestDetails" class="col" hidden>
+        <section class="card" aria-labelledby="qrItemsTitle">
+          <div class="row"><h2 id="qrItemsTitle">Your items</h2><span class="small" id="qrVersionLabel"></span></div>
+          <div id="qrItemsList" class="items" aria-live="polite"></div>
+          <label id="qrNoteField" for="qrOrderNote" hidden>Order note
+            <textarea id="qrOrderNote" rows="3" maxlength="1000" aria-describedby="qrEditPolicy" disabled></textarea>
+          </label>
+          <div class="editActions">
+            <button id="qrEditButton" class="solid" type="button" hidden>Edit order</button>
+            <button id="qrCancelEditButton" class="ghost" type="button" hidden>Cancel</button>
+            <button id="qrSaveButton" class="solid" type="button" hidden>Save correction</button>
+          </div>
+          <p id="qrEditPolicy" class="small"></p>
+        </section>
+        <section class="card" id="qrBill" hidden><h2>Order summary</h2>
+          <div class="totals" id="qrSummary"></div>
+          <div class="row sum" id="qrTotal"></div>
+          <div class="pay" id="qrPayment"></div>
+          <p class="small" id="qrRunning"></p>
+        </section>
+      </div>
+    </div>
+    <p class="foot">Keep your tracking link private.</p>
   </main>
+  <dialog id="guestDialog" aria-labelledby="guestAsk">
+  <form id="guestForm">
+    <h2 id="guestAsk"></h2>
+    <p id="guestExplain"></p>
+    <label id="guestNoteLabel">Details <span class="small">(optional)</span>
+      <input type="text" id="guestNote" autocomplete="off" maxlength="280" placeholder="What do you need?">
+    </label>
+    <p class="small">Do not share payment details, passwords or PINs.</p>
+    <div class="row"><button class="ghost" type="button" id="guestNo">Back</button><button class="solid" id="guestYes">Send request</button></div>
+  </form>
+</dialog>
   <script src="js/app-config.js" defer></script>
+  <script src="js/guest-order.js" defer></script>
   <script src="js/qr-order-status.js" defer></script>
 </body>
 </html>

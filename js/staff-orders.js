@@ -1176,7 +1176,7 @@ function getStaffBrowserAlertPayload(view = "", newRecords = []) {
   }
 
   if (view === "support") {
-    const requestType = normalizeStatus(primaryRecord.requestType) === "bill" ? "Bill request" : "Staff help";
+    const requestType = primaryRecord.serviceLabel || (normalizeStatus(primaryRecord.requestType) === "bill" ? "Bill request" : "Staff help");
     const detailParts = [
       requestType,
       primaryRecord.tableNumber ? `Table ${primaryRecord.tableNumber}` : "",
@@ -10071,7 +10071,7 @@ function buildStaffSupportRequestCard(supportRequest = {}) {
   const status = supportRequest.status || "new";
   const statusBadgeClass = getStaffRecordStatusBadgeClass(status, "support");
   const requestType = normalizeStatus(supportRequest.requestType);
-  const requestLabel = requestType === "bill" ? "Bill request" : "Staff help";
+  const requestLabel = supportRequest.serviceLabel || (requestType === "bill" ? "Bill request" : "Staff help");
   const isNewSupportRequest = normalizeStatus(status) === "new";
   const orderContext = getStaffSupportRequestOrderContext(supportRequest);
   const paymentBadgeClass = orderContext?.paymentStatus === "paid" ? "is-success" : "is-warning";
@@ -10096,7 +10096,7 @@ function buildStaffSupportRequestCard(supportRequest = {}) {
         ${isNewSupportRequest ? '<span class="staff-badge is-alert">Needs attention</span>' : ""}
         <span class="staff-badge is-important">${escapeHTML(requestLabel)}</span>
         <span class="staff-badge">Order #${escapeHTML(supportRequest.orderId || "Not linked")}</span>
-        <span class="staff-badge">Table: ${escapeHTML(supportRequest.tableNumber || "Not provided")}</span>
+        <span class="staff-badge">${supportRequest.tableNumber ? "Table " + escapeHTML(supportRequest.tableNumber) : "Website order"}</span>
         ${orderContext ? `<span class="staff-badge ${paymentBadgeClass}">Payment: ${escapeHTML(getStaffRecordStatusLabel(orderContext.paymentStatus || "pending"))}</span>` : ""}
         ${orderContext ? `<span class="staff-badge ${billingBadgeClass}">Billing: ${escapeHTML(getStaffRecordStatusLabel(orderContext.billingStatus || "not_billed"))}</span>` : ""}
         ${orderContext?.billNumber ? `<span class="staff-badge is-success">Bill: ${escapeHTML(orderContext.billNumber)}</span>` : ""}

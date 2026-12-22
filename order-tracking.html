@@ -13,114 +13,122 @@
 
   <title>Track Your Order</title>
   <meta name="description" content="Track your hotel food order status securely." />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400;1,600&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
-  <link rel="stylesheet" media="print" onload="this.media='all'" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" />
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/guest-order.css" />
   <link rel="stylesheet" href="css/order-tracking.css" />
 </head>
-<body class="tracking-page app-booting">
-  <a class="skip-link" href="#trackingMain">Skip to order tracking</a>
-  <div id="loader" class="loader" role="status" aria-label="Loading order tracking">
-    <div class="loader-inner">
-      <div class="loader-logo">
-        <span class="loader-a">O</span><span class="loader-urum">rder</span>
+<body class="guest">
+  <a class="skip" href="#trackingMain">Skip to order status</a>
+  <main class="wrap" id="trackingMain" aria-labelledby="trackingTitle" tabindex="-1">
+    <header class="head">
+      <div class="brand"><div class="logo"><svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true"><path d="M16 27V14C16 8 22 4 28 4c0 8-3 13-12 13m0 6C8 23 4 19 4 11c8 0 12 3 12 12m0-6 6-7m-6 13-6-6"/></svg></div>
+        <div><div class="name" id="trackingHotelName">Your order</div>
+        <div class="sub"><span id="trackingOrderId"></span> <span id="trackingCreatedAt"></span></div></div>
       </div>
-      <div class="loader-bar-wrap"><div class="loader-bar" id="loaderBar"></div></div>
-      <p class="loader-tagline">Loading your order status...</p>
-    </div>
-  </div>
-
-  <div id="pageShell">
-    <main id="trackingMain" class="tracking-shell" aria-labelledby="trackingTitle" tabindex="-1">
-      <section class="tracking-hero">
-        <div class="tracking-hero__glow" aria-hidden="true"></div>
-        <div class="tracking-card tracking-card--hero">
-          <p class="section-eyebrow light">Live Order Tracking</p>
-          <h1 id="trackingTitle" class="tracking-title">Track your food order</h1>
-          <p class="tracking-subtitle" id="trackingSubtitle">
-            We are finding your order details securely.
-          </p>
-
-          <div id="trackingStatusBadge" class="tracking-status-badge" data-status="loading" role="status" aria-live="polite">
-            Loading
+      <div id="guestType" class="type" hidden></div>
+    </header>
+    <div class="grid">
+      <div class="col">
+        <section class="hero card">
+          <div class="intro"><div class="copy">
+            <div class="kicker"><span class="dot"></span><span id="trackingStatusBadge" role="status">Checking status</span></div>
+            <h1 id="trackingTitle">Finding your order…</h1>
+            <p class="desc" id="trackingStatusDescription"></p>
           </div>
-          <p id="trackingStatusDescription" class="tracking-status-detail">
-            The hotel team will update this order as it moves forward.
-          </p>
-
-          <p class="tracking-privacy-note">
-            Keep this tracking link private. Anyone with this link can view this order status.
-          </p>
-
-          <div class="tracking-actions">
-            <button type="button" id="refreshTrackingBtn" class="btn btn-primary">
-              <span>Refresh Status</span>
-              <i class="fas fa-rotate-right" aria-hidden="true"></i>
-            </button>
-            <a id="backToMenuLink" class="btn btn-outline" href="menu.html">
-              <span>Back to Menu</span>
-            </a>
-            <a id="addMoreItemsLink" class="btn btn-primary" href="menu.html" hidden>
-              <span>Add More Items</span>
-            </a>
+          <svg class="cloche" aria-hidden="true" viewBox="0 0 174 138" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<circle cx="88" cy="69" r="62" fill="#f7da9e" opacity=".07" stroke="none"/><path d="M16 106h142m-136 5h130l-13 7H35z" fill="#efbb76"/><path d="M30 100a57 55 0 0 1 114 0z" fill="#ecc792"/><path d="M38 96c3-26 18-42 43-48-21 9-29 24-30 48z" fill="#fff1cf" stroke="none"/><path d="M113 54c16 17 18 31 16 45h14q-2-30-30-45" fill="#d8985d" stroke="none"/><path d="M81 44c-10-13 21-13 12 0M41 125h90M11 125h16m111 0h14M58 35q-7-6 0-13t1-14m12 19q-4-5 0-10M110 32q-4-6 0-11"/>
+<path d="m135 15 3 11 10 3-10 3-3 11-3-11-10-3 10-3ZM24 48l2 7 7 2-7 2-2 7-2-7-7-2 7-2Z" fill="#ffdfad"/><circle cx="157" cy="72" r="2" fill="currentColor"/><circle cx="42" cy="34" r="1" fill="currentColor"/></svg>
           </div>
+          <ol id="trackingTimeline" class="progress" aria-label="Order progress" hidden></ol>
+        </section>
+        <div class="guestTools">
+          <span id="trackingUpdatedHint" class="small"></span>
+          <button type="button" id="refreshTrackingBtn">Refresh</button>
+          <a id="backToMenuLink" href="menu.html">Menu</a>
+          <a id="addMoreItemsLink" href="menu.html" hidden>Add more items</a>
+        </div>
+        <p id="trackingMessage" class="notice" aria-live="polite" hidden></p>
+        <section id="guestService" class="card" hidden>
+          <div class="row"><h2 id="guestServiceTitle"></h2><span class="muted" id="guestDestination"></span></div>
+          <div id="guestActions" class="actions"></div>
+          <div id="guestRequests" aria-live="polite"></div>
+          <p id="guestResult" class="notice" role="status" hidden></p>
+        </section>
+        <section id="guestHelp" class="card" hidden>
+          <h2>Order help</h2>
+          <div id="guestQuestions"></div>
+          <a href="#" id="guestPhone" hidden>Call restaurant</a>
+        </section>
+      <section id="trackingTableActions" class="card tracking-table-actions" hidden aria-label="Table assistance">
+        <div>
+          <p class="section-eyebrow">Table Support</p>
+          <h2 id="trackingTableActionsTitle">Need anything at your table?</h2>
+          <p id="trackingTableActionsDescription">
+            These actions use the same hotel WhatsApp flow, so staff can receive your table and order details quickly.
+          </p>
+        </div>
+        <div class="tracking-table-actions__buttons">
+          <a id="requestBillLink" class="btn btn-primary" href="#" target="_blank" rel="noopener noreferrer" data-tracking-support-action="bill">
+            <span>Request Bill</span>
+          </a>
+          <a id="callStaffLink" class="btn btn-outline" href="#" target="_blank" rel="noopener noreferrer" data-tracking-support-action="help">
+            <span>Call Staff</span>
+          </a>
+          <p id="trackingTableActionStatus" class="tracking-table-actions__status" hidden aria-live="polite"></p>
         </div>
       </section>
 
-      <section class="tracking-grid" aria-label="Order tracking details">
-        <article class="tracking-card tracking-panel">
-          <div class="tracking-panel__head">
-            <div>
-              <p class="section-eyebrow">Order</p>
-              <h2>Order details</h2>
-            </div>
-            <span id="trackingOrderId" class="tracking-pill">Order</span>
-          </div>
+      <section id="trackingSmartWaiter" class="card tracking-smart-waiter" hidden aria-label="Smart Waiter tracking help">
+        <div class="tracking-smart-waiter__head">
+          <div>
 
-          <dl class="tracking-facts">
-            <div>
-              <dt>Hotel</dt>
-              <dd id="trackingHotelName">-</dd>
-            </div>
-            <div>
-              <dt>Source</dt>
-              <dd id="trackingOrderSource">-</dd>
-            </div>
-            <div>
-              <dt>Table</dt>
-              <dd id="trackingTableNumber">-</dd>
-            </div>
-            <div>
-              <dt>Placed</dt>
-              <dd id="trackingCreatedAt">-</dd>
-            </div>
-          </dl>
-        </article>
-
-        <article class="tracking-card tracking-panel">
-          <div class="tracking-panel__head">
-            <div>
-              <p class="section-eyebrow">Progress</p>
-              <h2>Current status</h2>
-            </div>
+            <h2>Smart Waiter</h2>
+            <p id="trackingSmartWaiterIntro" class="tracking-smart-waiter__intro">
+              Check the latest update.
+            </p>
           </div>
-          <ol class="tracking-timeline" id="trackingTimeline" aria-label="Order progress">
-            <li data-step="new">Received</li>
-            <li data-step="confirmed">Confirmed</li>
-            <li data-step="preparing">Preparing</li>
-            <li data-step="completed">Completed</li>
-          </ol>
-          <p id="trackingUpdatedHint" class="tracking-hint" aria-live="polite">Status refreshes automatically.</p>
-        </article>
+          <span id="trackingSmartWaiterPill" class="tracking-pill">Read only</span>
+        </div>
+
+        <div id="trackingSmartWaiterPrompts" class="tracking-smart-waiter__prompts" role="group" aria-label="Smart Waiter tracking questions">
+          <button type="button" class="tracking-smart-waiter__chip" data-tracking-assistant-prompt="What is my order status?">
+            What is my order status?
+          </button>
+          <button type="button" class="tracking-smart-waiter__chip" data-tracking-assistant-prompt="Can I add more items?">
+            Can I add more items?
+          </button>
+          <button type="button" class="tracking-smart-waiter__chip" data-tracking-assistant-prompt="Is my bill ready?">
+            Is my bill ready?
+          </button>
+          <button type="button" class="tracking-smart-waiter__chip" data-tracking-assistant-prompt="How do I request the bill?">
+            How do I request the bill?
+          </button>
+          <button type="button" class="tracking-smart-waiter__chip" data-tracking-assistant-prompt="How do I call staff?">
+            How do I call staff?
+          </button>
+        </div>
+        <p id="trackingSmartWaiterPromptHint" class="tracking-smart-waiter__prompt-hint" hidden></p>
+
+        <p id="trackingSmartWaiterStatus" class="tracking-smart-waiter__status" aria-live="polite">
+          Smart Waiter is ready for safe tracking questions.
+        </p>
+
+        <div id="trackingSmartWaiterReply" class="tracking-smart-waiter__reply" hidden>
+          <p id="trackingSmartWaiterAnswer" class="tracking-smart-waiter__answer"></p>
+          <p id="trackingSmartWaiterDisclaimer" class="tracking-smart-waiter__disclaimer"></p>
+        </div>
+
+        <div id="trackingSmartWaiterFollowUps" class="tracking-smart-waiter__followups" hidden aria-label="Smart Waiter follow-up questions"></div>
+        <div id="trackingSmartWaiterHelpers" class="tracking-smart-waiter__helpers" hidden aria-label="Smart Waiter control suggestions"></div>
+
       </section>
 
+      </div>
+      <div id="guestDetails" class="col" hidden>
       <section class="tracking-grid tracking-grid--wide" aria-label="Order items and payment">
-        <article class="tracking-card tracking-panel">
+        <article class="card tracking-panel">
           <div class="tracking-panel__head">
             <div>
-              <p class="section-eyebrow">Items</p>
+
               <h2>Your order</h2>
             </div>
           </div>
@@ -129,17 +137,17 @@
           </div>
           <section id="trackingAddons" class="tracking-addons" hidden aria-label="Additional table orders">
             <div class="tracking-addons__head">
-              <p class="section-eyebrow">Add-ons</p>
+
               <h3>More items added later</h3>
             </div>
             <div id="trackingAddonsList" class="tracking-addons__list"></div>
           </section>
         </article>
 
-        <article class="tracking-card tracking-panel">
+        <article class="card tracking-panel">
           <div class="tracking-panel__head">
             <div>
-              <p class="section-eyebrow">Payment</p>
+
               <h2>Bill summary</h2>
             </div>
             <a id="trackingViewBillLink" class="btn btn-outline tracking-bill-link" href="#trackingBillView" hidden>
@@ -155,6 +163,7 @@
               <dt>GST</dt>
               <dd id="trackingGst">Rs. 0.00</dd>
             </div>
+            <div id="guestDelivery" hidden><dt>Delivery charge</dt><dd></dd></div>
             <div class="tracking-total-main">
               <dt>Total</dt>
               <dd id="trackingTotal">Rs. 0.00</dd>
@@ -183,10 +192,10 @@
         </article>
       </section>
 
-      <section id="trackingBillView" class="tracking-card tracking-panel tracking-bill-view" hidden aria-label="Customer bill view">
+      <section id="trackingBillView" class="card tracking-panel tracking-bill-view" hidden aria-label="Customer bill view">
         <div class="tracking-panel__head">
           <div>
-            <p class="section-eyebrow">Bill</p>
+
             <h2>Your bill</h2>
             <p id="trackingBillIntro" class="tracking-bill-view__intro">
               Bill details will appear here when the hotel marks this order billed or paid.
@@ -250,6 +259,9 @@
                 <dt>GST</dt>
                 <dd id="trackingBillGst">Rs. 0.00</dd>
               </div>
+              <div id="trackingBillDelivery" hidden>
+                <dt>Delivery charge</dt><dd></dd>
+              </div>
               <div class="tracking-total-main">
                 <dt>Total</dt>
                 <dd id="trackingBillTotal">Rs. 0.00</dd>
@@ -279,97 +291,24 @@
         </div>
       </section>
 
-      <section id="trackingTableActions" class="tracking-card tracking-table-actions" hidden aria-label="Table assistance">
-        <div>
-          <p class="section-eyebrow">Table Support</p>
-          <h2 id="trackingTableActionsTitle">Need anything at your table?</h2>
-          <p id="trackingTableActionsDescription">
-            These actions use the same hotel WhatsApp flow, so staff can receive your table and order details quickly.
-          </p>
-        </div>
-        <div class="tracking-table-actions__buttons">
-          <a id="requestBillLink" class="btn btn-primary" href="#" target="_blank" rel="noopener noreferrer" data-tracking-support-action="bill">
-            <span>Request Bill</span>
-          </a>
-          <a id="callStaffLink" class="btn btn-outline" href="#" target="_blank" rel="noopener noreferrer" data-tracking-support-action="help">
-            <span>Call Staff</span>
-          </a>
-          <p id="trackingTableActionStatus" class="tracking-table-actions__status" hidden aria-live="polite"></p>
-        </div>
-      </section>
-
-      <section id="trackingSmartWaiter" class="tracking-card tracking-smart-waiter" hidden aria-label="Smart Waiter tracking help">
-        <div class="tracking-smart-waiter__head">
-          <div>
-            <p class="section-eyebrow">Smart Waiter</p>
-            <h2>Tracking help</h2>
-            <p id="trackingSmartWaiterIntro" class="tracking-smart-waiter__intro">
-              Ask safe read-only questions about this tracked order.
-            </p>
-          </div>
-          <span id="trackingSmartWaiterPill" class="tracking-pill">Read only</span>
-        </div>
-
-        <div id="trackingSmartWaiterPrompts" class="tracking-smart-waiter__prompts" role="group" aria-label="Smart Waiter tracking questions">
-          <button type="button" class="tracking-smart-waiter__chip" data-tracking-assistant-prompt="What is my order status?">
-            What is my order status?
-          </button>
-          <button type="button" class="tracking-smart-waiter__chip" data-tracking-assistant-prompt="Can I add more items?">
-            Can I add more items?
-          </button>
-          <button type="button" class="tracking-smart-waiter__chip" data-tracking-assistant-prompt="Is my bill ready?">
-            Is my bill ready?
-          </button>
-          <button type="button" class="tracking-smart-waiter__chip" data-tracking-assistant-prompt="How do I request the bill?">
-            How do I request the bill?
-          </button>
-          <button type="button" class="tracking-smart-waiter__chip" data-tracking-assistant-prompt="How do I call staff?">
-            How do I call staff?
-          </button>
-        </div>
-        <p id="trackingSmartWaiterPromptHint" class="tracking-smart-waiter__prompt-hint" hidden></p>
-
-        <p id="trackingSmartWaiterStatus" class="tracking-smart-waiter__status" aria-live="polite">
-          Smart Waiter is ready for safe tracking questions.
-        </p>
-
-        <div id="trackingSmartWaiterReply" class="tracking-smart-waiter__reply" hidden>
-          <p id="trackingSmartWaiterAnswer" class="tracking-smart-waiter__answer"></p>
-          <p id="trackingSmartWaiterDisclaimer" class="tracking-smart-waiter__disclaimer"></p>
-        </div>
-
-        <div id="trackingSmartWaiterFollowUps" class="tracking-smart-waiter__followups" hidden aria-label="Smart Waiter follow-up questions"></div>
-        <div id="trackingSmartWaiterHelpers" class="tracking-smart-waiter__helpers" hidden aria-label="Smart Waiter control suggestions"></div>
-        <section id="trackingSmartWaiterPreview" class="tracking-smart-waiter__preview" hidden aria-label="Future Smart Waiter confirmation preview">
-          <p class="tracking-smart-waiter__preview-kicker">Future confirmed request preview</p>
-          <h3 id="trackingSmartWaiterPreviewTitle" class="tracking-smart-waiter__preview-title"></h3>
-          <p id="trackingSmartWaiterPreviewMessage" class="tracking-smart-waiter__preview-message"></p>
-          <div class="tracking-smart-waiter__preview-actions" aria-hidden="true">
-            <button
-              type="button"
-              id="trackingSmartWaiterPreviewConfirm"
-              class="tracking-smart-waiter__preview-btn tracking-smart-waiter__preview-btn--primary"
-              disabled
-            ></button>
-            <button
-              type="button"
-              id="trackingSmartWaiterPreviewCancel"
-              class="tracking-smart-waiter__preview-btn tracking-smart-waiter__preview-btn--secondary"
-              disabled
-            ></button>
-          </div>
-          <p class="tracking-smart-waiter__preview-note">
-            Preview only. Smart Waiter still does not send bill or staff-help requests from here.
-          </p>
-        </section>
-      </section>
-
-      <section id="trackingMessage" class="tracking-card tracking-message" hidden aria-live="polite"></section>
-    </main>
-  </div>
-
+      </div>
+    </div>
+    <p class="foot">Keep your tracking link private.</p>
+  </main>
+  <dialog id="guestDialog" aria-labelledby="guestAsk">
+  <form id="guestForm">
+    <h2 id="guestAsk"></h2>
+    <p id="guestExplain"></p>
+    <label id="guestNoteLabel">Details <span class="small">(optional)</span>
+      <input type="text" id="guestNote" autocomplete="off" maxlength="280" placeholder="What do you need?">
+    </label>
+    <p class="small">Do not share payment details, passwords or PINs.</p>
+    <div class="row"><button class="ghost" type="button" id="guestNo">Back</button><button class="solid" id="guestYes">Send request</button></div>
+  </form>
+</dialog>
   <script src="js/app-config.js" defer></script>
   <script src="js/assistant-action-bridge.js" defer></script>
+  <script src="js/guest-order.js" defer></script>
   <script src="js/order-tracking.js" defer></script>
 </body>
 </html>

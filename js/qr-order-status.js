@@ -1,7 +1,9 @@
 "use strict";
 
 (function initSecureQrOrderStatus() {
-  const REFRESH_MS = 5000;
+  const REFRESH_MS = 12000;
+  const guest=window.GuestOrder;
+  let stopped=false;
   const CSRF_STORAGE_KEY = "secure_qr_csrf_v1";
   const params = new URLSearchParams(window.location.search);
   const publicReference = String(params.get("submission") || "").trim().slice(0, 80);
@@ -29,7 +31,8 @@
   function setMessage(message, isError = false) {
     const element = $("#qrStatusMessage");
     if (!element) return;
-    element.textContent = getPublicMessage(message);
+    element.hidden=!message;
+    element.textContent = message?getPublicMessage(message):"";
     element.dataset.state = isError ? "error" : "info";
     element.setAttribute("role", isError ? "alert" : "status");
   }
@@ -37,12 +40,46 @@
   function itemId(item) { return String(item.id || item.menuItemId || ""); }
   function quantity(item) { return Math.max(1, Number(item.qty || item.quantity || 1)); }
 
+  async function sendService(input){
+    if(!csrfToken())throw Error("Open the order in the tab you used to place it, or ask staff for help.");
+    return request("/public/qr/submissions/"+encodeURIComponent(publicReference)+"/service",{
+      method:"POST",headers:{"Content-Type":"application/json","X-QR-CSRF-Token":csrfToken()},
+      body:JSON.stringify(input)
+    });
+  }
+  function renderBill(order){
+    const totals=order.totals||{};
+    $("#qrBill").hidden=state.editing||totals.total==null;
+    if($("#qrBill").hidden)return;
+    const summary=$("#qrSummary");
+    summary.replaceChildren();
+    for(const [key,label] of [["subtotal","Subtotal"],["gst","GST"],["deliveryCharge","Delivery charge"]]){
+      if(totals[key]==null||key==="deliveryCharge"&&!Number(totals[key]))continue;
+      const line=document.createElement("div"),amount=document.createElement("span");
+      line.className="row";line.textContent=label;amount.textContent=guest.money(totals[key]);
+      line.append(amount);summary.append(line);
+    }
+    const cancelled=order.status==="cancelled";
+    $("#qrTotal").textContent=(cancelled?"Cancelled round · ":"Round total · ")+guest.money(totals.total);
+    $("#qrPayment").textContent=guest.paymentText(order)+(order.billingStatus?" · "+guest.human(order.billingStatus):"");
+    const rounds=order.rounds||[];
+    const sum=rounds.filter(r=>!r.cancelled).reduce((n,r)=>n+Math.round(Number(r.total)*100),0);
+    $("#qrRunning").textContent=rounds.length>1 && !cancelled && Number.isSafeInteger(sum)
+      ? "Your rounds on this device · "+guest.money(sum/100)+". Ask staff for the final table bill."
+      : "The final table bill may include other rounds.";
+  }
+
   function render() {
     const order = state.order;
     if (!order) return;
-    $("#qrStatusTitle").textContent = order.editable ? "Order received" : "Order in progress";
-    $("#qrStatusBadge").textContent = String(order.status || "Received").replace(/_/g, " ");
-    $("#qrVersionLabel").textContent = `Version ${Number(order.version || 1)}`;
+    guest.render({order,stage:order.status,table:true,qr:true,send:sendService});
+    stopped=(order.orderClosed || order.status==="cancelled")&&!guest.active();
+    $("#trackingUpdatedHint").textContent=stopped?"Order closed":"Updated "+new Date().toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"});
+    $("#qrRetryButton").disabled=state.editing;
+    $("#qrVersionLabel").textContent="Round "+Number(order.roundSequence||1);
+    $("#qrNoteField").hidden=!state.editing&&!order.note;
+    if(state.editing)$("#guestService").hidden=true;
+    renderBill(order);
     $("#qrOrderNote").value = state.editing ? state.draftNote : (order.note || "");
     $("#qrOrderNote").disabled = !state.editing;
     const sourceItems = state.editing ? state.draft : (order.items || []);
@@ -54,7 +91,7 @@
           <strong aria-live="polite">${quantity(item)}</strong>
           <button type="button" data-qty-change="1" aria-label="Increase ${escapeHtml(item.name || "item")}">+</button>
           <button type="button" class="qr-item-remove" data-remove-item aria-label="Remove ${escapeHtml(item.name || "item")}">Remove</button>
-        </span>` : `<strong>${quantity(item)} ×</strong>`}
+        </span>` : `<strong>${quantity(item)} ×${item.price!=null?" · "+guest.money(item.lineTotal??Number(item.price)*quantity(item)):""}</strong>`}
       </div>`).join("");
     $("#qrEditButton").hidden = state.editing || !order.editable;
     $("#qrCancelEditButton").hidden = !state.editing;
@@ -81,7 +118,7 @@
   }
 
   async function load({ silent = false } = {}) {
-    if (loadInFlight) return;
+    if (loadInFlight || state.editing || guest.busy()) return;
     loadInFlight = true;
     $("#qrStatusMain")?.setAttribute("aria-busy", "true");
     $("#qrItemsList")?.setAttribute("aria-busy", "true");
@@ -89,17 +126,23 @@
     try {
       if (!publicReference) throw new Error("This secure order link is incomplete.");
       const result = await request(`/public/qr/submissions/${encodeURIComponent(publicReference)}`);
+      if(!result.order || state.editing)return;
       state.order = result.order;
       if (!state.editing) {
         state.draft = (result.order.items || []).map((item) => ({ ...item }));
         state.draftNote = result.order.note || "";
       }
       render();
-      if (!silent) setMessage("Your order status is up to date.");
-      $("#qrRetryButton").hidden = true;
+      if(!silent || $("#qrStatusMessage").dataset.state==="error")setMessage("");
+      $("#qrRetryButton").textContent="Refresh";
     } catch (error) {
       setMessage(getPublicMessage(error.message), true);
-      $("#qrRetryButton").hidden = false;
+      $("#qrRetryButton").textContent="Retry";
+      if(!state.order || [401,403,404].includes(error.status)){
+        state.order=null;
+        stopped=true;
+        guest.unavailable(true);
+      }
     } finally {
       loadInFlight = false;
       $("#qrStatusMain")?.setAttribute("aria-busy", "false");
@@ -129,12 +172,14 @@
           }))
         })
       });
-      state.order = result.order;
+      state.order = {...state.order,...result.order};
       state.editing = false;
       state.draft = (result.order.items || []).map((item) => ({ ...item }));
       state.draftNote = result.order.note || "";
-      render();
-      setMessage(result.message || "Your correction was saved.");
+      $("#qrBill").hidden=true;
+      await load();
+      if(state.order && $("#qrStatusMessage").dataset.state!=="error")
+        setMessage(result.message || "Your correction was saved.");
     } catch (error) {
       setMessage(error.message, true);
       if (["QR_SUBMISSION_CHANGED", "QR_EDIT_LOCKED"].includes(error.payload?.code)) {
@@ -151,7 +196,8 @@
   document.addEventListener("click", (event) => {
     const row = event.target.closest("[data-item-index]");
     const index = Number(row?.dataset.itemIndex);
-    if (event.target.closest("#qrEditButton")) {
+    if (!$("#qrSaveButton").hidden && $("#qrSaveButton").disabled)return;
+    if (event.target.closest("#qrEditButton") && state.order?.editable && !loadInFlight && !guest.busy()) {
       state.editing = true;
       state.draft = (state.order.items || []).map((item) => ({ ...item }));
       state.draftNote = state.order.note || "";
@@ -192,13 +238,13 @@
 
   void load();
   refreshTimer = window.setInterval(() => {
-    if (document.visibilityState === "visible" && !state.editing) {
+    if (document.visibilityState === "visible" && !state.editing && !stopped) {
       void load({ silent: true });
     }
   }, REFRESH_MS);
 
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && !state.editing) {
+    if (document.visibilityState === "visible" && !state.editing && !stopped) {
       void load({ silent: true });
     }
   });

@@ -17,7 +17,10 @@
     restaurant:[["accepting","Accept guest orders","checkbox"],["delivery","Delivery available","checkbox"],
       ["open","Restaurant opens","time"],["close","Restaurant closes","time"],["contact","Restaurant contact","tel"],
       ["minimum","Minimum food subtotal (₹)","number"],["charge","Delivery charge (₹)","number"],
-      ["areas","Delivery PIN codes, separated by commas","text",800]],
+      ["areas","Delivery PIN codes, separated by commas","text",800],
+      ...Object.entries({water:"Water",clean:"Clean table",help:"Call waiter",tissue:"Tissues",fork:"Cutlery",bill:"Request bill",
+        delay:"Order timing",change:"Change request",cancel:"Cancellation request",payment:"Payment or refund help",complaint:"Complaint"})
+        .map(([k,label])=>["service_"+k,label,"checkbox"])],
     website:[["brand","Wordmark","text",120],["headline","Headline","text",160],["tagline","Tagline","text",160],
       ["layout","Hero layout",["default","split","stacked"]],["font","Typography",["default","system"]],
       ["container","Width",["default","compact","wide"]],["buttons","Buttons",["default","solid","crisp"]],
@@ -163,6 +166,14 @@
     const initial={};
     for(const [k,label,type,max] of sections[key]){
       if(type==="file"){addPhoto(grid,k,label,saved[k]);continue;}
+      if(k==="service_water"||k==="service_delay"){
+        const group=node("div");
+        group.style.gridColumn="1 / -1";
+        group.append(node("h3",k==="service_water"?"QR table service":"Website order help"),
+          node("p",k==="service_water"?"These options appear after a table order. Staff handle requests in Support.":
+            "Guests can ask staff for help. Requests never change orders or issue refunds automatically."));
+        grid.append(group);
+      }
       const input=field(grid,k,label,type,saved[k],max);
       initial[k]=input.value;
     }
@@ -191,7 +202,7 @@
         if(week.some((row,i)=>Object.keys(row).some(k=>row[k]!==saved.week[i][k])))changes.week=week;
       }
       if(!file&&!Object.keys(changes).length){note("No changes to save.");return;}
-      if((changes.closed!==undefined||changes.accepting!==undefined||changes.delivery!==undefined||changes.whatsapp!==undefined)
+      if((Object.keys(changes).some(k=>k.startsWith("service_"))||changes.closed!==undefined||changes.accepting!==undefined||changes.delivery!==undefined||changes.whatsapp!==undefined)
         &&!confirm("Apply these changes to guest service or contact details?"))return;
       const entry={section:key,stamp:model.stamp,changes};
       let options=post(entry);options.method="PATCH";

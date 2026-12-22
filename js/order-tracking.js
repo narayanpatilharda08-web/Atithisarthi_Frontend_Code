@@ -2,7 +2,7 @@
 
 (function initOrderTrackingPage() {
   const REFRESH_INTERVAL_MS = 20000;
-  const TRACKING_STEPS = ["new", "confirmed", "preparing", "completed"];
+  const guest = window.GuestOrder;
   const STATUS_LABELS = {
     new: "Received",
     confirmed: "Confirmed",
@@ -26,10 +26,10 @@
 
   const CLOSED_TRACKING_STATUSES = new Set(["completed", "cancelled", "payment_failed"]);
   const SMART_WAITER_TRACKING_CONTEXT_EVENT = "smartwaiter:tracking-context";
-  const TRACKING_ASSISTANT_READY_MESSAGE = "Smart Waiter is ready for safe tracking questions.";
-  const TRACKING_ASSISTANT_SYNCED_MESSAGE = "Smart Waiter is synced to the latest tracking state.";
-  const TRACKING_ASSISTANT_CLOSED_MESSAGE = "This tracked order is now closed. Smart Waiter is limited to final read-only status on this page.";
-  const TRACKING_ASSISTANT_REPLY_READY_MESSAGE = "Read-only tracking reply ready.";
+  const TRACKING_ASSISTANT_READY_MESSAGE = "Choose a question to check your order.";
+  const TRACKING_ASSISTANT_SYNCED_MESSAGE = "Check again for the latest update.";
+  const TRACKING_ASSISTANT_CLOSED_MESSAGE = "This order is closed. You can still check the final status.";
+  const TRACKING_ASSISTANT_REPLY_READY_MESSAGE = "Updated just now.";
   const TRACKING_ASSISTANT_SAFE_PROMPTS = new Set([
     "What is my order status?",
     "Can I add more items?",
@@ -109,7 +109,7 @@
   function formatMoney(value = 0) {
     const amount = Number(value || 0);
     const safeAmount = Number.isFinite(amount) ? amount : 0;
-    return `Rs. ${safeAmount.toFixed(2)}`;
+    return guest.money(safeAmount);
   }
 
   function formatDateTime(value = "") {
@@ -424,7 +424,7 @@
 
     const context = buildTrackingAssistantRequestContext(order);
 
-    if (!context) {
+    if (!context || order?.service?.assistant===false) {
       hideTrackingAssistant();
       return;
     }
@@ -432,8 +432,8 @@
     elements.section.hidden = false;
     if (elements.intro) {
       elements.intro.textContent = context.tableNumber
-        ? `Ask safe read-only questions for Table ${context.tableNumber}.`
-        : "Ask safe read-only questions about this tracked order.";
+        ? `Check the latest update for Table ${context.tableNumber}.`
+        : "Check your order or bill status.";
     }
 
     if (elements.pill) {
@@ -544,6 +544,8 @@
       .map((prompt) => normalizeText(prompt, 120))
       .filter(
         (prompt) =>
+          !Array.from(document.querySelectorAll("#trackingSmartWaiterPrompts button:not([hidden])"))
+            .some(button=>button.textContent.trim()===prompt) &&
           TRACKING_ASSISTANT_SAFE_PROMPTS.has(prompt) &&
           visiblePrompts.has(prompt) &&
           (!TRACKING_ASSISTANT_SUPPORT_PROMPTS.has(prompt) || visiblePrompts.has(prompt))
@@ -676,6 +678,7 @@
   }
 
   function getTrackingAssistantPreviewContract(helperActions = []) {
+    if(!$("#trackingSmartWaiterPreview"))return null;
     return helperActions
       .map((helper) => getTrackingAssistantHelperActionDefinition(helper?.type))
       .map((definition) => definition?.futureValidatedRequestContract || null)
@@ -816,9 +819,7 @@
     const helperActions = getTrackingAssistantHelperActions(assistant);
 
     answer.textContent = assistant.answer || "I could not prepare a safe tracking reply just now.";
-    disclaimer.textContent =
-      assistant.disclaimer ||
-      "This Smart Waiter card reads only this tracking page's token-scoped order state and does not change the order.";
+    disclaimer.textContent = "This answer doesn’t change your order.";
     followUps.innerHTML = safeFollowUps
       .map(
         (prompt) => `
@@ -1241,47 +1242,32 @@
     link.hidden = false;
   }
 
-  function updateStatusBadge(order = {}) {
-    const badge = $("#trackingStatusBadge");
-    if (!badge) return;
-
-    const status = normalizeText(order.status || "new", 60).toLowerCase();
-    badge.dataset.status = status;
-    badge.textContent = getStatusLabel(status);
-    setText("#trackingStatusDescription", getStatusDetail(status));
-  }
-
   // The KDS changes kitchen status independently until service is complete.
   // Keep the actual order lifecycle for payment, support and refresh logic.
   function guestProgress(order) {
     if (order.orderSource !== "website" || !["new", "confirmed", "preparing"].includes(order.status)) return order;
+    if (["delayed","served"].includes(order.kitchenStatus))return {...order,status:order.kitchenStatus};
     if (order.kitchenStatus === "ready") return { ...order, status: "ready" };
     if (order.kitchenStatus === "preparing") return { ...order, status: "preparing" };
     if (order.kitchenStatus === "accepted" && order.status === "new") return { ...order, status: "confirmed" };
     return order;
   }
 
-  function updateTimeline(order = {}) {
-    const timeline = $("#trackingTimeline");
-    if (!timeline) return;
-
-    const status = normalizeText(order.status || "new", 60).toLowerCase();
-    timeline.dataset.status = status;
-    const currentStep = status === "ready" ? "preparing" : status;
-    const kitchenStep = timeline.querySelector('[data-step="preparing"]');
-    if (kitchenStep) kitchenStep.textContent = status === "ready" ? STATUS_LABELS.ready : STATUS_LABELS.preparing;
-    const activeIndex = TRACKING_STEPS.includes(currentStep)
-      ? TRACKING_STEPS.indexOf(currentStep)
-      : status === "cancelled" || status === "payment_failed"
-        ? -1
-        : 0;
-
-    timeline.querySelectorAll("li").forEach((item, index) => {
-      item.classList.toggle("is-active", index === activeIndex);
-      item.classList.toggle("is-complete", activeIndex >= 0 && index < activeIndex);
-      item.classList.toggle("is-muted", activeIndex < 0);
-      item.toggleAttribute("aria-current", index === activeIndex);
+  async function sendService(input){
+    const {hotelSlug,orderId,token}=getTrackingContext();
+    const res=await (window.serveFetch||fetch)(API_BASE+"/order-tracking/"+encodeURIComponent(hotelSlug)+"/"+encodeURIComponent(orderId)+"/service",{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...input,token})
     });
+    const result=await res.json().catch(()=>({}));
+    if(!res.ok)throw Error(getPublicTrackingMessage(result.message,"Could not confirm your request. Please refresh."));
+    return result;
+  }
+
+  function updateTimeline(order,progress){
+    guest.render({order,stage:progress.status,table:isTableOrder(order),send:sendService,resume(){
+      startAutoRefresh();
+      setTrackingUpdatedHint("Checking request status automatically.","live");
+    }});
   }
 
   function updateTableActions(order = {}) {
@@ -1630,14 +1616,16 @@
     setText("#trackingBillOrderId", order.id ? `#${order.id}` : "-");
     setText("#trackingBillSource", getSourceLabel(order));
     setText("#trackingBillCreatedAt", formatDateTime(order.createdAt));
-    setText("#trackingBillPaymentStatus", order.paymentStatus || order.paymentMethod || "-");
-    setText("#trackingBillBillingStatus", order.billingStatus || "-");
+    setText("#trackingBillPaymentStatus", guest.human(order.paymentStatus || order.paymentMethod || "-"));
+    setText("#trackingBillBillingStatus", guest.human(order.billingStatus || "-"));
     setText("#trackingBillSubtotal", formatMoney(totals.subtotal));
     setText("#trackingBillGst", formatMoney(totals.gst));
+    $("#trackingBillDelivery").hidden=!(Number(totals.deliveryCharge)>0);
+    setText("#trackingBillDelivery dd", formatMoney(totals.deliveryCharge));
     setText("#trackingBillTotal", formatMoney(getTotalValue(totals)));
     setText("#trackingBillNumberValue", billNumber || "-");
-    setText("#trackingBillPaymentLabel", order.paymentStatus || order.paymentMethod || "-");
-    setText("#trackingBillBillingLabel", order.billingStatus || "-");
+    setText("#trackingBillPaymentLabel", guest.human(order.paymentStatus || order.paymentMethod || "-"));
+    setText("#trackingBillBillingLabel", guest.human(order.billingStatus || "-"));
 
     const combinedTotalRow = $("#trackingBillCombinedTotalRow");
     const combinedTotalValue = $("#trackingBillCombinedTotal");
@@ -1674,27 +1662,26 @@
   }
 
   function renderOrder(order = {}) {
+    const prev=latestOrder;
+    if(prev && (guestProgress(prev).status!==guestProgress(order).status || prev.billingStatus!==order.billingStatus ||
+      prev.paymentStatus!==order.paymentStatus))clearTrackingAssistantReply();
     latestOrder = order;
-    syncSmartWaiterTrackingContext(order);
+    syncSmartWaiterTrackingContext(guestProgress(order));
 
     document.title = `Track Order #${order.id || ""}`;
-    setText("#trackingSubtitle", `${order.hotelName || "Your hotel"} is updating this order as it moves forward.`);
-    setText("#trackingOrderId", order.id ? `#${order.id}` : "Order");
-    setText("#trackingHotelName", order.hotelName || order.hotelSlug || "-");
-    setText("#trackingOrderSource", getSourceLabel(order));
-    setText("#trackingTableNumber", order.tableNumber || "Not a table order");
-    setText("#trackingCreatedAt", formatDateTime(order.createdAt));
-
+    const delivery=$("#guestDelivery");
+    delivery.hidden=!(Number(order.totals?.deliveryCharge)>0);
+    delivery.querySelector("dd").textContent=formatMoney(order.totals?.deliveryCharge);
     const totals = order.totals || {};
     setText("#trackingSubtotal", formatMoney(totals.subtotal));
     setText("#trackingGst", formatMoney(totals.gst));
     setText("#trackingTotal", formatMoney(getTotalValue(totals)));
     updateCombinedTotal(order);
-    setText("#trackingPaymentStatus", order.paymentStatus || order.paymentMethod || "-");
-    setText("#trackingBillingStatus", order.billingStatus || "-");
+    setText("#trackingPaymentStatus", guest.human(order.paymentStatus || order.paymentMethod || "-"));
+    setText("#trackingBillingStatus", guest.human(order.billingStatus || "-"));
     updateCombinedStateRows(order);
     setTrackingUpdatedHint(
-      `Updated ${formatDateTime(new Date().toISOString())}. Auto-refresh runs every 20 seconds.`,
+      `Updated ${new Date().toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"})}`,
       isClosedTrackingStatus(order.status) ? "closed" : "live"
     );
 
@@ -1702,8 +1689,7 @@
     renderAddOns(order.addOns);
     renderBillView(order);
     const progress = guestProgress(order);
-    updateStatusBadge(progress);
-    updateTimeline(progress);
+    updateTimeline(order,progress);
     updateBackToMenuLink(order);
     updateAddMoreItemsLink(order);
     updateTableActions(order);
@@ -1715,10 +1701,10 @@
       setMessage("");
     }
 
-    if (isClosedTrackingStatus(order.status)) {
+    if (isClosedTrackingStatus(order.status) && !guest.active()) {
       stopAutoRefresh();
       setTrackingUpdatedHint(
-        `Closed ${formatDateTime(new Date().toISOString())}. Auto-refresh stopped for this order.`,
+        "Order closed",
         "closed"
       );
     }
@@ -1740,14 +1726,14 @@
     const payload = await response.json().catch(() => ({}));
 
     if (!response.ok || payload.success === false) {
-      throw new Error(payload.message || "Unable to load order tracking.");
+      throw Object.assign(new Error(payload.message || "Unable to load order tracking."),{status:response.status});
     }
 
     return payload.order;
   }
 
   async function loadTracking({ silent = false } = {}) {
-    if (trackingRequestInFlight) return;
+    if (trackingRequestInFlight || guest.busy()) return;
     trackingRequestInFlight = true;
 
     try {
@@ -1758,20 +1744,23 @@
 
       const order = await fetchTracking();
       renderOrder(order);
+      if (!refreshTimer && (!isClosedTrackingStatus(order.status)||guest.active()))startAutoRefresh();
     } catch (error) {
       console.error("Order tracking load failed:", error);
       clearSmartWaiterTrackingContext();
       hideTrackingAssistant();
-      if (!silent) {
+      if (!latestOrder || [401,403,404].includes(error.status)) {
+        latestOrder=null;
+        guest.unavailable(false);
+        stopAutoRefresh();
         setMessage(
           getPublicTrackingMessage(error.message, "Unable to load this tracking link."),
           "error"
         );
-        updateStatusBadge({ status: "error" });
-        setText("#trackingStatusBadge", "Unavailable");
+
       } else {
         setTrackingUpdatedHint(
-          "Live refresh paused. Tap Refresh Status to try again.",
+          "Showing last update. Refresh to try again.",
           "warning"
         );
       }
@@ -1786,7 +1775,7 @@
     stopAutoRefresh();
 
     refreshTimer = window.setInterval(() => {
-      if (document.visibilityState !== "visible" || isClosedTrackingStatus(latestOrder?.status)) {
+      if (document.visibilityState !== "visible" || guest.busy() || (isClosedTrackingStatus(latestOrder?.status)&&!guest.active())) {
         return;
       }
       void loadTracking({ silent: true });
@@ -1829,7 +1818,7 @@
     }
 
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible" && !isClosedTrackingStatus(latestOrder?.status)) {
+      if (document.visibilityState === "visible" && !guest.busy() && (!isClosedTrackingStatus(latestOrder?.status)||guest.active())) {
         void loadTracking({ silent: true });
       }
     });
