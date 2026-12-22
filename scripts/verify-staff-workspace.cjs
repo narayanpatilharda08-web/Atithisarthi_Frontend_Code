@@ -913,6 +913,10 @@ test("statements switch locally, paginate, and export every row to A4, XLSX and 
       assert(csv.includes(base.hotelName));
       if (view==="orders") {assert(csv.includes("F-2026-401") && csv.includes("F-2026-464"));assert(xlsx.includes("F-2026-464"))}
       if (view==="items") assert(csv.includes("'  =Example()"));
+      if(type==="combined" && view==="daily"){
+        assert.match(csv,/"Total","20145","37800","57945","18885","30000","48885"/);
+        assert.match(await page.locator("#staffReportsContent tfoot").innerText(),/48,885.00/);
+      }
       const [preview]=await Promise.all([page.waitForEvent("popup"),page.click("#staffReportsPrintBtn")]);
       await preview.waitForLoadState("load");
       await preview.emulateMedia({media:"print"});

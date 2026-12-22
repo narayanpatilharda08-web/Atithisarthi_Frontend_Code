@@ -174,7 +174,9 @@ const StaffReports = (() => {
       for (const [k,rows] of [["food",f.dailySales],["room",r.dailyRooms],["cashFood",f.payments?.daily],["cashRoom",r.payments?.daily]]) {
         for (const row of rows||[]) {
           const line=combined.get(row.date)||{date:row.date,food:0,room:0,cashFood:0,cashRoom:0};
-          line[k]=row.net??row.total??row.revenue;
+          // Receipt rows use the posted tender total, even if sales fields
+          // are present on the same day. Never turn unpaid sales into cash.
+          line[k]=k==="cashFood" || k==="cashRoom" ? row.total : row.net??row.revenue;
           line.net=amt(line.food+line.room);
           line.received=amt(line.cashFood+line.cashRoom);
           combined.set(row.date,line);
