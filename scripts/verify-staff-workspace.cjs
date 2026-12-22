@@ -220,13 +220,144 @@ test("floor changes are live and dashboard figures follow order updates", async 
   assert.equal(reports(),before+1);
 });
 
+function roomFixture(path, request) {
+  const room = (id,liveStatus) => ({id,room_number:String(100+id), title:"Deluxe",floor:"1",
+    is_active:true,status:"available",liveStatus});
+  if (path === "/room-booking/operations") return { json:{ success:true,
+    rooms:[room(1,"booked"),room(2,"available")]} };
+  if (path === "/room-booking/availability") return {json:{success:true,rooms:[room(2,"available")]}};
+  if (path === "/room-booking/bookings" && request.method()==="GET") {
+    return {json:{success:true, bookings:[],total:0,sourceSummary:{website:{total:0},manual:{total:0}}}};
+  }
+}
+
+test("Rooms on a phone keeps the selected stay on background refresh and submits the existing booking once", async t => {
+  const sent=[];
+  const {page}=await workspace(t,owner,{fixture(path,request){
+    if (path==="/room-booking/bookings" && request.method()==="POST") {
+      sent.push([request.postDataJSON(),request.headers()["idempotency-key"]]);
+      return {json:{success:true,booking:{id:1}}};
+    }
+    return roomFixture(path,request);
+  }});
+  await page.click(".staff-view-tab[data-staff-view=rooms]");
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForFunction(()=>document.querySelector("#staffRoomHomeAvailableCount").innerText==="1");
+  assert.deepEqual(await page.locator("#staffRoomsSummary .staff-summary-value").allTextContents(),["2","1","0","0"]);
+  const box=await page.locator("#staffRoomOperationsHome [data-professional-room-view=bookings]").boundingBox();
+  assert(box && box.y+box.height<844);
+  await page.click("[data-staff-room-open-booking]");
+  await page.waitForFunction(()=>document.querySelector("#staffRoomBookingRoomInput option[value='2']") &&
+    !document.querySelector("#staffRoomBookingRoomInput option[value='1']"));
+  assert(await page.isHidden("#staffRoomNegotiatedRateFields"));
+  assert(await page.isHidden("#staffRoomAdvanceAmountField"));
+  await page.selectOption("#staffRoomBookingRoomInput","2");
+  await page.fill("#staffRoomBookingGuestNameInput","Sample Guest");
+  await page.fill("#staffRoomBookingGuestPhoneInput","9000000000");
+  await page.click(".room-guest summary");
+  await page.fill("#staffRoomBookingCompanyInput","Fictional guest company");
+  await page.click(".room-guest summary");
+  await page.click(".room-policy summary");
+  assert(await page.isVisible("#staffRoomAdvancePolicySaveBtn"));
+  await page.click(".room-policy summary");
+  await page.evaluate(()=>loadStaffRooms({silent:true}));
+  assert.equal(await page.locator("#staffRoomBookingRoomInput option").count(),2);
+  assert.equal(await page.inputValue("#staffRoomBookingRoomInput"),"2");
+  await page.click("#staffRoomBookingSubmitBtn");
+  await page.waitForSelector("#staffRoomAvailabilityGrid [data-staff-room-open-detail]");
+  assert.equal(sent.length,1);
+  const [body,key]=sent[0];
+  assert(key);
+  assert.equal(body.roomId,2);
+  assert.equal(body.guestName,"Sample Guest");
+  assert.equal(body.guestCompanyName,"Fictional guest company");
+  assert.equal(body.advanceOption,"no_advance");
+  assert(body.checkInDate<body.checkOutDate);
+});
+
+test("Rooms shortcuts, source filters, history and manager-only sections respect staff access",async t=>{
+  const {page}=await workspace(t,staff("receptionist",["rooms","book"]),{fixture:roomFixture});
+  await page.click(".staff-view-tab[data-staff-view=rooms]");
+  await page.setViewportSize({width:320,height:568});
+  await page.waitForSelector("#staffRoomOperationsHome");
+  assert.equal(await page.locator("#staffRoomsPanel [data-staff-manager-only]:visible").count(),0);
+  assert(await page.isHidden("[data-staff-room-open-service]"));
+  await page.click("#staffRoomOperationsHome [data-professional-room-view=bookings]");
+  await page.click("[data-room-booking-source=manual]");
+  await page.click(".room-filter-options summary");
+  assert(await page.isHidden("#staffRoomsPaymentStatusInput"));
+  await page.selectOption("#staffRoomsSortInput","created_asc");
+  await page.waitForFunction(()=>document.querySelector("#roomExtraFiltersCount").textContent.includes("1"));
+  await page.click(".room-filter-options summary");
+  await page.click("#staffResetRoomsFiltersBtn");
+  await page.waitForFunction(()=>document.querySelector("#roomExtraFiltersCount").textContent==="");
+  await page.click("#staffRoomBookingsView [data-staff-room-back-home]");
+  await page.click("#roomMoreBtn");
+  await page.click('[data-room-shell-view="booking"]');
+  await page.waitForSelector("#staffRoomBookingSubmitBtn");
+  await page.waitForFunction(()=>document.querySelector("#staffRoomBookingRoomInput option[value='2']") &&
+    !document.querySelector("#staffRoomBookingRoomInput option[value='1']"));
+  const from = await page.inputValue("#staffRoomBookingCheckInInput");
+  assert(from && from < await page.inputValue("#staffRoomBookingCheckOutInput"));
+  assert(await page.isHidden(".room-policy"));
+  assert(await page.isHidden("#staffRoomNegotiatedRatePanel"));
+  await page.goBack();
+  await page.waitForSelector("#staffRoomOperationsHome");
+});
+
+test("view-only Rooms has no booking actions and narrow navigation can reach every assigned tab",async t=>{
+  const {page}=await workspace(t,staff("receptionist",["rooms"]),{fixture:roomFixture});
+  await page.click(".staff-view-tab[data-staff-view=rooms]");
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForSelector("#staffRoomOperationsHome");
+  assert(await page.isHidden("[data-staff-room-open-booking]"));
+  assert(await page.isHidden('[data-room-shell-view="booking"]'));
+  assert(await page.isHidden('[data-room-shell-view="inventory"]'));
+  await page.click("#roomMoreBtn");
+  await page.waitForSelector("#roomMoreTabs");
+  await page.keyboard.press("Escape");
+  assert(await page.isHidden("#roomMoreTabs"));
+  await page.click("#roomMoreBtn");
+  await page.click('[data-room-shell-view="maintenance"]');
+  await page.waitForSelector("#staffRoomMaintenanceView");
+  assert(await page.isHidden("#staffRoomMaintenanceForm"));
+  await page.click("#staffRoomMaintenanceView [data-staff-room-back-home]");
+  await page.waitForSelector("#staffRoomOperationsHome");
+  assert(await page.isHidden("#roomMoreTabs"));
+});
+
 async function expectPolicy(page) {
   await page.waitForFunction(() => document.querySelector("#staffRoomAdvancePolicyVersionInput").value === "17");
   assert.equal(await page.isDisabled("#staffRoomAdvanceOptionInput"), false);
 }
 
+test("Booking details on mobile jump directly to the permitted sections", async t => {
+  const booking = {id:32,room_id:1,guest_name:"Sample Guest",booking_status:"confirmed",
+    total_amount:1800,booking_source:"website",payment_status:"unpaid"};
+  const {page}=await workspace(t, owner, {fixture(path,request) {
+    if (path==="/room-booking/bookings" && request.method()==="GET") {
+      return {json:{success:true,bookings:[booking],total:1,sourceSummary:{website:{total:1},manual:{total:0}}}};
+    }
+    if (path==="/room-booking/bookings/32") {
+      return {json:{success:true,booking,room:{id:1,room_number:"101"},
+        permissions:{canManageBooking:true,canViewFinancials:true}}};
+    }
+    return roomFixture(path,request);
+  }});
+  await page.click('.staff-view-tab[data-staff-view="rooms"]');
+  await page.setViewportSize({width:390,height:844});
+  await page.click('#staffRoomOperationsHome [data-professional-room-view="bookings"]');
+  await page.click('.staff-btn[data-staff-room-booking-detail]');
+  for (const section of ["stay-room","guest","actions"]) {
+    await page.click('[data-room-jump="'+section+'"]');
+    assert.equal(await page.evaluate(()=>document.activeElement.dataset.staffRoomBookingDetailSection),section);
+  }
+  await page.click('[data-staff-close-room-booking-detail]');
+  await page.waitForSelector("#staffRoomBookingDetailDialog",{state:"hidden"});
+});
+
 test("order filters stay reachable and room inventory keeps its own scroll area", async t => {
-  const { page } = await workspace(t, owner);
+  const { page } = await workspace(t, owner, {fixture:roomFixture});
   await page.click('.staff-view-tab[data-staff-view="orders"]');
   await page.click('[data-staff-order-source-card="website"]');
   const filters = page.locator("#staffOrdersFiltersPanel summary");
@@ -240,7 +371,7 @@ test("order filters stay reachable and room inventory keeps its own scroll area"
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.click('.staff-view-tab[data-staff-view="rooms"]');
-  await page.evaluate(() => renderStaffRoomsSummary([{ status: "maintenance" }], []));
+  await page.waitForSelector("#staffRoomsSummary .staff-summary-card");
   await page.setViewportSize({ width: 768, height: 1024 });
   assert(await page.locator("#staffRoomsSummary").evaluate(el => {
     const cards = Array.from(el.querySelectorAll(".staff-summary-card"));
@@ -282,6 +413,7 @@ test("POS filters and maintenance fields fit beside one another", async t => {
   await page.click("#staffTakeOrderOpenCreateBtn");
   await checkRow(["#staffTableOrderSearchInput", "#staffTableOrderCategoryFilter"]);
   await page.click('.staff-view-tab[data-staff-view="rooms"]');
+  if (await page.isVisible("#roomMoreBtn")) await page.click("#roomMoreBtn");
   await page.click('[data-room-shell-view="maintenance"]');
   await checkRow(["#staffMaintenanceRoomInput", "#staffMaintenanceStartInput",
     "#staffMaintenanceEndInput", "#staffMaintenanceDescriptionInput"]);

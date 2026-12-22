@@ -1944,6 +1944,7 @@ function resetStaffDashboardState() {
   STAFF_STATE.supportRequestsLoaded = false;
   STAFF_STATE.reservationsLoaded = false;
   STAFF_STATE.roomsLoaded = false;
+  STAFF_STATE.roomAvailabilityRead = null;
   STAFF_STATE.roomAdvancePolicyState = "idle";
   fillStaffRoomAdvancePolicy();
   const policySave = $("#staffRoomAdvancePolicySaveBtn");
@@ -5969,61 +5970,6 @@ function renderStaffReservationsSummary(reservations = []) {
   ].join("");
 }
 
-function renderStaffRoomsSummary(rooms = STAFF_STATE.rooms, bookings = STAFF_STATE.roomBookings) {
-  const summaryWrap = $("#staffRoomsSummary");
-  renderStaffDashboardRoomSummary(rooms, bookings, STAFF_STATE.roomOperationsRooms);
-  if (!summaryWrap) return;
-
-  if (!rooms.length && !bookings.length) {
-    summaryWrap.hidden = true;
-    summaryWrap.innerHTML = "";
-    return;
-  }
-
-  const roomCounts = rooms.reduce(
-    (counts, room) => {
-      const status = normalizeStatus(room.status) || "available";
-      counts.total += 1;
-      counts[status] = (counts[status] || 0) + 1;
-      return counts;
-    },
-    { total: 0 }
-  );
-  const bookingCounts = bookings.reduce(
-    (counts, booking) => {
-      const status = normalizeStatus(booking.booking_status) || "pending";
-      counts.total += 1;
-      counts[status] = (counts[status] || 0) + 1;
-      return counts;
-    },
-    { total: 0 }
-  );
-
-  summaryWrap.hidden = false;
-  summaryWrap.innerHTML = [
-    buildStaffSummaryCard(
-      "Rooms",
-      `${roomCounts.total}`,
-      `${roomCounts.available || 0} available - ${roomCounts.occupied || 0} occupied`
-    ),
-    buildStaffSummaryCard(
-      "Maintenance",
-      `${(roomCounts.maintenance || 0) + (roomCounts.cleaning || 0)}`,
-      `${roomCounts.maintenance || 0} maintenance - ${roomCounts.cleaning || 0} cleaning`
-    ),
-    buildStaffSummaryCard(
-      "Bookings",
-      `${bookingCounts.total}`,
-      `${bookingCounts.confirmed || 0} confirmed - ${bookingCounts.pending || 0} pending`
-    ),
-    buildStaffSummaryCard(
-      "Checked in",
-      `${bookingCounts.checked_in || 0}`,
-      "Guests currently checked in from loaded bookings"
-    )
-  ].join("");
-}
-
 function renderStaffDashboardRoomSummary(
   rooms = STAFF_STATE.rooms,
   bookings = STAFF_STATE.roomBookings,
@@ -6887,6 +6833,13 @@ function getStaffRoomBookingSourceLabel(source = STAFF_STATE.roomBookingSource) 
 }
 
 function renderStaffRoomBookingSourceHub() {
+  const count = $("#roomExtraFiltersCount");
+  if (count) {
+    const filters = getStaffRoomBookingFilterValues();
+    const total = [filters.fromDate, filters.toDate, filters.paymentStatus !== "all",
+      filters.sort !== "created_desc", filters.limit !== "25"].filter(Boolean).length;
+    count.textContent = total ? "(" + total + ")" : "";
+  }
   const summary = STAFF_STATE.roomBookingSummary || {};
   ["website", "manual", "legacy"].forEach((source) => {
     const values = summary[source] || { total: 0, pending: 0, today: 0 };
@@ -6946,8 +6899,9 @@ function selectStaffRoomBookingSource(source = "website", { historyMode = "push"
 }
 function renderCurrentStaffRooms() {
   const bookings = getStaffVisibleRoomBookings();
-  renderStaffRoomsSummary(STAFF_STATE.rooms, bookings);
-  renderStaffRoomBookingRoomOptions();
+  renderStaffDashboardRoomSummary(STAFF_STATE.rooms, bookings);
+  // The generic floor snapshot can include rooms unavailable for these stay dates.
+  if (!STAFF_STATE.roomAvailabilityRead) renderStaffRoomBookingRoomOptions();
   renderStaffRoomServiceBookingOptions();
   renderStaffRoomServiceMenuOptions();
   renderStaffRoomBookingSourceHub();
@@ -9039,7 +8993,7 @@ function ensureStaffRoomOperationsDates() {
   };
 }
 
-function showStaffRoomOperationsView(view = "home", { focus = true, historyMode = "push" } = {}) {
+function showStaffRoomOperationsView(view = "home", { focus = true, historyMode = "push", preselectRoom = false } = {}) {
   if (view === "booking" && !staffCan("book")) view="home";
   if (["booking","service"].includes(view) && getStaffFeatureConfig().commercialActive === false) view = "home";
   if (view === "service" && !canStaffUseFeature("room_service")) view = "home";
@@ -9054,6 +9008,21 @@ function showStaffRoomOperationsView(view = "home", { focus = true, historyMode 
   STAFF_STATE.roomOperationsView = safeView;
   if (typeof window.syncProfessionalRoomNavigation === "function") {
     window.syncProfessionalRoomNavigation(safeView, { historyMode });
+  }
+
+  // The primary button, compact navigation and a direct link use the same stay dates.
+  // A specific room selection below performs its own availability check.
+  if (safeView === "booking" && !preselectRoom) {
+    const dates = ensureStaffRoomOperationsDates();
+    const checkInInput = $("#staffRoomBookingCheckInInput");
+    const checkOutInput = $("#staffRoomBookingCheckOutInput");
+    if (dates && checkInInput && checkOutInput) {
+      if (!checkInInput.value) checkInInput.value = dates.checkInDate;
+      if (!checkOutInput.value) checkOutInput.value = dates.checkOutDate;
+      void checkStaffRoomBookingAvailability().catch((error) => {
+        setStaffRoomBookingStatus(error.message || "Failed to check room availability.", true);
+      });
+    }
   }
 
   // Reception can check in a guest while this tab is on another screen.
@@ -9161,7 +9130,7 @@ function buildStaffRoomOperationTile(room = {}) {
   const booking = room.blockingBooking || {};
   const periodLabel = booking.check_in_date && booking.check_out_date
     ? `${booking.check_in_date} to ${booking.check_out_date}`
-    : "No blocking stay in this period";
+    : "";
 
   return `
     <button
@@ -9173,20 +9142,43 @@ function buildStaffRoomOperationTile(room = {}) {
       <span class="staff-room-tile-number">Room ${escapeHTML(roomNumber)}</span>
       <span class="staff-room-tile-status">${escapeHTML(statusLabel)}</span>
       <span class="staff-room-tile-meta">
-        <span>${escapeHTML(room.title || room.bed_type || `Room type ${room.room_type_id || "not set"}`)}</span>
-        <span>${escapeHTML(room.floor ? `Floor ${room.floor}` : "Floor not set")}</span>
-        <span>${escapeHTML(periodLabel)}</span>
+        <span>${escapeHTML(room.title || room.name || room.bed_type || "")}</span>
+        ${periodLabel ? `<span>${escapeHTML(periodLabel)}</span>` : ""}
       </span>
     </button>
   `;
 }
 
+function roomStayDates(checkIn, checkOut) {
+  if (!checkIn || !checkOut) return "";
+  const start = new Date(checkIn + "T12:00:00"), end = new Date(checkOut + "T12:00:00");
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) return "";
+  const format = new Intl.DateTimeFormat("en-IN", {day: "numeric", month: "short", year: "numeric"});
+  return format.formatRange(start, end);
+}
+
 function updateStaffRoomOperationsHomeSummary() {
+  const period = document.getElementById("roomStayPeriod");
+  const {checkInDate, checkOutDate} = STAFF_STATE.roomOperationsPeriod || {};
+  if (period) period.textContent = STAFF_STATE.roomOperationsError ? "Availability unavailable" :
+    roomStayDates(checkInDate, checkOutDate);
   const counts = STAFF_STATE.roomOperationsRooms.reduce((result, room) => {
     const status = getStaffRoomOperationStatus(room);
     result[status] = (result[status] || 0) + 1;
     return result;
   }, {});
+  // The inventory status and filtered booking page aren't the stay-date snapshot.
+  // Use one snapshot for all room counts, even after a date-only refresh.
+  const summary = document.getElementById("staffRoomsSummary");
+  if (summary) {
+    summary.hidden = !STAFF_STATE.roomOperationsRooms.length;
+    summary.innerHTML = summary.hidden ? "" : [
+      buildStaffSummaryCard("Total rooms", String(STAFF_STATE.roomOperationsRooms.length), ""),
+      buildStaffSummaryCard("Booked", String(counts.booked || 0), ""),
+      buildStaffSummaryCard("Cleaning", String(counts.cleaning || 0), ""),
+      buildStaffSummaryCard("Maintenance", String(counts.maintenance || 0), "")
+    ].join("");
+  }
   const pendingBookings = ["website", "manual", "legacy"].reduce(
     (total, source) => total + Math.max(0, Number(STAFF_STATE.roomBookingSummary?.[source]?.pending || 0) || 0),
     0
@@ -9202,18 +9194,19 @@ function updateStaffRoomOperationsHomeSummary() {
 
   Object.entries(values).forEach(([id, value]) => {
     const target = document.getElementById(id);
-    if (target) target.textContent = String(value);
+    if (target) target.textContent = STAFF_STATE.roomOperationsError && id !== "staffRoomHomePendingCount" ? "—" : String(value);
   });
 }
 
 function showStaffRoomAvailabilityFailure(error) {
   STAFF_STATE.roomOperationsError = error?.code === "ROOM_BOOKING_DISABLED"
-    ? "Room Booking is off for this hotel. Ask your platform administrator to enable it, then select Update Room View."
+    ? "Room booking is off. Ask the platform administrator to enable it."
     : error?.status === 403
       ? "Room availability is restricted. Check your room permissions and plan with the owner."
-      : "Room availability could not be loaded. Select Update Room View to retry.";
+      : "Could not load availability. Select Check dates to retry.";
   STAFF_STATE.roomOperationsRooms = [];
   STAFF_STATE.roomOperationsPeriod = { checkInDate: "", checkOutDate: "" };
+  updateStaffRoomOperationsHomeSummary();
   renderStaffRoomAvailabilityGrid();
 }
 
@@ -9238,7 +9231,7 @@ function renderStaffRoomAvailabilityGrid() {
 
   const rooms = getVisibleStaffRoomOperations();
   if (period) {
-    period.textContent = `${checkInDate} to ${checkOutDate} · check-out is exclusive`;
+    period.textContent = roomStayDates(checkInDate, checkOutDate);
   }
 
   const roomsByFloor = rooms.reduce((groups, room) => {
@@ -9250,7 +9243,7 @@ function renderStaffRoomAvailabilityGrid() {
   grid.innerHTML = rooms.length
     ? [...roomsByFloor.entries()].map(([floor, floorRooms]) => `
         <section class="staff-room-floor-group" aria-label="${escapeHTML(floor)} floor rooms">
-          <div class="staff-room-floor-head"><strong>${escapeHTML(floor === "Unassigned" ? floor : `Floor ${floor}`)}</strong><span>${floorRooms.length} room${floorRooms.length === 1 ? "" : "s"}</span></div>
+          <div class="staff-room-floor-head"><strong>${escapeHTML(floor === "Unassigned" ? "No floor assigned" : `Floor ${floor}`)}</strong><span>${floorRooms.length} room${floorRooms.length === 1 ? "" : "s"}</span></div>
           <div class="staff-room-floor-grid">${floorRooms.map(buildStaffRoomOperationTile).join("")}</div>
         </section>
       `).join("")
@@ -9259,7 +9252,7 @@ function renderStaffRoomAvailabilityGrid() {
   if (status) {
     status.hidden = false;
     status.className = "staff-status";
-    status.textContent = `${rooms.length} of ${STAFF_STATE.roomOperationsRooms.length} rooms shown for this stay period.`;
+    status.textContent = `${rooms.length} of ${STAFF_STATE.roomOperationsRooms.length} rooms`;
   }
 
   updateStaffRoomOperationsHomeSummary();
@@ -9285,7 +9278,7 @@ async function loadStaffRoomOperations({ silent = false } = {}) {
       if (status) {
         status.hidden = false;
         status.className = "staff-status";
-        status.textContent = "Loading shared room availability...";
+        status.textContent = "Checking availability…";
       }
     }
 
@@ -9432,7 +9425,8 @@ async function openStaffRoomBookingForRoom(roomId = "") {
   if (!room || getStaffRoomOperationStatus(room) !== "available") return;
 
   closeStaffRoomOperationDetail();
-  showStaffRoomOperationsView("booking");
+  showStaffRoomOperationsView("booking", { preselectRoom: true });
+  if (STAFF_STATE.roomOperationsView !== "booking") return;
   const dates = ensureStaffRoomOperationsDates();
   if (dates) {
     const checkInInput = $("#staffRoomBookingCheckInInput");
@@ -9441,11 +9435,11 @@ async function openStaffRoomBookingForRoom(roomId = "") {
     if (checkOutInput) checkOutInput.value = dates.checkOutDate;
   }
 
-  await checkStaffRoomBookingAvailability();
+  if (!await checkStaffRoomBookingAvailability()) return;
   const roomInput = $("#staffRoomBookingRoomInput");
   if (roomInput && [...roomInput.options].some((option) => option.value === String(room.id))) {
     roomInput.value = String(room.id);
-    setStaffRoomBookingStatus(`Room ${room.room_number || room.id} selected for ${dates?.checkInDate || "the chosen date"}.`);
+    setRoomDatesMessage(`Room ${room.room_number || room.id} selected.`);
   }
 }
 
@@ -9606,7 +9600,7 @@ function buildStaffRoomBookingDetailMarkup(detail = {}) {
     const cachedSummary = STAFF_STATE.roomCheckoutSummaries?.[String(booking.id || "")];
     const cachedBill = STAFF_STATE.roomCheckoutBills?.[String(booking.id || "")];
     const cachedMarkup = canCheckout && cachedSummary && cachedBill ? buildStaffRoomCheckoutSummaryMarkup(cachedSummary, cachedBill) : "";
-    actions = '<section class="staff-room-booking-detail-section"><h5>Management Actions</h5>' +
+    actions = '<section class="staff-room-booking-detail-section" data-staff-room-booking-detail-section="actions" tabindex="-1"><h5>Booking actions</h5>' +
       '<article class="staff-order-card staff-room-booking-detail-actions-card">' +
       (canManage ? buildStaffRoomBookingStatusControls(booking) : "") +
       (canCollect ? buildStaffRoomBookingPaymentControls(booking) : "") +
@@ -9616,7 +9610,11 @@ function buildStaffRoomBookingDetailMarkup(detail = {}) {
       escapeHTML(booking.id || "") + '"' + (cachedMarkup ? "" : " hidden") + '>' +
       cachedMarkup + '</div></article></section>';
   }
-  return overview + guest + stay + pricing + payments + specialRequests + activity + actions;
+  const shortcuts = '<nav class="room-detail-links" aria-label="Jump to booking section">' +
+    '<button type="button" data-room-jump="guest">Guest</button>' +
+    '<button type="button" data-room-jump="stay-room">Stay</button>' +
+    (actions ? '<button type="button" data-room-jump="actions">Actions</button>' : "") + '</nav>';
+  return shortcuts + overview + guest + stay + pricing + payments + specialRequests + activity + actions;
 }
 
 function finishStaffRoomBookingDetailClose() {
@@ -10387,7 +10385,7 @@ function renderStaffRoomBookingRoomOptions() {
   const rooms = getStaffManualBookingRoomOptions();
 
   if (!rooms.length) {
-    select.innerHTML = '<option value="">No available rooms loaded</option>';
+    select.innerHTML = '<option value="">No available rooms</option>';
     select.value = "";
     return;
   }
@@ -10407,6 +10405,14 @@ function renderStaffRoomBookingRoomOptions() {
   }
 }
 
+function setRoomDatesMessage(message = "", error = false) {
+  const label = $("#roomDatesMessage");
+  if (!label) return;
+  label.hidden = !message;
+  label.textContent = message;
+  label.classList.toggle("is-error", error);
+}
+
 function renderStaffRoomBookingRoomOptionsFromRooms(rooms = [], message = "") {
   const select = $("#staffRoomBookingRoomInput");
   if (!select) return;
@@ -10416,7 +10422,7 @@ function renderStaffRoomBookingRoomOptionsFromRooms(rooms = [], message = "") {
     select.innerHTML = '<option value="">No rooms available for selected dates</option>';
     select.value = "";
     if (message) {
-      setStaffRoomBookingStatus(message, false);
+      setRoomDatesMessage(message);
     }
     return;
   }
@@ -10436,7 +10442,7 @@ function renderStaffRoomBookingRoomOptionsFromRooms(rooms = [], message = "") {
   }
 
   if (message) {
-    setStaffRoomBookingStatus(message, false);
+    setRoomDatesMessage(message);
   }
 }
 
@@ -10482,7 +10488,7 @@ function renderStaffRoomServiceBookingOptions() {
   const bookings = getStaffCheckedInRoomBookings();
 
   if (!bookings.length) {
-    select.innerHTML = '<option value="">No checked-in bookings loaded</option>';
+    select.innerHTML = '<option value="">No checked-in guests</option>';
     select.value = "";
     return;
   }
@@ -10726,10 +10732,10 @@ function syncStaffRoomAdvanceFields() {
         : effectiveOption === "no_advance"
           ? "No payment will be collected during booking creation."
           : effectiveOption === "full"
-            ? "The backend will collect the exact verified booking total."
+            ? "The full booking amount will be collected."
             : effectiveOption === "split"
-              ? "The backend verifies both payment lines and their combined amount."
-              : "The backend verifies this amount against the booking total and policy.";
+              ? "Both amounts will count towards the advance."
+              : "The amount must meet the hotel’s advance policy.";
   }
 }
 
@@ -10865,7 +10871,7 @@ async function saveStaffRoomAdvancePolicy() {
       button.disabled = true;
       button.textContent = "Saving...";
     }
-    if (status) status.textContent = "Saving hotel-scoped advance policy...";
+    if (status) status.textContent = "Saving advance policy…";
     const result = await staffFetchJson(`${STAFF_API_BASE}/room-booking/advance-policy`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -10888,6 +10894,8 @@ function resetStaffRoomBookingForm() {
   const form = $("#staffRoomBookingForm");
   if (!form) return;
 
+  STAFF_STATE.roomAvailabilityRead = null;
+  setRoomDatesMessage();
   form.reset();
   const adultsInput = $("#staffRoomBookingAdultsInput");
   const childrenInput = $("#staffRoomBookingChildrenInput");
@@ -10941,6 +10949,9 @@ function getStaffRoomBookingAvailabilityCriteria() {
 
 async function checkStaffRoomBookingAvailability() {
   const criteria = getStaffRoomBookingAvailabilityCriteria();
+  const request = { user: STAFF_STATE.staffUser };
+  STAFF_STATE.roomAvailabilityRead = request;
+  setRoomDatesMessage("Checking rooms…");
   const params = new URLSearchParams({
     checkInDate: criteria.checkInDate,
     checkOutDate: criteria.checkOutDate,
@@ -10948,9 +10959,17 @@ async function checkStaffRoomBookingAvailability() {
     children: String(criteria.children)
   });
 
-  const result = await staffFetchJson(
-    `${STAFF_API_BASE}/room-booking/availability?${params.toString()}`
-  );
+  let result;
+  const current = () => STAFF_STATE.roomAvailabilityRead === request && request.user === STAFF_STATE.staffUser;
+  try {
+    result = await staffFetchJson(`${STAFF_API_BASE}/room-booking/availability?${params.toString()}`);
+  } catch (error) {
+    if (!current()) return false;
+    STAFF_STATE.roomAvailabilityRead = null;
+    setRoomDatesMessage(error.message || "Could not check rooms. Try again.", true);
+    throw error;
+  }
+  if (!current()) return false;
   const rooms = Array.isArray(result.rooms) ? result.rooms : [];
   renderStaffRoomBookingRoomOptionsFromRooms(
     rooms,
@@ -10958,6 +10977,7 @@ async function checkStaffRoomBookingAvailability() {
       ? `${rooms.length} available room${rooms.length === 1 ? "" : "s"} found for selected dates.`
       : "No rooms are available for the selected dates and guest count."
   );
+  return true;
 }
 
 const ROOM_BOOKING_CONFLICT_CODE = "ROOM_ALREADY_BOOKED";
@@ -15195,9 +15215,7 @@ async function loadStaffRoomBookings({ silent = false } = {}) {
     }
     if (status) {
       status.className = "staff-status";
-      status.textContent = String(Number(result.total || 0)) + " " +
-        getStaffRoomBookingSourceLabel().toLowerCase() +
-        " found. Compact summaries are paginated by the server; details load only when opened.";
+      status.textContent = "";
     }
     setStaffSectionLastUpdated("#staffRoomsLastUpdated", getStaffLastUpdatedLabel());
     return true;
@@ -15295,7 +15313,7 @@ async function loadStaffRooms({ silent = false } = {}) {
       STAFF_STATE.roomBookings = [];
       STAFF_STATE.roomOperationsRooms = [];
       STAFF_STATE.roomsLoaded = false;
-      renderStaffRoomsSummary([], []);
+      renderStaffDashboardRoomSummary([], []);
       updateStaffViewTabCounts();
       if (content) {
         content.className = "staff-empty staff-section-stage";
@@ -17283,7 +17301,7 @@ function bindStaffOrderActions() {
       if (status) {
         status.hidden = false;
         status.className = "staff-status";
-        status.textContent = "Dates changed. Select Update Room View to refresh shared availability.";
+        status.textContent = "Select Check dates to update availability.";
       }
     });
   });
@@ -17365,7 +17383,7 @@ function bindStaffOrderActions() {
       try {
         roomBookingAvailabilityButton.disabled = true;
         roomBookingAvailabilityButton.textContent = "Checking...";
-        setStaffRoomBookingStatus("Checking room availability...", false);
+        setStaffRoomBookingStatus("");
         await checkStaffRoomBookingAvailability();
       } catch (error) {
         console.error("Staff room availability check failed:", error);
@@ -17375,7 +17393,7 @@ function bindStaffOrderActions() {
         );
       } finally {
         roomBookingAvailabilityButton.disabled = false;
-        roomBookingAvailabilityButton.textContent = "Check Available Rooms";
+        roomBookingAvailabilityButton.textContent = "Check rooms";
       }
     });
   }
@@ -17393,8 +17411,13 @@ function bindStaffOrderActions() {
     roomBookingChildrenInput
   ].forEach((input) => {
     input?.addEventListener("change", () => {
+      STAFF_STATE.roomAvailabilityRead = null;
+      setRoomDatesMessage();
       if (!roomBookingCheckInInput?.value || !roomBookingCheckOutInput?.value) return;
-      if (roomBookingCheckOutInput.value <= roomBookingCheckInInput.value) return;
+      if (roomBookingCheckOutInput.value <= roomBookingCheckInInput.value) {
+        setRoomDatesMessage("Check-out must be after check-in.", true);
+        return;
+      }
       void checkStaffRoomBookingAvailability().catch((error) => {
         setStaffRoomBookingStatus(error.message || "Failed to check room availability.", true);
       });
@@ -17535,16 +17558,6 @@ function bindStaffOrderActions() {
     const openRoomBookingButton = target.closest("[data-staff-room-open-booking]");
     if (openRoomBookingButton) {
       showStaffRoomOperationsView("booking");
-      const dates = ensureStaffRoomOperationsDates();
-      const checkInInput = $("#staffRoomBookingCheckInInput");
-      const checkOutInput = $("#staffRoomBookingCheckOutInput");
-      if (dates && checkInInput && checkOutInput) {
-        if (!checkInInput.value) checkInInput.value = dates.checkInDate;
-        if (!checkOutInput.value) checkOutInput.value = dates.checkOutDate;
-        void checkStaffRoomBookingAvailability().catch((error) => {
-          setStaffRoomBookingStatus(error.message || "Failed to check room availability.", true);
-        });
-      }
       return;
     }
 
@@ -17564,6 +17577,16 @@ function bindStaffOrderActions() {
     const roomBackHomeButton = target.closest("[data-staff-room-back-home]");
     if (roomBackHomeButton) {
       showStaffRoomOperationsView("home");
+      return;
+    }
+
+    const jump = target.closest("#staffRoomBookingDetailContent [data-room-jump]");
+    if (jump) {
+      const section = $("#staffRoomBookingDetailContent").querySelector(
+        '[data-staff-room-booking-detail-section="' + CSS.escape(jump.dataset.roomJump) + '"]'
+      );
+      section?.focus({ preventScroll: true });
+      section?.scrollIntoView({ block: "start", behavior: getStaffPreferredScrollBehavior() });
       return;
     }
 

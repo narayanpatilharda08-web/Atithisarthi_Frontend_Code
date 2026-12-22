@@ -37,6 +37,10 @@ function professionalRoomJsonOptions(method, body) {
   return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
 }
 
+function setRoomMenuOpen(open) {
+  document.getElementById("roomMoreBtn")?.setAttribute("aria-expanded", String(open));
+}
+
 function syncProfessionalRoomNavigation(view, { historyMode = "push" } = {}) {
   PROFESSIONAL_ROOM_STATE.view = view;
   document.querySelectorAll("[data-room-shell-view]").forEach((button) => {
@@ -44,6 +48,7 @@ function syncProfessionalRoomNavigation(view, { historyMode = "push" } = {}) {
     button.classList.toggle("is-active", active);
     button.setAttribute("aria-current", active ? "page" : "false");
   });
+  setRoomMenuOpen(false);
   if (historyMode === "none") return;
   const url = new URL(window.location.href);
   if (view === "home") url.searchParams.delete("roomView");
@@ -114,9 +119,9 @@ function professionalRoomSummaryCard(label, value, detail = "") {
 function professionalRoomBookingRows(title, records = [], kind = "booking") {
   const rows = records.length ? records.map((record) => `
     <div class="professional-room-list-row">
-      <div><strong>${professionalRoomEscape(record.guest_name || `Booking #${record.id}`)}</strong><p>Room ${roomLabel(record.room_id)} · ${professionalRoomEscape(record.check_in_date)} to ${professionalRoomEscape(record.check_out_date)} · ${professionalRoomEscape(record.booking_status)}</p></div>
+      <div><strong>${professionalRoomEscape(record.guest_name || `Booking #${record.id}`)}</strong><p>Room ${roomLabel(record.room_id)} · ${professionalRoomEscape(record.check_in_date)} to ${professionalRoomEscape(record.check_out_date)} · ${professionalRoomEscape(String(record.booking_status || "").replaceAll("_", " "))}</p></div>
       ${kind === "stay" && isStaffManagerSession() ? professionalRoomStayActions(record) : ""}
-    </div>`).join("") : '<div class="professional-room-empty">Nothing in this queue.</div>';
+    </div>`).join("") : '<div class="professional-room-empty">No entries</div>';
   return `<section class="professional-room-card"><h5>${professionalRoomEscape(title)}</h5>${rows}</section>`;
 }
 
@@ -180,14 +185,20 @@ function renderProfessionalRoomDaily(data) {
 }
 
 async function loadProfessionalRoomDaily(view = "daily") {
-  professionalRoomStatus("staffRoomDailyStatus", "Loading today’s hotel room operations...");
+  professionalRoomStatus("staffRoomDailyStatus", "Loading today’s activity…");
   try {
     const data = await staffFetchJson(`${STAFF_API_BASE}/room-management/daily`);
     PROFESSIONAL_ROOM_STATE.daily = data;
     renderProfessionalRoomDaily(data);
-    professionalRoomStatus("staffRoomDailyStatus", `Updated for ${data.date}.`);
-    if (view === "housekeeping") professionalRoomStatus("staffRoomHousekeepingStatus", `${data.summary?.housekeeping || 0} tasks awaiting cleaning.`);
-    if (view === "maintenance") professionalRoomStatus("staffRoomMaintenanceStatus", `${(data.maintenance || []).length} active maintenance blocks.`);
+    professionalRoomStatus("staffRoomDailyStatus", `${data.date || ""}`);
+    if (view === "housekeeping") {
+      const count = data.summary?.housekeeping || 0;
+      professionalRoomStatus("staffRoomHousekeepingStatus", count ? `${count} ${count === 1 ? "room" : "rooms"} awaiting cleaning` : "");
+    }
+    if (view === "maintenance") {
+      const count = data.maintenance?.length || 0;
+      professionalRoomStatus("staffRoomMaintenanceStatus", count ? `${count} active ${count === 1 ? "block" : "blocks"}` : "");
+    }
   } catch (error) {
     professionalRoomStatus(view === "daily" ? "staffRoomDailyStatus" : view === "housekeeping" ? "staffRoomHousekeepingStatus" : "staffRoomMaintenanceStatus", error.message || "Room Operations could not be loaded.", true);
   }
@@ -230,11 +241,11 @@ function professionalConfigSection(title, rows) {
 function renderProfessionalRoomConfiguration(data) {
   const floors = data.floors || [], roomTypes = data.roomTypes || [], rooms = data.rooms || [], ratePlans = data.ratePlans || [];
   const floorInput = document.getElementById("staffManagerRoomFloorInput");
-  if (floorInput) floorInput.innerHTML = '<option value="">No persisted floor</option>' + floors.filter((item) => item.is_active).map((item) => `<option value="${item.id}">${professionalRoomEscape(item.floor_name)}</option>`).join("");
+  if (floorInput) floorInput.innerHTML = '<option value="">No floor assigned</option>' + floors.filter((item) => item.is_active).map((item) => `<option value="${item.id}">${professionalRoomEscape(item.floor_name)}</option>`).join("");
   ["staffManagerRoomTypeInput", "staffRatePlanRoomTypeInput"].forEach((id) => { const element = document.getElementById(id); if (element) element.innerHTML = '<option value="">All / no type</option>' + roomTypes.filter((item) => item.is_active).map((item) => `<option value="${item.id}">${professionalRoomEscape(item.name)}</option>`).join(""); });
   const row = (primary, secondary, kind, record) => `<div class="professional-room-list-row"><div><strong>${professionalRoomEscape(primary)}</strong><p>${professionalRoomEscape(secondary)}</p></div><button class="staff-btn secondary" type="button" data-config-toggle="${kind}" data-config-id="${record.id}" data-config-active="${record.is_active !== false}">${record.is_active === false ? "Activate" : "Deactivate"}</button></div>`;
   const rateRoomInput = document.getElementById("staffRatePlanRoomInput");
-  if (rateRoomInput) rateRoomInput.innerHTML = '<option value="">All rooms in scope</option>' + rooms.filter((item) => item.is_active !== false).map((item) => `<option value="${item.id}">Room ${professionalRoomEscape(item.room_number)}</option>`).join("");
+  if (rateRoomInput) rateRoomInput.innerHTML = '<option value="">All rooms</option>' + rooms.filter((item) => item.is_active !== false).map((item) => `<option value="${item.id}">Room ${professionalRoomEscape(item.room_number)}</option>`).join("");
   const tax = data.roomTax || {};
   const settings = tax.settings || {};
   const setValue = (id, value) => { const element = document.getElementById(id); if (element && value !== undefined && value !== null) element.value = String(value); };
@@ -335,6 +346,13 @@ async function submitProfessionalForm(form, path, body, statusId) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  const more = document.getElementById("roomMoreBtn");
+  more?.addEventListener("click", () => setRoomMenuOpen(more.getAttribute("aria-expanded") !== "true"));
+  more?.closest("nav")?.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || more.getAttribute("aria-expanded") !== "true") return;
+    setRoomMenuOpen(false);
+    more.focus();
+  });
   document.querySelectorAll("[data-professional-room-view], [data-room-shell-view]").forEach((button) => button.addEventListener("click", () => showProfessionalRoomView(button.dataset.professionalRoomView || button.dataset.roomShellView)));
   window.addEventListener("popstate", () => openProfessionalRoomDeepLink());
   document.getElementById("staffFloorForm")?.addEventListener("submit", (event) => { event.preventDefault(); void submitProfessionalForm(event.currentTarget,"/floors",{floorCode:document.getElementById("staffFloorCodeInput").value,floorName:document.getElementById("staffFloorNameInput").value},"staffRoomConfigurationStatus"); });

@@ -214,3 +214,504 @@
   .professional-room-detail-facts { grid-template-columns: 1fr; }
   .professional-inventory-pager { justify-content: space-between; }
 }
+
+/* Rooms shares the dashboard's warm surfaces and responds to the available
+   panel width, including the narrower area beside the expanded sidebar. */
+#staffRoomsPanel {
+  --room-ink: #2d221c;
+  --room-muted: #766359;
+  --room-line: #e7d9cd;
+  --room-surface: #fffdfa;
+  --room-navy: #86432f;
+  --room-accent: #a84f34;
+  --room-shadow: 0 3px 9px rgb(75 42 17 / 4%);
+  gap: 16px;
+  align-content: start;
+}
+#staffRoomsPanel :is(.room-heading, .room-head-buttons, .staff-room-operations-head, .staff-room-subview-head, .room-home-title) {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+}
+#staffRoomsPanel .staff-room-operations-head {
+  padding: 0;
+  border: 0;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+#staffRoomsPanel .room-heading h3 {
+  font-size: clamp(22px, 2.2vw, 29px);
+  line-height: 1.12;
+  letter-spacing: -.03em;
+  margin: 0;
+}
+#staffRoomsPanel #staffRoomsLastUpdated { margin: 4px 0 0; color: var(--room-muted); text-align: left; font-size: 11px; }
+#staffRoomsPanel .room-head-buttons { gap: 8px; flex-wrap: wrap; }
+#staffRoomsPanel .staff-btn { min-height: 42px; border-radius: 11px; padding: 9px 15px; font-size: 14px; }
+#staffRoomsPanel :is(.room-create, #staffRefreshRoomsBtn, [data-staff-room-back-home]):not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: auto;
+  flex: none;
+}
+#staffRoomsPanel #staffRefreshRoomsBtn,
+#staffRoomsPanel [data-staff-room-back-home] { width: 42px; padding: 0; }
+#staffRoomsPanel :is([hidden], [data-job-denied]) { display: none !important; }
+#staffRoomsPanel:has(#staffRoomBookingView:not([hidden])) .room-create { display: none; }
+#staffRoomsPanel #staffRefreshRoomsBtn:not([hidden]),
+#staffRoomsPanel [data-staff-room-back-home]:not([hidden]) { width:42px; min-width:42px; }
+#staffRoomsPanel .room-symbol { display: block; flex: none; }
+#staffRoomsPanel .room-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  background: var(--tint, #f8e7dd);
+  color: var(--ink, #a34c31);
+  border-radius: 13px;
+}
+#staffRoomsPanel .room-heading .room-icon { width: 48px; height: 48px; background: #a74c32; color: white; }
+#staffRoomsPanel .room-heading svg { width: 26px; height: 26px; }
+#staffRoomsPanel .tone-green { --ink: #306849; --tint: #e9f2e8; }
+#staffRoomsPanel .tone-blue { --ink: #3e6678; --tint: #e5eff2; }
+#staffRoomsPanel .tone-amber { --ink: #995c15; --tint: #fbefd9; }
+#staffRoomsPanel .tone-berry { --ink: #8f3b50; --tint: #f8e6ea; }
+
+#staffRoomsPanel .staff-room-shell-nav {
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+  padding: 4px;
+  margin: 0;
+  min-width: 0;
+  background: #f5eade;
+  border: 1px solid var(--room-line);
+  border-radius: 14px;
+}
+#staffRoomsPanel .staff-room-shell-nav button {
+  flex: 1 0 auto;
+  padding: 8px 9px;
+  font-size: 13px;
+  border-radius: 9px;
+  color: #62483b;
+  outline-offset: -3px;
+}
+#staffRoomsPanel .staff-room-shell-nav button.is-active {
+  color: white;
+  background: #98492f;
+  box-shadow: none;
+}
+#roomMoreBtn { display: none; }
+#roomMoreTabs { display: contents; }
+@container staff-rooms (max-width: 1000px) {
+  #staffRoomsPanel .staff-room-shell-nav {
+    display: grid;
+    grid-template-columns: 1fr .85fr 1.15fr 1fr;
+  }
+  #staffRoomsPanel .staff-room-shell-nav button { white-space: normal; padding: 7px 3px; }
+  #staffRoomsPanel #roomMoreBtn { display: flex; align-items: center; justify-content: center; gap: 4px; }
+  #roomMoreBtn svg { width: 14px; transform: rotate(90deg); }
+  #roomMoreBtn[aria-expanded="true"] svg { transform: rotate(-90deg); }
+  #staffRoomsPanel .staff-room-shell-nav:has(#roomMoreTabs .is-active) #roomMoreBtn { color: white; background: #98492f; }
+  #roomMoreTabs { display: none; }
+  #roomMoreBtn[aria-expanded="true"] + #roomMoreTabs {
+    display: grid;
+    grid-column: 1/-1;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%,124px),1fr));
+    gap: 5px;
+    padding-top: 4px;
+  }
+  #staffRoomsPanel #roomMoreTabs button:not(.is-active) { background: #fffaf4; }
+}
+@container staff-rooms (max-width: 370px) {
+  #staffRoomsPanel .staff-room-shell-nav button { font-size: 12px; padding-inline: 1px; }
+  #staffRoomsPanel #roomMoreBtn { gap: 0; }
+}
+#staffRoomsPanel .staff-room-operations-view:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  margin: 0;
+  min-width: 0;
+  align-content: start;
+}
+#staffRoomsPanel .staff-room-subview-head {
+  flex-flow: row wrap;
+  justify-content: flex-start;
+  padding: 0;
+  margin: 0;
+}
+#staffRoomsPanel .staff-room-subview-head > div { flex: 1 1 150px; min-width: 0; }
+#staffRoomsPanel .staff-room-subview-head p { font-size: 13px; margin-top: 3px; }
+#staffRoomsPanel :is(.room-home-title h4, .staff-room-subview-head h4, .room-group-title) {
+  color: var(--room-ink);
+  font-size: clamp(18px, 1.6vw, 22px);
+  font-weight: 750;
+  letter-spacing: -.025em;
+  line-height: 1.25;
+  margin: 0;
+}
+#staffRoomsPanel .room-home-title { justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+#roomStayPeriod { font-size: 13px; font-weight: 600; color: var(--room-muted); }
+#staffRoomsPanel .room-pulse,
+#staffRoomsPanel .room-launchers,
+#staffRoomsPanel .room-management {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  gap: 12px;
+}
+#staffRoomsPanel .room-metric,
+#staffRoomsPanel .room-link,
+#staffRoomsPanel .room-management button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  text-align: left;
+  padding: 18px;
+  border-radius: 16px;
+  border: 1px solid var(--room-line);
+  background: var(--room-surface);
+  color: var(--room-ink);
+  box-shadow: var(--room-shadow);
+  font: inherit;
+}
+#staffRoomsPanel .room-metric > div { display: grid; gap: 4px; font-size: 14px; font-weight: 600; }
+#staffRoomsPanel .room-metric strong { font-size: 30px; color: var(--ink); line-height: 1.1; font-variant-numeric: tabular-nums; }
+#staffRoomsPanel .room-group-title { margin-top: 7px; }
+#staffRoomsPanel .room-launchers { grid-template-columns: repeat(3,minmax(0,1fr)); }
+#staffRoomsPanel .room-link { cursor: pointer; }
+#staffRoomsPanel .room-link strong { font-size: 16px; }
+#staffRoomsPanel .room-link small { display: block; margin-top: 4px; font-size: 13px; color: var(--room-muted); }
+#staffRoomsPanel .room-link > svg { margin-left: auto; width: 17px; color: #966852; }
+#staffRoomsPanel .room-management { gap: 9px; }
+#staffRoomsPanel .room-management:not(:has(button:not([hidden]))) { display:none; }
+#staffRoomsPanel .room-management button {
+  box-shadow: none;
+  border-radius: 12px;
+  justify-content: center;
+  background: transparent;
+  padding: 12px;
+  font-size: 14px;
+  font-weight: 650;
+  gap: 8px;
+  cursor: pointer;
+}
+#staffRoomsPanel .room-management svg { color: var(--room-accent); }
+#staffRoomsPanel :is(.room-link, .room-management button):is(:hover,:focus-visible) {
+  background: #fff4eb;
+  border-color: #c6805b;
+}
+#staffRoomsPanel :is(#staffRoomsSummary,#staffRoomReportSummary,#staffRoomDailySummary):not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0,1fr));
+  margin: 0;
+  gap: 10px;
+}
+#staffRoomsPanel #staffRoomDailySummary:not([hidden]) { grid-template-columns: repeat(6,minmax(0,1fr)); }
+#staffRoomsPanel :is(#staffRoomsSummary,#staffRoomReportSummary,#staffRoomDailySummary) .staff-summary-card {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  gap: 5px;
+  padding: 14px;
+  font-size: 13px;
+  border-radius: 13px;
+  line-height: 1.35;
+  box-shadow: none;
+  align-content: start;
+}
+#staffRoomsPanel #staffRoomsSummary { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--room-line); }
+#staffRoomsPanel #staffRoomsSummary .staff-summary-card { background: transparent; border-width: 0; padding: 10px 5px; }
+#staffRoomsPanel #staffRoomsSummary .staff-summary-card::before, #staffRoomsPanel #staffRoomsSummary .staff-summary-card::after { display: none; }
+#staffRoomsPanel #staffRoomsSummary .staff-summary-value { font-size: 20px; margin: 0; }
+#staffRoomsPanel #staffRoomsSummary .staff-summary-note { color: var(--room-muted); font-size: 12px; margin: 0; }
+#staffRoomsPanel :is(#staffRoomDailySummary,#staffRoomReportSummary) strong { font-size: 20px; overflow-wrap: anywhere; }
+#staffRoomsPanel .professional-room-columns, #staffRoomsPanel .professional-room-list { margin: 0; gap: 12px; }
+#staffRoomsPanel .professional-room-empty { font-size: 14px; padding: 12px; }
+#staffRoomsPanel .professional-room-list-row { font-size: 14px; flex-wrap: wrap; }
+#staffRoomsPanel .professional-room-list-row > * { min-width: 0; overflow-wrap: anywhere; }
+#staffRoomsPanel .staff-status:empty { display: none; }
+#staffRoomsPanel p.staff-status:not(.is-error), #roomUsageInventory:not(.is-error) {
+  background: none;
+  color: var(--room-muted);
+  border: none;
+  font-size: 13px;
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  line-height: 1.4;
+}
+
+/* Availability, booking sources and list controls */
+#staffRoomsPanel :is(.staff-room-availability-toolbar, .staff-room-booking-filters, .staff-section-toolbar, .professional-inventory-toolbar) {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%, 170px),1fr));
+  align-items: end;
+  margin: 0;
+  padding: 14px;
+  background: var(--room-surface);
+  border: 1px solid var(--room-line);
+  border-radius: 15px;
+  box-shadow: none;
+}
+#staffRoomsPanel .staff-room-availability-toolbar .is-search { grid-column: auto; }
+#staffRoomsPanel .staff-field { gap: 6px; }
+#staffRoomsPanel .staff-field .staff-label { font-size: 13px; line-height: 1.35; }
+#staffRoomsPanel .staff-field :is(.staff-input,.staff-textarea,.staff-select) {
+  min-height: 44px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  width: 100%;
+  background-color: #fffefd;
+  font-size: 14px;
+  box-sizing: border-box;
+  box-shadow: 0 1px 2px rgb(66 44 19 / 4%);
+}
+#staffRoomsPanel .staff-field .staff-select { padding-right: 28px; }
+#staffRoomsPanel .staff-field .staff-textarea { min-height: 68px; }
+#staffRoomsPanel .staff-room-status-legend { margin: 0; padding: 0; gap: 8px; font-size: 12px; }
+#staffRoomsPanel .staff-room-floor-grid { grid-template-columns: repeat(auto-fill,minmax(min(100%,165px),1fr)); gap: 10px; }
+#staffRoomsPanel .staff-room-tile { min-height: 114px; padding: 14px; gap: 8px; align-content: start; box-shadow: var(--room-shadow); }
+#staffRoomsPanel .staff-room-tile-meta { font-size: 12px; overflow-wrap: anywhere; }
+#staffRoomsPanel .staff-room-booking-shortcut { padding: 0; background: none; border: 0; margin: 0; }
+#staffRoomsPanel .staff-room-source-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin: 0; }
+#staffRoomsPanel .staff-room-source-card {
+  position: relative;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  gap: 10px;
+  min-height: 0;
+  padding: 14px;
+  border-radius: 15px;
+  box-shadow: var(--room-shadow);
+}
+#staffRoomsPanel .staff-room-source-card[aria-pressed=true] { background: #fff3e7; border-color: var(--room-accent); }
+#staffRoomsPanel .staff-room-source-metrics { grid-column: auto; padding: 0; text-align: right; justify-items: end; }
+#staffRoomsPanel .staff-room-source-card small { font-size: 12px; }
+#staffRoomsPanel .staff-room-source-card.has-unread { padding-right: 54px; }
+#staffRoomsPanel .staff-room-source-card.is-legacy { grid-column: 1/-1; }
+#staffRoomsPanel .staff-room-booking-queue-head { margin: 0; align-items: center; flex-flow: row wrap; }
+#staffRoomsPanel .staff-room-booking-queue-head h5 { margin: 0; font-size: 17px; }
+#staffRoomsPanel .staff-room-booking-filters { grid-template-columns: 2fr 1fr auto auto; }
+#staffRoomsPanel .staff-room-booking-filters .is-search { grid-column: auto; }
+#staffRoomsPanel .room-filter-options > summary {
+  padding: 12px;
+  border-radius: 10px;
+  color: var(--room-navy);
+  background: #f9efe4;
+  font-weight: 650;
+  font-size: 14px;
+  cursor: pointer;
+  min-height: 44px;
+}
+#staffRoomsPanel .room-filter-options[open] { grid-column: 1/-1; }
+#staffRoomsPanel .room-filter-fields {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,146px),1fr));
+  margin-top: 12px;
+}
+#staffRoomsPanel .staff-room-booking-summary-card { padding: 16px; border-radius: 16px; gap: 14px; }
+#staffRoomsPanel .staff-room-booking-summary-facts { grid-template-columns: repeat(3,minmax(0,1fr)); }
+#staffRoomsPanel .staff-room-booking-summary-fact { min-width: 0; padding: 9px; font-size: 13px; }
+#staffRoomsPanel .staff-room-booking-pager { margin: 0; }
+
+/* The form remains one submission. Keep hotel policy separate from stay fields. */
+#staffRoomsPanel :is(.staff-room-booking-stage,.staff-room-service-stage) {
+  display: block;
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  padding: 0;
+}
+#staffRoomBookingForm {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 14px;
+  align-items: start;
+}
+#staffRoomBookingForm > :is(.room-form-block, fieldset, .room-policy),
+#staffRoomServiceOrderForm {
+  padding: 18px;
+  min-inline-size: 0;
+  margin: 0;
+  border: 1px solid var(--room-line);
+  border-radius: 16px;
+  background: var(--room-surface);
+  box-shadow: var(--room-shadow);
+}
+#staffRoomBookingForm .room-form-block h5,
+#staffRoomBookingForm .room-disclosure summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  color: var(--room-ink);
+  font-size: 16px;
+  font-weight: 700;
+}
+#staffRoomBookingForm svg { color: var(--room-accent); }
+#staffRoomBookingForm .room-form-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  align-items: end;
+  margin-top: 14px;
+}
+#staffRoomBookingForm .room-stay .room-form-grid {
+  grid-template-columns: repeat(2,minmax(0,1fr)) repeat(2,minmax(0,.6fr)) minmax(0,1fr);
+}
+#staffRoomBookingForm .room-field-Room { grid-column: 1/-2; }
+#staffRoomBookingForm .room-field-Notes { grid-column: 1/-1; }
+#staffRoomBookingForm #roomDatesMessage { margin-top: 12px; }
+#staffRoomBookingForm .room-guest .room-disclosure { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--room-line); }
+#staffRoomBookingForm .room-disclosure summary {
+  color: var(--room-navy);
+  cursor: pointer;
+  font-size: 14px;
+  min-height: 40px;
+}
+#staffRoomBookingForm .room-disclosure summary::-webkit-details-marker { display: none; }
+#staffRoomBookingForm .room-disclosure summary::after {
+  content: "";
+  height: 7px;
+  width: 7px;
+  margin: 0 4px 3px auto;
+  flex: none;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+#staffRoomBookingForm .room-disclosure[open] summary::after { transform: rotate(225deg); margin-bottom: -3px; }
+#staffRoomBookingForm .room-disclosure small { font-size: 12px; font-weight: 500; color: var(--room-muted); }
+#staffRoomBookingForm .room-policy { padding-block: 7px; background: transparent; box-shadow: none; }
+#staffRoomBookingForm .room-policy fieldset { margin-top: 12px; }
+#staffRoomBookingForm legend { font-size: 15px; font-weight: 700; color: var(--room-ink); }
+#staffRoomBookingForm .staff-room-advance-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,170px),1fr)); }
+#staffRoomBookingForm #staffRoomNegotiatedRateFields { grid-template-columns: repeat(auto-fit,minmax(min(100%,150px),1fr)); align-items: end; }
+#staffRoomBookingForm:has(#staffRoomNegotiatedRateFields[hidden]) #staffRoomNegotiatedRatePanel .staff-hint { display: none; }
+#staffRoomBookingForm .staff-hint { font-size: 13px; line-height: 1.45; }
+#staffRoomBookingForm .professional-room-check { display:flex; align-items:center; gap:10px; font-size:14px; }
+#staffRoomsPanel input[type=checkbox] { width: 19px; height: 19px; flex: none; accent-color: var(--room-accent); }
+#staffRoomBookingForm .room-book-actions { display:flex; flex-wrap:wrap; justify-content: flex-start; gap: 10px; margin:0; }
+#staffRoomBookingForm .room-book-actions button { min-height: 46px; }
+#staffRoomsPanel #staffRoomServiceOrderForm .staff-section-toolbar { padding: 0; border: none; }
+#staffRoomsPanel #staffRoomServiceOrderForm .staff-actions { gap: 10px; flex-wrap: wrap; }
+
+@container staff-rooms (min-width: 980px) {
+  #staffRoomBookingForm { grid-template-columns: minmax(0, 1.45fr) minmax(0,1fr); }
+  #staffRoomBookingForm .room-stay { grid-column: 1/-1; }
+  #staffRoomBookingForm .room-guest { grid-column: 1; grid-row: 2/span 5; }
+  #staffRoomBookingForm > :is(fieldset, .room-policy, .staff-status, .staff-actions) { grid-column: 2; }
+}
+@container staff-rooms (max-width: 960px) {
+  #staffRoomsPanel .room-metric { flex-direction: column; align-items: start; gap: 9px; padding: 14px; }
+  #staffRoomsPanel .room-management { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #staffRoomsPanel .room-launchers { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #staffRoomsPanel #staffRoomDailySummary:not([hidden]) { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  #staffRoomsPanel .staff-room-source-icon { display:none; }
+  #staffRoomsPanel .staff-room-source-card { grid-template-columns: minmax(0,1fr) auto; }
+  #staffRoomsPanel .staff-room-booking-summary-facts { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@container staff-rooms (max-width: 800px) {
+  #staffRoomsPanel .staff-room-booking-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #staffRoomsPanel .room-pulse,
+  #staffRoomsPanel :is(#staffRoomsSummary,#staffRoomReportSummary):not([hidden]) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #staffRoomsPanel .room-metric { flex-direction: row; align-items: center; }
+  #staffRoomBookingForm .room-stay .room-form-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #staffRoomBookingForm .room-field-Room { grid-column: auto; }
+  #staffRoomBookingAvailabilityBtn { grid-column: 1/-1; }
+  #staffRoomsPanel .staff-room-availability-toolbar { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #staffRoomsPanel .staff-room-availability-toolbar > button { grid-column: 1/-1; }
+}
+@container staff-rooms (max-width: 570px) {
+  #staffRoomsPanel .room-heading .room-icon, #staffRoomsPanel .room-link > svg { display:none; }
+  #staffRoomsPanel .staff-room-operations-head { gap: 6px; }
+  #staffRoomsPanel .staff-room-operations-view:not([hidden]) { gap: 11px; }
+  #staffRoomsPanel .room-head-buttons .room-create { padding-inline: 11px; font-size: 13px; }
+  #staffRoomsPanel .staff-room-subview-head { gap: 8px; }
+  #staffRoomsPanel .room-pulse, #staffRoomsPanel .room-launchers { gap: 9px; }
+  #staffRoomsPanel .room-metric { padding: 12px 10px; gap: 8px; }
+  #staffRoomsPanel .room-metric > div { font-size: 12px; }
+  #staffRoomsPanel .room-metric strong { font-size: 23px; }
+  #staffRoomsPanel .room-icon { width: 33px; height: 33px; border-radius: 10px; }
+  #staffRoomsPanel .room-link { align-items: start; flex-direction: column; gap: 9px; padding: 13px; }
+  #staffRoomsPanel .room-link strong { font-size: 15px; }
+  #staffRoomsPanel .room-link small { font-size: 12px; }
+  #staffRoomsPanel .room-management button { justify-content:start; font-size:13px; padding: 10px; }
+  #staffRoomsPanel .staff-room-floor-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #staffRoomsPanel .staff-room-tile { padding: 10px; }
+  #staffRoomBookingForm > :is(.room-form-block, fieldset, .room-policy), #staffRoomServiceOrderForm { padding: 12px; }
+  #staffRoomBookingForm .room-form-grid, #staffRoomsPanel .staff-room-availability-toolbar { gap: 10px; }
+  #staffRoomsPanel .staff-field :is(.staff-input,.staff-select,.staff-textarea) { padding-inline: 8px; font-size: 14px; }
+  #staffRoomBookingForm .room-guest .room-form-grid { grid-template-columns: minmax(0,1fr); }
+  #staffRoomsPanel .staff-room-source-card { grid-template-columns: minmax(0,1fr); gap:6px; padding:12px; }
+  #staffRoomsPanel .staff-room-source-card > span:nth-child(2) small { display: none; }
+  #staffRoomsPanel .staff-room-source-metrics { text-align:left; justify-items: start; }
+  #staffRoomsPanel .staff-room-source-card.has-unread { padding-right: 12px; padding-top: 38px; }
+  #staffRoomsPanel .staff-room-booking-filters .is-search { grid-column: 1/-1; }
+  #staffRoomsPanel .staff-room-booking-filters { gap: 10px; padding: 11px; }
+  #staffRoomsPanel #staffResetRoomsFiltersBtn { grid-column: 1/-1; }
+  #staffRoomsPanel .staff-room-booking-queue-head button { width: auto; }
+  #staffRoomsPanel .staff-room-booking-summary-card { padding: 12px; }
+  #staffRoomsPanel #staffRoomDailySummary .staff-summary-card { font-size: 12px; padding: 11px 8px; }
+}
+@container staff-rooms (max-width: 350px) {
+  #staffRoomsPanel .room-create svg, #staffRoomsPanel .room-metric .room-icon { display:none; }
+  #staffRoomsPanel #staffRoomDailySummary:not([hidden]),
+  #staffRoomsPanel .room-filter-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #staffRoomsPanel .room-link { padding: 10px; }
+  #staffRoomsPanel .room-link strong { font-size: 14px; }
+  #staffRoomsPanel .room-link small { font-size: 11px; }
+  #staffRoomsPanel .staff-room-availability-toolbar, #staffRoomBookingForm .room-stay .room-form-grid, #staffRoomsPanel .room-filter-fields { grid-template-columns: minmax(0,1fr); }
+}
+
+#staffRoomsPanel .professional-config-tabs,
+#staffRoomsPanel .professional-config-grid { margin: 0; }
+#staffRoomsPanel .staff-room-booking-detail-section { scroll-margin-top: 94px; }
+#staffRoomsPanel .staff-room-booking-detail-head {
+  align-items: center;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 0;
+}
+#staffRoomsPanel .staff-room-booking-detail-head button { width: auto; }
+#staffRoomsPanel .room-detail-links { display: flex; flex-wrap: wrap; gap: 8px; }
+#staffRoomsPanel .room-detail-links button {
+  flex: 1;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--room-navy);
+  padding: 9px;
+  border-radius: 10px;
+  background: #fff8f1;
+  border: 1px solid var(--room-line);
+  cursor: pointer;
+  min-height: 42px;
+}
+#staffRoomsPanel .room-detail-links button:is(:hover,:focus-visible) { border-color: var(--room-accent); }
+#staffRoomsPanel .room-detail-links [data-room-jump=actions] { background: var(--room-navy); color: white; }
+#staffRoomsPanel .staff-room-booking-detail-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+#staffRoomsPanel .staff-room-booking-detail-field { padding: 9px; overflow-wrap: anywhere; }
+@container staff-rooms (max-width: 570px) {
+  #staffRoomsPanel .professional-inventory-toolbar, #staffRoomsPanel #staffRoomServiceOrderForm .staff-section-toolbar {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 10px;
+  }
+  #staffRoomsPanel .professional-inventory-toolbar :is(.is-search,.professional-inventory-layout),
+  #staffRoomServiceOrderForm .staff-field:has(#staffRoomServiceBookingInput, #staffRoomServiceMenuInput, #staffRoomServicePaymentMethodInput) {
+    grid-column: 1/-1;
+  }
+  #staffRoomsPanel .staff-room-booking-detail-section { padding: 12px; }
+  #staffRoomsPanel .staff-room-booking-detail-field span { letter-spacing: .03em; }
+  #staffRoomsPanel .professional-room-list-row .staff-actions { flex-direction: row; flex-wrap: wrap; gap: 8px; width: 100%; }
+  #staffRoomsPanel .professional-room-list-row .staff-actions button { width: auto; flex: 1; padding-inline: 6px; }
+}

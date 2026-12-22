@@ -113,7 +113,7 @@ async function loadProfessionalRoomInventory({ resetPage = false } = {}) {
     PROFESSIONAL_ROOM_STATE.inventoryQuery.page = data.pagination?.page || 1;
     populateRoomInventoryFilters(data);
     renderProfessionalRoomInventory();
-    professionalRoomStatus("staffManagerInventoryStatusText", `${data.pagination?.total || 0} hotel-scoped rooms found.`);
+    professionalRoomStatus("staffManagerInventoryStatusText", `${data.pagination?.total ?? data.rooms?.length ?? 0} rooms`);
   } catch (error) {
     professionalRoomStatus("staffManagerInventoryStatusText", error.message || "Room inventory could not be loaded.", true);
   }

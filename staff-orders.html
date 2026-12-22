@@ -12019,124 +12019,112 @@ Streamline operations, delight customers, and grow your business with confidence
       </section>
 
       <section id="staffRoomsPanel" class="staff-view-panel staff-room-operations" data-staff-view-panel="rooms" aria-label="Room Operations" hidden>
-        <div class="staff-section-head staff-room-operations-head">
-          <div>
-            <p class="staff-kicker">Hotel Operations</p>
-            <h3>Room Operations</h3>
-            <p class="staff-section-copy">Book rooms, review date-aware availability, and open guest stays without leaving this workspace.</p>
+        <div class="staff-room-operations-head">
+          <div class="room-heading">
+            <span class="room-icon"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 18v2m18-2v2M4 11V5h16v6M3 17h18v-4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2zM7 11V8h4v3m2 0V8h4v3"/></svg></span>
+            <div>
+              <h3>Rooms</h3>
+              <p id="staffRoomsLastUpdated" class="staff-section-refresh-time">Loading rooms…</p>
+            </div>
           </div>
-          <div class="staff-section-meta">
-            <span class="staff-section-pill">Shared live inventory</span>
-            <p id="staffRoomsLastUpdated" class="staff-section-refresh-time">Not refreshed yet</p>
+          <div class="room-head-buttons">
+            <button id="staffRefreshRoomsBtn" class="staff-btn secondary" type="button" aria-label="Refresh rooms" title="Refresh rooms"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 10a8 8 0 0 0-14-4L3 9m0-5v5h5m-4 5a8 8 0 0 0 14 4l3-3m0 5v-5h-5"/></svg></button>
+            <button class="staff-btn room-create" type="button" data-staff-room-open-booking><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M12 5v14"/></svg>New booking</button>
           </div>
         </div>
 
-        <nav class="staff-room-shell-nav" aria-label="Room Operations sections">
+        <nav class="staff-room-shell-nav" aria-label="Room sections">
           <button type="button" data-room-shell-view="home">Overview</button>
-          <button type="button" data-room-shell-view="daily">Daily Operations</button>
-          <button type="button" data-room-shell-view="availability">Availability</button>
-          <button type="button" data-room-shell-view="bookings" data-room-bookings-nav>Room Bookings<span class="staff-room-nav-unread" data-room-bookings-unread hidden></span></button>
-          <button type="button" data-room-shell-view="booking">Book Guest</button>
-          <button type="button" data-room-shell-view="housekeeping">Housekeeping</button>
-          <button type="button" data-room-shell-view="maintenance">Maintenance</button>
-          <button type="button" data-room-shell-view="service" data-staff-requires-feature="room_service">Room Service</button>
-          <button type="button" data-room-shell-view="inventory" data-staff-manager-only hidden>Inventory &amp; Images</button>
-          <button type="button" data-room-shell-view="configuration" data-staff-manager-only hidden>Configuration</button>
-          <button type="button" data-room-shell-view="reports" data-staff-manager-only hidden>Reports</button>
+          <button type="button" data-room-shell-view="daily">Today</button>
+          <button type="button" data-room-shell-view="bookings" data-room-bookings-nav>Bookings<span class="staff-room-nav-unread" data-room-bookings-unread hidden></span></button>
+          <button id="roomMoreBtn" type="button" aria-expanded="false" aria-controls="roomMoreTabs">More <svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></button>
+          <div id="roomMoreTabs">
+            <button type="button" data-room-shell-view="availability">Availability</button>
+            <button type="button" data-room-shell-view="booking">Book room</button>
+            <button type="button" data-room-shell-view="housekeeping">Housekeeping</button>
+            <button type="button" data-room-shell-view="maintenance">Maintenance</button>
+            <button type="button" data-room-shell-view="service" data-staff-requires-feature="room_service">Room Service</button>
+            <button type="button" data-room-shell-view="inventory" data-staff-manager-only hidden>Inventory</button>
+            <button type="button" data-room-shell-view="configuration" data-staff-manager-only hidden>Settings</button>
+            <button type="button" data-room-shell-view="reports" data-staff-manager-only hidden>Reports</button>
+          </div>
         </nav>
 
         <section id="staffRoomOperationsHome" class="staff-room-operations-view" data-staff-room-operations-view="home" aria-labelledby="staffRoomOperationsHomeTitle">
-          <div class="staff-room-home-intro">
-            <div>
-              <p class="staff-kicker">Today at a glance</p>
-              <h4 id="staffRoomOperationsHomeTitle">What would you like to do?</h4>
-              <p>Start a guest booking or open the live room floor for a selected stay period.</p>
+          <div class="room-home-title">
+            <h4 id="staffRoomOperationsHomeTitle">Room status</h4>
+            <span id="roomStayPeriod"></span>
+          </div>
+          <div class="room-pulse">
+            <div class="room-metric tone-green">
+              <span class="room-icon"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 13a5.5 5.5 0 1 0-4-4l-8 8v4h4v-3h3v-2l3-3zM17 7h.1"/></svg></span>
+              <div><span>Available</span><strong id="staffRoomHomeAvailableCount">—</strong></div>
             </div>
-            <button id="staffRefreshRoomsBtn" class="staff-btn secondary" type="button">Refresh Room Operations</button>
+            <div class="room-metric tone-blue">
+              <span class="room-icon"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m10.5-13a4 4 0 1 1-8 0 4 4 0 0 1 8 0zm4-3a4 4 0 0 1 0 7.5M21 21v-2a4 4 0 0 0-3-3.7"/></svg></span>
+              <div><span>Occupied</span><strong id="staffRoomHomeOccupiedCount">—</strong></div>
+            </div>
+            <div class="room-metric tone-amber">
+              <span class="room-icon"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 12a9 9 0 1 0-18 0 9 9 0 0 0 18 0zm-9-5v5l3 2"/></svg></span>
+              <div><span>Pending bookings</span><strong id="staffRoomHomePendingCount">—</strong></div>
+            </div>
+            <div class="room-metric tone-berry">
+              <span class="room-icon"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5zM10 20q2 2 4 0M12 3V2"/></svg></span>
+              <div><span>Needs attention</span><strong id="staffRoomHomeAttentionCount">—</strong></div>
+            </div>
           </div>
 
-          <div class="staff-room-home-grid">
-            <article class="staff-room-home-card is-booking">
-              <span class="staff-room-home-card-index" aria-hidden="true">01</span>
-              <div>
-                <p class="staff-kicker">Guest arrival</p>
-                <h4>New Room Booking</h4>
-                <p>Create a walk-in, phone, WhatsApp, or staff-assisted booking from the same shared inventory used online.</p>
-              </div>
-              <div class="staff-room-home-card-stats" aria-label="Booking readiness summary">
-                <span><strong id="staffRoomHomeAvailableCount">—</strong> Available today</span>
-                <span><strong id="staffRoomHomePendingCount">—</strong> Pending requests</span>
-              </div>
-              <button class="staff-btn staff-room-home-primary" type="button" data-staff-room-open-booking>Create Booking</button>
-            </article>
-
-            <article class="staff-room-home-card is-availability">
-              <span class="staff-room-home-card-index" aria-hidden="true">02</span>
-              <div>
-                <p class="staff-kicker">Live floor</p>
-                <h4>View Room Availability</h4>
-                <p>See available, booked, occupied, cleaning, maintenance, and inactive rooms for the selected dates.</p>
-              </div>
-              <div class="staff-room-home-card-stats" aria-label="Room status summary">
-                <span><strong id="staffRoomHomeOccupiedCount">—</strong> Occupied today</span>
-                <span><strong id="staffRoomHomeAttentionCount">—</strong> Need attention</span>
-              </div>
-              <button class="staff-btn staff-room-home-primary" type="button" data-staff-room-open-availability>Open Room View</button>
-            </article>
-          </div>
-
-          <div id="staffRoomsSummary" class="staff-summary-grid staff-room-home-summary" hidden></div>
-
-          <nav class="staff-room-secondary-nav" aria-label="Room Operations shortcuts">
-            <button class="staff-room-secondary-action" type="button" data-professional-room-view="daily">
-              <strong>Daily Operations</strong>
-              <span>Arrivals, departures, current guests and pending confirmations</span>
+          <h5 class="room-group-title">Front desk</h5>
+          <nav class="room-launchers" aria-label="Front desk shortcuts">
+            <button type="button" class="room-link tone-green" data-staff-room-open-availability>
+              <span class="room-icon"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></span>
+              <span><strong>Availability</strong><small>Find a free room</small></span><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg>
             </button>
-            <button class="staff-room-secondary-action" type="button" data-staff-room-open-availability>
-              <strong>Room Inventory</strong>
-              <span>View configured rooms and operational state</span>
+            <button type="button" class="room-link tone-clay" data-professional-room-view="bookings">
+              <span class="room-icon"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 3v4m12-4v4M3 10h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM8 15l2.5 2.5L16 13"/></svg></span>
+              <span><strong>Bookings</strong><small>Check in or out</small></span><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg>
             </button>
-            <button class="staff-room-secondary-action" type="button" data-staff-room-open-service data-staff-requires-feature="room_service">
-              <strong>Room Service</strong>
-              <span>Create food orders for checked-in guests</span>
+            <button type="button" class="room-link tone-blue" data-professional-room-view="daily">
+              <span class="room-icon"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 5h11m-11 7h11M9 19h11M3 5l1 1 2-2m-3 8 1 1 2-2m-3 8 1 1 2-2"/></svg></span>
+              <span><strong>Today</strong><small>Arrivals &amp; departures</small></span><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg>
             </button>
-            <button class="staff-room-secondary-action" type="button" data-professional-room-view="housekeeping">
-              <strong>Housekeeping</strong>
-              <span>Room turnaround queue and cleaning progress</span>
+            <button type="button" class="room-link tone-berry" data-staff-room-open-service data-staff-requires-feature="room_service">
+              <span class="room-icon"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 19h20M4 16a8 8 0 0 1 16 0zM12 8V5m-2 0h4"/></svg></span>
+              <span><strong>Room service</strong><small>Order for a guest</small></span><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg>
             </button>
-            <button class="staff-room-secondary-action" type="button" data-professional-room-view="maintenance">
-              <strong>Maintenance</strong>
-              <span>Current room blocks and engineering work</span>
+            <button type="button" class="room-link tone-green" data-professional-room-view="housekeeping">
+              <span class="room-icon"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 3Q9 11 2 12q7 1 7 9 1-8 8-9-7-1-8-9zM18 2v6m-3-3h6m-2 11v5m-2.5-2.5h5"/></svg></span>
+              <span><strong>Housekeeping</strong><small>Cleaning tasks</small></span><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg>
             </button>
-            <button class="staff-room-secondary-action" type="button" data-professional-room-view="configuration" data-staff-manager-only hidden>
-              <strong>Configuration</strong>
-              <span>Floors, room types, inventory, amenities and rate plans</span>
-            </button>
-            <button class="staff-room-secondary-action" type="button" data-professional-room-view="reports" data-staff-manager-only hidden>
-              <strong>Room Reports</strong>
-              <span>Operational and financial hotel-scoped reporting</span>
-            </button>
-            <button id="staffRoomBillFormatBtn" class="staff-room-secondary-action" type="button" data-staff-manager-only hidden>
-              <strong>Checkout Bill Format</strong>
-              <span>Configure this hotel's logo, receipt details, privacy, QR and A4, 80mm or 58mm printing</span>
+            <button type="button" class="room-link tone-amber" data-professional-room-view="maintenance">
+              <span class="room-icon"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 7a6 6 0 0 1-8 6L6 20a2 2 0 0 1-3-3l7-7a6 6 0 0 1 7-7l-4 4 4 4z"/></svg></span>
+              <span><strong>Maintenance</strong><small>Room blocks</small></span><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg>
             </button>
           </nav>
+
+          <nav class="room-management" aria-label="Room management">
+            <button type="button" data-professional-room-view="inventory" data-staff-manager-only hidden><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 18v2m18-2v2M4 11V5h16v6M3 17h18v-4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2zM7 11V8h4v3m2 0V8h4v3"/></svg>Inventory &amp; photos</button>
+            <button type="button" data-professional-room-view="configuration" data-staff-manager-only hidden><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm6 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"/></svg>Room settings</button>
+            <button type="button" data-professional-room-view="reports" data-staff-manager-only hidden><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 3v17h17M9 15v-4m5 4V6m5 9V9"/></svg>Room reports</button>
+            <button type="button" id="staffRoomBillFormatBtn" data-staff-manager-only hidden><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6m-6 4h5"/></svg>Bill format</button>
+          </nav>
+          <div id="staffRoomsSummary" class="staff-summary-grid staff-room-home-summary" hidden></div>
         </section>
 
         <section id="staffRoomDailyView" class="staff-room-operations-view" data-staff-room-operations-view="daily" hidden>
           <div class="staff-room-subview-head">
-            <button class="staff-btn secondary" type="button" data-staff-room-back-home>Back to Room Operations</button>
-            <div><p class="staff-kicker">Front desk command centre</p><h4 tabindex="-1">Daily Operations</h4><p>Today’s arrivals, departures, active stays and attention queues.</p></div>
+            <button class="staff-btn secondary" type="button" data-staff-room-back-home aria-label="Back to room overview" title="Back to room overview"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg></button>
+            <div><h4 tabindex="-1">Today at the front desk</h4></div>
           </div>
-          <p id="staffRoomDailyStatus" class="staff-status" role="status" aria-live="polite">Open Daily Operations to load current hotel activity.</p>
+          <p id="staffRoomDailyStatus" class="staff-status" role="status" aria-live="polite">Loading today’s activity…</p>
           <div id="staffRoomDailySummary" class="staff-summary-grid"></div>
           <div id="staffRoomDailyContent" class="professional-room-columns"></div>
         </section>
 
         <section id="staffRoomHousekeepingView" class="staff-room-operations-view" data-staff-room-operations-view="housekeeping" hidden>
           <div class="staff-room-subview-head">
-            <button class="staff-btn secondary" type="button" data-staff-room-back-home>Back to Room Operations</button>
-            <div><p class="staff-kicker">Room turnaround</p><h4 tabindex="-1">Housekeeping</h4><p>Dirty → Cleaning → Clean → Inspected. Status is not inferred from color alone.</p></div>
+            <button class="staff-btn secondary" type="button" data-staff-room-back-home aria-label="Back to room overview" title="Back to room overview"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg></button>
+            <div><h4 tabindex="-1">Housekeeping</h4></div>
           </div>
           <form id="staffRoomHousekeepingForm" class="staff-form professional-manager-only" data-staff-manager-only hidden>
             <div class="staff-section-toolbar">
@@ -12152,8 +12140,8 @@ Streamline operations, delight customers, and grow your business with confidence
 
         <section id="staffRoomMaintenanceView" class="staff-room-operations-view" data-staff-room-operations-view="maintenance" hidden>
           <div class="staff-room-subview-head">
-            <button class="staff-btn secondary" type="button" data-staff-room-back-home>Back to Room Operations</button>
-            <div><p class="staff-kicker">Engineering and room blocks</p><h4 tabindex="-1">Maintenance</h4><p>Date-ranged maintenance is included in the shared booking availability check.</p></div>
+            <button class="staff-btn secondary" type="button" data-staff-room-back-home aria-label="Back to room overview" title="Back to room overview"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg></button>
+            <div><h4 tabindex="-1">Maintenance</h4><p>Blocked rooms can’t be booked during maintenance.</p></div>
           </div>
           <form id="staffRoomMaintenanceForm" class="staff-form" data-staff-manager-only hidden>
             <div class="staff-section-toolbar">
@@ -12170,8 +12158,8 @@ Streamline operations, delight customers, and grow your business with confidence
 
         <section id="staffRoomInventoryManagerView" class="staff-room-operations-view" data-staff-room-operations-view="inventory" data-staff-manager-only hidden>
           <div class="staff-room-subview-head">
-            <button class="staff-btn secondary" type="button" data-staff-room-back-home>Back to Room Operations</button>
-            <div><p class="staff-kicker">Room inventory</p><h4 tabindex="-1">Rooms and Images</h4><p>Search rooms, review details and manage room images.</p></div>
+            <button class="staff-btn secondary" type="button" data-staff-room-back-home aria-label="Back to room overview" title="Back to room overview"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg></button>
+            <div><h4 tabindex="-1">Inventory &amp; photos</h4></div>
             <span id="roomUsageInventory" class="staff-status"></span>
             <button id="staffInventoryAddRoomBtn" class="staff-btn" type="button" data-staff-manager-only>Add Room</button>
           </div>
@@ -12183,7 +12171,7 @@ Streamline operations, delight customers, and grow your business with confidence
             <label class="staff-field"><span class="staff-label">Active</span><select id="staffManagerInventoryActive" class="staff-select"><option value="">All</option><option value="true">Active</option><option value="false">Inactive</option></select></label>
             <div class="professional-inventory-layout" role="group" aria-label="Inventory layout"><button class="staff-btn secondary is-active" type="button" data-room-inventory-layout="table" aria-pressed="true">Table</button><button class="staff-btn secondary" type="button" data-room-inventory-layout="cards" aria-pressed="false">Cards</button></div>
           </div>
-          <p id="staffManagerInventoryStatusText" class="staff-status" role="status" aria-live="polite">Open inventory to load rooms.</p>
+          <p id="staffManagerInventoryStatusText" class="staff-status" role="status" aria-live="polite">Loading rooms…</p>
           <div id="staffManagerInventoryTableWrap" class="professional-inventory-table-wrap">
             <table class="professional-inventory-table"><thead><tr><th scope="col"><button type="button" data-room-inventory-sort="roomNumber">Room</button></th><th scope="col"><button type="button" data-room-inventory-sort="floor">Floor</button></th><th scope="col"><button type="button" data-room-inventory-sort="roomType">Type</button></th><th scope="col"><button type="button" data-room-inventory-sort="status">Status</button></th><th scope="col"><button type="button" data-room-inventory-sort="price">Rate</button></th><th scope="col">Capacity</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody id="staffManagerInventoryTableBody"></tbody></table>
           </div>
@@ -12209,8 +12197,8 @@ Streamline operations, delight customers, and grow your business with confidence
 
         <section id="staffRoomConfigurationView" class="staff-room-operations-view" data-staff-room-operations-view="configuration" data-staff-manager-only hidden>
           <div class="staff-room-subview-head">
-            <button class="staff-btn secondary" type="button" data-staff-room-back-home>Back to Room Operations</button>
-            <div><p class="staff-kicker">Manager configuration</p><h4 tabindex="-1">Room Inventory and Pricing</h4><p>Hotel-scoped floors, types, physical rooms and rate plans.</p></div>
+            <button class="staff-btn secondary" type="button" data-staff-room-back-home aria-label="Back to room overview" title="Back to room overview"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg></button>
+            <div><h4 tabindex="-1">Room settings</h4></div>
           </div>
           <nav class="professional-config-tabs" aria-label="Room configuration sections">
             <button class="is-active" type="button" data-room-config-view="masters" aria-pressed="true">Floors &amp; Types</button>
@@ -12282,56 +12270,60 @@ Streamline operations, delight customers, and grow your business with confidence
         </section>
 
         <section id="staffRoomReportsView" class="staff-room-operations-view" data-staff-room-operations-view="reports" data-staff-manager-only hidden>
-          <div class="staff-room-subview-head"><button class="staff-btn secondary" type="button" data-staff-room-back-home>Back to Room Operations</button><div><p class="staff-kicker">Manager reporting</p><h4 tabindex="-1">Room Reports</h4><p>Hotel-scoped operational and financial totals with documented formulas.</p></div></div>
+          <div class="staff-room-subview-head">
+            <button class="staff-btn secondary" type="button" data-staff-room-back-home aria-label="Back to room overview" title="Back to room overview"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg></button>
+            <div><h4 tabindex="-1">Room reports</h4></div></div>
           <div class="staff-section-toolbar"><label class="staff-field"><span class="staff-label">From</span><input id="staffRoomReportFromInput" class="staff-input" type="date"></label><label class="staff-field"><span class="staff-label">To</span><input id="staffRoomReportToInput" class="staff-input" type="date"></label><button id="staffRoomReportRunBtn" class="staff-btn" type="button">Run Report</button><button id="staffRoomReportCsvBtn" class="staff-btn secondary" type="button">Export Safe CSV</button></div>
           <p id="staffRoomReportStatus" class="staff-status" role="status" aria-live="polite"></p><div id="staffRoomReportSummary" class="staff-summary-grid"></div><div id="staffRoomReportContent" class="professional-room-list"></div>
         </section>
 
         <section id="staffRoomBookingsView" class="staff-room-operations-view" data-staff-room-operations-view="bookings" aria-labelledby="staffRoomBookingsTitle" hidden>
           <div class="staff-room-subview-head">
-            <button class="staff-btn secondary" type="button" data-staff-room-back-home>Back to Room Operations</button>
-            <div><p class="staff-kicker">Source-aware front desk queue</p><h4 id="staffRoomBookingsTitle" tabindex="-1">Room Bookings</h4><p>Website and manual bookings share inventory, pricing, GST, payment, folio, and stay workflows, while remaining clearly separated here.</p></div>
+            <button class="staff-btn secondary" type="button" data-staff-room-back-home aria-label="Back to room overview" title="Back to room overview"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg></button>
+            <div><h4 id="staffRoomBookingsTitle" tabindex="-1">Bookings</h4></div>
           </div>
 
           <div id="staffRoomBookingSourceHub" class="staff-room-source-grid" role="group" aria-label="Choose booking source">
             <button class="staff-room-source-card" type="button" data-room-booking-source="website" aria-pressed="true">
-              <span class="staff-room-source-icon" aria-hidden="true">W</span><span><strong>Website Bookings</strong><small>Public booking-engine requests</small></span>
+              <span class="staff-room-source-icon" aria-hidden="true"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></span><span><strong>Website</strong><small>Online requests</small></span>
               <span class="staff-room-source-metrics"><b data-room-source-count="website">0</b><small><span data-room-source-pending="website">0</span> pending · <span data-room-source-today="website">0</span> today</small></span>
               <span class="staff-room-source-unread" data-room-source-unread="website" hidden></span>
             </button>
             <button class="staff-room-source-card" type="button" data-room-booking-source="manual" aria-pressed="false">
-              <span class="staff-room-source-icon" aria-hidden="true">M</span><span><strong>Manual Bookings</strong><small>Staff, manager, walk-in, phone, and WhatsApp</small></span>
+              <span class="staff-room-source-icon" aria-hidden="true"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 3v4m12-4v4M3 10h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM8 15l2.5 2.5L16 13"/></svg></span><span><strong>Manual</strong><small>Front desk</small></span>
               <span class="staff-room-source-metrics"><b data-room-source-count="manual">0</b><small><span data-room-source-pending="manual">0</span> pending · <span data-room-source-today="manual">0</span> today</small></span>
             </button>
             <button class="staff-room-source-card is-legacy" type="button" data-room-booking-source="legacy" aria-pressed="false" hidden>
-              <span class="staff-room-source-icon" aria-hidden="true">?</span><span><strong>Legacy / Other</strong><small>Historical rows needing source review</small></span>
+              <span class="staff-room-source-icon" aria-hidden="true">?</span><span><strong>Legacy / Other</strong><small>Other sources</small></span>
               <span class="staff-room-source-metrics"><b data-room-source-count="legacy">0</b><small><span data-room-source-pending="legacy">0</span> pending · <span data-room-source-today="legacy">0</span> today</small></span>
             </button>
           </div>
 
-          <div class="staff-room-booking-queue-head"><div><p class="staff-kicker">Operational queue</p><h5 id="staffRoomBookingsHeading">Website Bookings</h5></div><button id="staffRefreshRoomBookingsBtn" class="staff-btn secondary" type="button">Refresh Queue</button></div>
+          <div class="staff-room-booking-queue-head"><div><h5 id="staffRoomBookingsHeading">Website Bookings</h5></div><button id="staffRefreshRoomBookingsBtn" class="staff-btn secondary" type="button">Refresh</button></div>
           <div class="staff-room-booking-filters" aria-label="Room booking filters">
-            <label class="staff-field is-search"><span class="staff-label">Search booking</span><input id="staffRoomsSearchInput" class="staff-input" type="search" maxlength="80" placeholder="Guest, phone, email, booking ID, or room"></label>
+            <label class="staff-field is-search"><span class="staff-label">Search bookings</span><input id="staffRoomsSearchInput" class="staff-input" type="search" maxlength="80" placeholder="Guest, phone, room or ID"></label>
             <label class="staff-field"><span class="staff-label">Status</span><select id="staffRoomsStatusInput" class="staff-select"><option value="all" selected>All statuses</option><option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="checked_in">Checked in</option><option value="checked_out">Checked out</option><option value="cancelled">Cancelled</option><option value="no_show">No-show</option></select></label>
+            <details class="room-filter-options">
+              <summary>More filters <span id="roomExtraFiltersCount"></span></summary>
+              <div class="room-filter-fields">
             <label class="staff-field" data-staff-manager-only hidden><span class="staff-label">Payment</span><select id="staffRoomsPaymentStatusInput" class="staff-select"><option value="all" selected>All payments</option><option value="unpaid">Unpaid</option><option value="partial">Partial</option><option value="paid">Paid</option><option value="refunded">Refunded</option></select></label>
             <label class="staff-field"><span class="staff-label">Check-in from</span><input id="staffRoomsFromDateInput" class="staff-input" type="date"></label>
             <label class="staff-field"><span class="staff-label">Check-in to</span><input id="staffRoomsToDateInput" class="staff-input" type="date"></label>
             <label class="staff-field"><span class="staff-label">Sort</span><select id="staffRoomsSortInput" class="staff-select"><option value="created_desc" selected>Newest first</option><option value="created_asc">Oldest first</option><option value="check_in_asc">Check-in soonest</option><option value="check_in_desc">Check-in latest</option><option value="action_required">Action required</option><option value="payment_status" data-staff-manager-only hidden>Payment status</option></select></label>
             <label class="staff-field"><span class="staff-label">Per page</span><select id="staffRoomsLimitInput" class="staff-select"><option value="15">15</option><option value="25" selected>25</option><option value="30">30</option></select></label>
-            <button id="staffResetRoomsFiltersBtn" class="staff-btn secondary" type="button">Reset Filters</button>
+              </div>
+            </details>
+            <button id="staffResetRoomsFiltersBtn" class="staff-btn secondary" type="button">Reset</button>
           </div>
-          <p id="staffRoomBookingSourceStatus" class="staff-status" role="status" aria-live="polite">Open a source card to load hotel-scoped bookings.</p>
-          <div id="staffRoomsContent" class="staff-empty staff-section-stage" aria-live="polite" aria-busy="false">Open Room Bookings to load the queue.</div>
+          <p id="staffRoomBookingSourceStatus" class="staff-status" role="status" aria-live="polite">Loading bookings…</p>
+          <div id="staffRoomsContent" class="staff-empty staff-section-stage" aria-live="polite" aria-busy="false">Loading bookings…</div>
           <nav class="staff-room-booking-pager" aria-label="Room booking pages"><button id="staffRoomsPreviousPageBtn" class="staff-btn secondary" type="button" disabled>Previous</button><span id="staffRoomsPageLabel">Page 1 of 1</span><button id="staffRoomsNextPageBtn" class="staff-btn secondary" type="button" disabled>Next</button></nav>
         </section>
         <section id="staffRoomAvailabilityView" class="staff-room-operations-view" data-staff-room-operations-view="availability" aria-labelledby="staffRoomAvailabilityTitle" hidden>
           <div class="staff-room-subview-head">
-            <button class="staff-btn secondary" type="button" data-staff-room-back-home>Back to Room Operations</button>
-            <div>
-              <p class="staff-kicker">Date-aware room floor</p>
-              <h4 id="staffRoomAvailabilityTitle">Room Availability</h4>
-              <p id="staffRoomAvailabilityPeriod">Select a stay period to view live availability.</p>
-            </div>
+            <button class="staff-btn secondary" type="button" data-staff-room-back-home aria-label="Back to room overview" title="Back to room overview"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg></button>
+            <div><h4 id="staffRoomAvailabilityTitle">Availability</h4>
+              <p id="staffRoomAvailabilityPeriod">Choose stay dates</p></div>
           </div>
 
           <div class="staff-room-availability-toolbar" aria-label="Room availability filters">
@@ -12360,7 +12352,7 @@ Streamline operations, delight customers, and grow your business with confidence
                 <option value="inactive">Inactive</option>
               </select>
             </label>
-            <button id="staffRoomOperationsApplyBtn" class="staff-btn" type="button">Update Room View</button>
+            <button id="staffRoomOperationsApplyBtn" class="staff-btn" type="button">Check dates</button>
           </div>
 
           <div class="staff-room-status-legend" aria-label="Room status legend">
@@ -12377,95 +12369,38 @@ Streamline operations, delight customers, and grow your business with confidence
           <div id="staffRoomAvailabilityGrid" class="staff-room-availability-grid" aria-live="polite" aria-busy="false"></div>
 
           <div class="staff-room-booking-shortcut">
-            <span>Need a booking record or manager action?</span>
-            <button class="staff-btn secondary" type="button" data-staff-room-open-records>Open Room Bookings</button>
+            <button class="staff-btn secondary" type="button" data-staff-room-open-records>View bookings</button>
           </div>
         </section>
 
         <section id="staffRoomBookingView" class="staff-room-operations-view" data-staff-room-operations-view="booking" aria-labelledby="staffRoomBookingViewTitle" hidden>
           <div class="staff-room-subview-head">
-            <button class="staff-btn secondary" type="button" data-staff-room-back-home>Back to Room Operations</button>
-            <div>
-              <p class="staff-kicker">Guided manual booking</p>
-              <h4 id="staffRoomBookingViewTitle">New Room Booking</h4>
-              <p>Choose dates first. Only rooms returned by the shared availability API can be selected.</p>
-            </div>
+            <button class="staff-btn secondary" type="button" data-staff-room-back-home aria-label="Back to room overview" title="Back to room overview"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg></button>
+            <div><h4 id="staffRoomBookingViewTitle">New booking</h4></div>
           </div>
 
         <section class="staff-section-stage staff-room-booking-stage">
-          <div class="staff-table-order-menu-head">
-            <div>
-              <p class="staff-kicker">Manual Booking</p>
-              <h3 class="staff-panel-title">Create room booking</h3>
-              <p class="staff-hint">Backend availability validation prevents overlapping bookings for the same room.</p>
-            </div>
-          </div>
-
           <form id="staffRoomBookingForm" class="staff-form" autocomplete="off">
-            <div class="staff-section-toolbar">
-              <div class="staff-field">
-                <label class="staff-label" for="staffRoomBookingRoomInput">Room</label>
-                <select id="staffRoomBookingRoomInput" class="staff-select" required>
-                  <option value="">Load rooms first</option>
-                </select>
-              </div>
-
-              <div class="staff-field">
+            <section class="room-form-block room-stay">
+              <h5><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 3v4m12-4v4M3 10h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM8 15l2.5 2.5L16 13"/></svg>Stay details</h5>
+              <div class="room-form-grid">
+              <div class="staff-field room-field-CheckIn">
                 <label class="staff-label" for="staffRoomBookingCheckInInput">Check-in</label>
                 <input id="staffRoomBookingCheckInInput" class="staff-input" type="date" required />
               </div>
-
-              <div class="staff-field">
+              <div class="staff-field room-field-CheckOut">
                 <label class="staff-label" for="staffRoomBookingCheckOutInput">Check-out</label>
                 <input id="staffRoomBookingCheckOutInput" class="staff-input" type="date" required />
               </div>
-
-              <div class="staff-field">
-                <label class="staff-label" for="staffRoomBookingGuestNameInput">Guest Name</label>
-                <input id="staffRoomBookingGuestNameInput" class="staff-input" maxlength="160" placeholder="Guest name" required />
-              </div>
-
-              <div class="staff-field">
-                <label class="staff-label" for="staffRoomBookingGuestPhoneInput">Guest Phone</label>
-                <input id="staffRoomBookingGuestPhoneInput" class="staff-input" maxlength="30" inputmode="tel" placeholder="+91..." required />
-              </div>
-
-              <div class="staff-field">
-                <label class="staff-label" for="staffRoomBookingGuestEmailInput">Guest Email</label>
-                <input id="staffRoomBookingGuestEmailInput" class="staff-input" type="email" maxlength="320" placeholder="Optional" />
-              </div>
-
-              <div class="staff-field">
-                <label class="staff-label" for="staffRoomBookingCompanyInput">Company Name</label>
-                <input id="staffRoomBookingCompanyInput" class="staff-input" maxlength="240" placeholder="Optional B2B billing" />
-              </div>
-
-              <div class="staff-field">
-                <label class="staff-label" for="staffRoomBookingGstinInput">Guest / Company GSTIN</label>
-                <input id="staffRoomBookingGstinInput" class="staff-input" maxlength="15" autocomplete="off" placeholder="Optional" />
-              </div>
-
-              <div class="staff-field">
-                <label class="staff-label" for="staffRoomBookingBillingAddressInput">Billing address for GST invoice</label>
-                <input id="staffRoomBookingBillingAddressInput" class="staff-input" maxlength="350" placeholder="Registered address, state and PIN code" />
-              </div>
-
-              <div class="staff-field">
-                <label class="staff-label" for="staffRoomBookingPlaceOfSupplyInput">Place of Supply / State Code</label>
-                <input id="staffRoomBookingPlaceOfSupplyInput" class="staff-input" maxlength="160" placeholder="Leave blank for hotel default" />
-              </div>
-
-              <div class="staff-field">
+              <div class="staff-field room-field-Adults">
                 <label class="staff-label" for="staffRoomBookingAdultsInput">Adults</label>
                 <input id="staffRoomBookingAdultsInput" class="staff-input" type="number" min="1" max="100" step="1" value="1" required />
               </div>
-
-              <div class="staff-field">
+              <div class="staff-field room-field-Children">
                 <label class="staff-label" for="staffRoomBookingChildrenInput">Children</label>
                 <input id="staffRoomBookingChildrenInput" class="staff-input" type="number" min="0" max="100" step="1" value="0" />
               </div>
-
-              <div class="staff-field">
+              <div class="staff-field room-field-Source">
                 <label class="staff-label" for="staffRoomBookingSourceInput">Source</label>
                 <select id="staffRoomBookingSourceInput" class="staff-select">
                   <option value="staff" selected>Staff</option>
@@ -12474,15 +12409,87 @@ Streamline operations, delight customers, and grow your business with confidence
                   <option value="whatsapp">WhatsApp</option>
                 </select>
               </div>
+              <div class="staff-field room-field-Room">
+                <label class="staff-label" for="staffRoomBookingRoomInput">Room</label>
+                <select id="staffRoomBookingRoomInput" class="staff-select" required>
+                  <option value="">Choose dates first</option>
+                </select>
+              </div>
+                <button id="staffRoomBookingAvailabilityBtn" class="staff-btn secondary" type="button">Check rooms</button>
+              </div>
+              <p id="roomDatesMessage" class="staff-status" role="status" hidden></p>
+            </section>
+
+            <section class="room-form-block room-guest">
+              <h5><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m10.5-13a4 4 0 1 1-8 0 4 4 0 0 1 8 0zm4-3a4 4 0 0 1 0 7.5M21 21v-2a4 4 0 0 0-3-3.7"/></svg>Guest details</h5>
+              <div class="room-form-grid">
+              <div class="staff-field room-field-GuestName">
+                <label class="staff-label" for="staffRoomBookingGuestNameInput">Guest name</label>
+                <input id="staffRoomBookingGuestNameInput" class="staff-input" maxlength="160" placeholder="Guest name" required />
+              </div>
+              <div class="staff-field room-field-GuestPhone">
+                <label class="staff-label" for="staffRoomBookingGuestPhoneInput">Phone</label>
+                <input id="staffRoomBookingGuestPhoneInput" class="staff-input" maxlength="30" inputmode="tel" placeholder="+91..." required />
+              </div>
+              <div class="staff-field room-field-GuestEmail">
+                <label class="staff-label" for="staffRoomBookingGuestEmailInput">Email</label>
+                <input id="staffRoomBookingGuestEmailInput" class="staff-input" type="email" maxlength="320" placeholder="Optional" />
+              </div>
+              <div class="staff-field room-field-IdProof">
+              <label class="staff-label" for="staffRoomBookingIdProofInput">ID reference</label>
+              <input id="staffRoomBookingIdProofInput" class="staff-input" maxlength="500" placeholder="Optional reference" />
             </div>
+              <div class="staff-field room-field-Notes">
+              <label class="staff-label" for="staffRoomBookingNotesInput">Notes</label>
+              <textarea id="staffRoomBookingNotesInput" class="staff-textarea" maxlength="2000" placeholder="Optional guest or booking notes"></textarea>
+            </div>
+              </div>
+              <details class="room-disclosure">
+                <summary>Company &amp; GST details <small>Optional</small></summary>
+                <div class="room-form-grid">
+              <div class="staff-field room-field-Company">
+                <label class="staff-label" for="staffRoomBookingCompanyInput">Company</label>
+                <input id="staffRoomBookingCompanyInput" class="staff-input" maxlength="240" placeholder="Optional" />
+              </div>
+              <div class="staff-field room-field-Gstin">
+                <label class="staff-label" for="staffRoomBookingGstinInput">Guest or company GSTIN</label>
+                <input id="staffRoomBookingGstinInput" class="staff-input" maxlength="15" autocomplete="off" placeholder="Optional" />
+              </div>
+              <div class="staff-field room-field-BillingAddress">
+                <label class="staff-label" for="staffRoomBookingBillingAddressInput">Billing address for GST invoice</label>
+                <input id="staffRoomBookingBillingAddressInput" class="staff-input" maxlength="350" placeholder="Registered address, state and PIN code" />
+              </div>
+              <div class="staff-field room-field-PlaceOfSupply">
+                <label class="staff-label" for="staffRoomBookingPlaceOfSupplyInput">Place of supply or state code</label>
+                <input id="staffRoomBookingPlaceOfSupplyInput" class="staff-input" maxlength="160" placeholder="Leave blank for hotel default" />
+              </div>
+                </div>
+              </details>
+            </section>
 
-
+            <fieldset id="staffRoomNegotiatedRatePanel" class="staff-room-negotiated-rate" data-staff-manager-only hidden>
+              <legend>Special rate</legend>
+              <label class="professional-room-check" for="staffRoomNegotiatedRateEnabledInput">
+                <input id="staffRoomNegotiatedRateEnabledInput" type="checkbox" />
+                Use a different nightly rate for this stay
+              </label>
+              <div id="staffRoomNegotiatedRateFields" class="staff-room-negotiated-rate-fields" hidden>
+                <div class="staff-field">
+                  <label class="staff-label" for="staffRoomNegotiatedNightlyRateInput">Agreed nightly rate (INR)</label>
+                  <input id="staffRoomNegotiatedNightlyRateInput" class="staff-input" type="number" min="0.01" max="99999999.99" step="0.01" inputmode="decimal" placeholder="800.00" disabled />
+                </div>
+                <div class="staff-field">
+                  <label class="staff-label" for="staffRoomNegotiatedRateReasonInput">Approval reason</label>
+                  <input id="staffRoomNegotiatedRateReasonInput" class="staff-input" maxlength="500" minlength="5" placeholder="Example: Manager-approved walk-in loyalty rate" disabled />
+                </div>
+              </div>
+              <p class="staff-hint">This approval is recorded. The standard rate and GST settings stay unchanged.</p>
+            </fieldset>
             <fieldset id="staffRoomAdvancePanel" class="staff-room-advance-panel">
-              <legend>Step 5 — Advance Payment</legend>
-              <p class="staff-hint">No advance is selected by default. Amounts and balance are verified by the backend.</p>
+              <legend>Advance payment</legend>
               <div class="staff-room-advance-grid">
                 <div class="staff-field">
-                  <label class="staff-label" for="staffRoomAdvanceOptionInput">Payment Option</label>
+                  <label class="staff-label" for="staffRoomAdvanceOptionInput">Payment option</label>
                   <select id="staffRoomAdvanceOptionInput" class="staff-select">
                     <option value="no_advance">No Advance / Pay Later</option>
                     <option value="partial">Partial Advance</option>
@@ -12521,9 +12528,15 @@ Streamline operations, delight customers, and grow your business with confidence
               </div>
               <p id="staffRoomAdvanceSummary" class="staff-status" aria-live="polite">No payment will be collected during booking creation.</p>
             </fieldset>
-
-            <fieldset id="staffRoomAdvancePolicyPanel" class="staff-room-advance-panel" data-staff-manager-only hidden>
-              <legend>Manager — Booking and Payment Policy</legend>
+            <p id="staffRoomBookingStatus" class="staff-status" aria-live="polite" hidden></p>
+            <div class="staff-actions room-book-actions">
+              <button id="staffRoomBookingSubmitBtn" class="staff-btn" type="submit">Create booking</button>
+              <button id="staffRoomBookingResetBtn" class="staff-btn secondary" type="button">Clear form</button>
+            </div>
+            <details class="room-disclosure room-policy" data-staff-manager-only hidden>
+              <summary><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm6 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"/></svg>Advance policy <small>Hotel settings</small></summary>
+              <fieldset id="staffRoomAdvancePolicyPanel" class="staff-room-advance-panel" data-staff-manager-only hidden>
+              <legend>Hotel advance policy</legend>
               <div class="staff-room-advance-grid">
                 <div class="staff-field">
                   <label class="staff-label" for="staffRoomAdvancePolicyModeInput">Manual Booking Advance</label>
@@ -12564,66 +12577,18 @@ Streamline operations, delight customers, and grow your business with confidence
               </div>
               <p id="staffRoomAdvancePolicyStatus" class="staff-status" aria-live="polite">Automatic cancellation remains disabled.</p>
             </fieldset>
-
-            <fieldset id="staffRoomNegotiatedRatePanel" class="staff-room-negotiated-rate" data-staff-manager-only hidden>
-              <legend>Manager negotiated rate</legend>
-              <label class="professional-room-check" for="staffRoomNegotiatedRateEnabledInput">
-                <input id="staffRoomNegotiatedRateEnabledInput" type="checkbox" />
-                Apply a special nightly rate to this booking only
-              </label>
-              <div id="staffRoomNegotiatedRateFields" class="staff-room-negotiated-rate-fields" hidden>
-                <div class="staff-field">
-                  <label class="staff-label" for="staffRoomNegotiatedNightlyRateInput">Agreed nightly rate (INR)</label>
-                  <input id="staffRoomNegotiatedNightlyRateInput" class="staff-input" type="number" min="0.01" max="99999999.99" step="0.01" inputmode="decimal" placeholder="800.00" disabled />
-                </div>
-                <div class="staff-field">
-                  <label class="staff-label" for="staffRoomNegotiatedRateReasonInput">Approval reason</label>
-                  <input id="staffRoomNegotiatedRateReasonInput" class="staff-input" maxlength="500" minlength="5" placeholder="Example: Manager-approved walk-in loyalty rate" disabled />
-                </div>
-              </div>
-              <p class="staff-hint">The configured rack rate remains unchanged. GST follows the active Room GST mode, and the approval is locked into this booking's audit snapshot.</p>
-            </fieldset>
-
-            <div class="staff-field">
-              <label class="staff-label" for="staffRoomBookingIdProofInput">ID Proof</label>
-              <input id="staffRoomBookingIdProofInput" class="staff-input" maxlength="500" placeholder="Optional reference" />
-            </div>
-
-            <div class="staff-field">
-              <label class="staff-label" for="staffRoomBookingNotesInput">Notes</label>
-              <textarea id="staffRoomBookingNotesInput" class="staff-textarea" maxlength="2000" placeholder="Optional guest or booking notes"></textarea>
-            </div>
-
-            <p id="staffRoomBookingStatus" class="staff-status" aria-live="polite" hidden></p>
-
-            <div class="staff-actions">
-              <button id="staffRoomBookingSubmitBtn" class="staff-btn" type="submit">Create Booking</button>
-              <button id="staffRoomBookingAvailabilityBtn" class="staff-btn secondary" type="button">Check Available Rooms</button>
-              <button id="staffRoomBookingResetBtn" class="staff-btn secondary" type="button">Clear Form</button>
-            </div>
+            </details>
           </form>
         </section>
         </section>
 
         <section id="staffRoomServiceView" class="staff-room-operations-view" data-staff-room-operations-view="service" data-staff-requires-feature="room_service" aria-labelledby="staffRoomServiceViewTitle" hidden>
           <div class="staff-room-subview-head">
-            <button class="staff-btn secondary" type="button" data-staff-room-back-home>Back to Room Operations</button>
-            <div>
-              <p class="staff-kicker">Active guest stay</p>
-              <h4 id="staffRoomServiceViewTitle">Room Service</h4>
-              <p>Send a checked-in guest order through the existing Orders and KDS flow.</p>
-            </div>
+            <button class="staff-btn secondary" type="button" data-staff-room-back-home aria-label="Back to room overview" title="Back to room overview"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg></button>
+            <div><h4 id="staffRoomServiceViewTitle">Room service</h4></div>
           </div>
 
         <section class="staff-section-stage staff-room-service-stage">
-          <div class="staff-table-order-menu-head">
-            <div>
-              <p class="staff-kicker">Room Service</p>
-              <h3 class="staff-panel-title">Create room service order</h3>
-              <p class="staff-hint">Link food directly to a checked-in room booking without changing QR or table ordering.</p>
-            </div>
-          </div>
-
           <form id="staffRoomServiceOrderForm" class="staff-form" autocomplete="off">
             <div class="staff-section-toolbar">
               <div class="staff-field">
@@ -12703,7 +12668,7 @@ Streamline operations, delight customers, and grow your business with confidence
               <div>
                 <p id="staffRoomBookingDetailSource" class="staff-kicker">Booking detail</p>
                 <h4 id="staffRoomBookingDetailTitle" tabindex="-1">Booking</h4>
-                <p id="staffRoomBookingDetailDescription">Authorized booking information and management actions load only when opened.</p>
+                <p id="staffRoomBookingDetailDescription" class="staff-sr-only">Guest, stay and booking details</p>
               </div>
               <button class="staff-btn secondary" type="button" data-staff-close-room-booking-detail aria-label="Close booking details">Close</button>
             </header>
