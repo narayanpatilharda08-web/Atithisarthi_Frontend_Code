@@ -223,3 +223,407 @@
     padding: 12px 16px;
   }
 }
+/* Keep the operator's working area close to the top, including on a short POS screen. */
+.staff-dashboard-main { align-content: start; }
+#staffSyncConnection {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#staffSyncConnection::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #aa8b69;
+}
+#staffSyncConnection.is-live::before { background: #56805a; }
+#staffSyncConnection.is-warning { color: #95420e; }
+#staffSyncConnection.is-warning::before { background: #d28523; }
+:is(#staffTableOrderPanel,#staffOrdersPanel,#staffSupportPanel) {
+  align-content: start;
+  gap: 14px;
+}
+:is(#staffTableOrderPanel,#staffOrdersPanel,#staffSupportPanel) > .staff-section-head,
+#staffTableOrderPanel .staff-take-order-subview-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 0;
+  margin: 0;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+}
+:is(#staffTableOrderPanel,#staffOrdersPanel,#staffSupportPanel) > .staff-section-head::before,
+#staffTableOrderPanel:has(.staff-take-order-subview:not([hidden])) > .staff-section-head,
+#staffTakeOrderCreateView .staff-take-order-step-head .staff-kicker,
+#staffTakeOrderCreateView .staff-table-order-menu-head .staff-kicker,
+#staffTakeOrderCreateView .staff-take-order-step-head > p,
+#staffOrdersPanel .staff-orders-command-header .staff-section-copy,
+#staffOrdersPanel .staff-orders-source-heading p { display: none; }
+:is(#staffTableOrderPanel,#staffOrdersPanel,#staffSupportPanel) > .staff-section-head h3,
+#staffTableOrderPanel .staff-take-order-subview-head h4 {
+  font-size: clamp(21px, 2.1vw, 28px);
+  letter-spacing: -.035em;
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+#staffOrdersPanel .staff-orders-command-meta {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  flex-direction: row;
+}
+:is(#staffTableOrderPanel,#staffSupportPanel,#staffOrdersPanel) .staff-btn {
+  min-height: 42px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.3;
+}
+:is(#staffTableOrderPanel,#staffSupportPanel,#staffOrdersPanel) .staff-btn.secondary {
+  background: #fffcf8;
+  box-shadow: 0 1px 3px #4f29100a;
+  border-color: #dfd2c5;
+}
+:is(#staffTableOrderPanel,#staffSupportPanel,#staffOrdersPanel) .staff-btn.secondary:hover:not(:disabled) {
+  background: #fff2e5;
+  border-color: #bc785b;
+}
+#staffTakeOrderHome .staff-take-order-action-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%, 305px),1fr));
+  gap: 14px;
+}
+#staffTakeOrderHome .staff-take-order-card {
+  display: grid;
+  grid-template-columns: 46px minmax(0,1fr);
+  align-items: start;
+  align-content: start;
+  grid-template-rows: 1fr auto;
+  gap: 16px;
+  padding: clamp(16px,2vw,26px);
+  min-height: 0;
+  border: 1px solid #e4d9cd;
+  background: #fffdfa;
+  box-shadow: 0 4px 14px #713a1807;
+  border-radius: 18px;
+}
+#staffTakeOrderHome .staff-take-order-card::before { display:none; }
+#staffTakeOrderHome .is-create { background: linear-gradient(120deg,#fff9f0,#fffefa); border-color:#dfb79f; }
+#staffTakeOrderHome h4 { margin: 0 0 5px; font-size: 19px; letter-spacing: -.025em; }
+#staffTakeOrderHome .staff-take-order-card p { margin:0; font-size: 14px; line-height:1.45; color:#6e594c; }
+#staffTakeOrderHome .staff-take-order-card button { grid-column: 1/-1; width:100%; min-height:46px; }
+#staffTakeOrderHome .is-create button, #staffTableOrderPanel [data-staff-table-order-submit] {
+  background: linear-gradient(100deg,#9a442e,#b75a39);
+  color:#fff;
+  box-shadow: 0 3px 8px #8038191c;
+}
+#staffTakeOrderHome .desk-symbol {
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  width:46px;
+  height:46px;
+  color:#457373;
+  background:#e7f1ed;
+}
+#staffTakeOrderHome .is-create .desk-symbol { background:#f8e4d8; color:#a54a30; }
+.desk-symbol svg { width:25px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+#staffTakeOrderCreateView { gap:12px; }
+#staffTakeOrderProgress { gap:6px; }
+#staffTakeOrderProgress .staff-take-order-progress-step { padding:7px 9px; border-radius:12px; min-width:0; }
+#staffTakeOrderProgress .staff-take-order-progress-step > span:last-child { overflow-wrap:anywhere; min-width:0; }
+#staffTakeOrderProgress .staff-take-order-progress-number { width:28px; height:28px; border-radius:50%; }
+#staffTableOrderPanel .staff-table-order-layout {
+  padding:0;
+  gap:16px;
+  box-shadow:none;
+  border:0;
+  background:none;
+  align-items:start;
+}
+#staffTableOrderForm { gap:10px; scrollbar-gutter:auto; padding:0; }
+#staffTakeOrderCreateView .staff-take-order-step-card {
+  min-width:0;
+  padding:14px;
+  gap:10px;
+  border-radius:15px;
+  background:#fffdfa;
+  border:1px solid #e7dbcd;
+  box-shadow:0 2px 5px #3e2a1d06;
+}
+#staffTableOrderForm > section:first-child .staff-take-order-step-head { display:none; }
+#staffGuestFields > summary {
+  cursor:pointer;
+  font-weight:700;
+  font-size:14px;
+  line-height:22px;
+  color:#573322;
+}
+#staffGuestHint { float:right; font-weight:500; color:#796253; }
+#staffGuestFields[open] summary { margin-bottom:12px; }
+#staffGuestFields textarea { min-height:64px; }
+#staffTakeOrderReviewCard .staff-summary-card {
+  background:none; box-shadow:none; border:0; padding:0; min-width:0;
+}
+#staffTakeOrderReviewCard .staff-summary-card::before { display:none; }
+#staffTakeOrderReviewCard .staff-actions { display:flex; flex-wrap:wrap; gap:8px; }
+#staffTableOrderSubmitBtn { flex:1 1 120px; }
+#staffTableOrderPanel .staff-table-order-cart-row { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+#staffTableOrderPanel .desk-line { display:flex; align-items:start; justify-content:space-between; gap:8px; overflow-wrap:anywhere; font-size:14px; }
+.desk-line strong:last-child { color:#87442e; font-variant-numeric:tabular-nums; }
+#staffTableOrderPanel .desk-adjust { display:grid; grid-template-columns:38px minmax(24px,auto) 38px minmax(0,1fr); align-items:center; text-align:center; gap:5px; }
+.desk-adjust button {
+  min-height:40px;
+  border-radius:10px;
+  border:1px solid #dec9b6;
+  background:#fcf4ed;
+  color:#8f442c;
+  font-size:18px;
+  cursor:pointer;
+}
+#staffTableOrderPanel .desk-adjust input { padding:7px; font-size:13px; width:100%; min-width:0; min-height:40px; }
+#staffTableOrderPanel .staff-table-order-menu { padding:0; background: none; border:0; box-shadow:none; }
+#staffTableOrderPanel .staff-table-order-menu-head { padding:0 2px; }
+#staffTableOrderPanel .staff-table-order-menu-head h3 { font-size:19px; }
+#staffTableOrderPanel .staff-table-order-menu-navigation {
+  box-shadow:none;
+  border-radius:14px;
+  padding:12px;
+  gap:8px;
+  background:#fffdfa;
+}
+#staffTableOrderPanel .staff-table-order-category-pills { padding:0; }
+#staffTableOrderPanel .staff-table-order-category-pill { min-height:38px; padding:6px 12px; }
+#staffTableOrderPanel .staff-table-order-menu-grid { gap:10px; grid-template-columns:repeat(auto-fill,minmax(min(100%,14rem),1fr)); }
+#staffTableOrderPanel .staff-table-order-item {
+  display:grid;
+  gap:8px;
+  padding:14px;
+  background:#fffdfa;
+  border-radius:15px;
+  box-shadow:0 2px 5px #63472a08;
+  border:1px solid #e6d9cb;
+  align-content:start;
+}
+#staffTableOrderPanel .staff-table-order-item.is-picked {
+  background:#fff8ef;
+  border-color:#bd714f;
+  box-shadow: inset 0 0 0 1px #bd714f;
+}
+#staffTableOrderPanel .staff-table-order-item-price { font-size:15px; color:#954328; }
+#staffTableOrderPanel .staff-table-order-qty {
+  display:grid;
+  justify-self:end;
+  width:132px;
+  gap:0;
+  background:#f8efe6;
+  border-radius:12px;
+  align-items:center;
+}
+#staffTableOrderPanel .staff-table-order-qty .staff-btn { padding:0; width:44px; min-height:44px; font-size:20px; border:0; }
+#staffTableOrderPanel .staff-table-order-qty [data-staff-table-order-plus] { background:#a54e34; color:white; }
+#staffTableOrderPanel .staff-table-order-qty-value { border:0; min-width:0; background:none; box-shadow:none; }
+#staffTableOrderPanel #staffTableOrderMobileSheet[open] { grid-template-rows: auto minmax(0,1fr) auto; }
+#staffTableOrderPanel #staffTableOrderMobileSheet:has(#staffCartFeedback:not([hidden])) { grid-template-rows:auto auto minmax(0,1fr) auto; }
+#staffCartFeedback { padding:10px 16px; margin:0; max-height:20dvh; overflow:auto; background:#fff2db; color:#743d10; }
+#staffTableOrderPanel .staff-table-order-mobile-sheet-summary { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+#staffTableOrderMobileSheet .staff-take-order-table-fact { min-width:0; overflow-wrap:anywhere; }
+#staffTakeOrderTablesView .staff-take-order-table-toolbar { padding:12px; gap:10px; }
+#staffOrdersPanel .staff-orders-source-selector,
+#staffOrdersManagement { gap:10px; }
+#staffOrdersPanel .staff-orders-source-card { min-height:0; padding:14px; gap:12px; border-radius:16px; }
+#staffOrdersPanel .staff-orders-source-card-metrics { margin:0; }
+#staffOrdersPanel .staff-orders-source-heading h4 { font-size:18px; }
+#staffOrdersPanel:has(.is-compact) .staff-orders-source-heading,
+#staffOrdersPanel .is-compact .staff-orders-source-card-description,
+#staffOrdersPanel .is-compact .staff-orders-source-icon,
+#staffOrdersPanel .is-compact .is-latest,
+#staffOrdersPanel .staff-orders-selected-source-header p,
+#staffOrdersPanel .staff-orders-source-prompt:not(.is-error):has(button[hidden]) { display:none; }
+#staffOrdersPanel .staff-orders-source-grid.is-compact {
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;
+}
+#staffOrdersPanel .is-compact .staff-orders-source-card {
+  display:flex; align-items:center; flex-wrap:wrap; padding:10px 12px;
+  gap:8px; justify-content:space-between; border-radius:12px;
+}
+#staffOrdersPanel .is-compact .staff-orders-source-card[aria-pressed=true] { background:#fff4e9; }
+#staffOrdersPanel .is-compact .staff-orders-source-card-metrics { display:flex; gap:6px; }
+#staffOrdersPanel .is-compact .staff-orders-source-card-metric { padding:4px 7px; min-width:0; display:flex; align-items:center; gap:5px; }
+#staffOrdersPanel .is-compact .staff-orders-source-card-metric.is-latest { display:none; }
+#staffOrdersPanel .staff-orders-selected-source-header,
+#staffOrdersPanel .staff-orders-command-toolbar { padding:10px 12px; border-radius:14px; gap:8px; }
+#staffOrdersPanel .staff-orders-selected-source-header h4 { font-size:17px; }
+#staffOrdersPanel .staff-orders-selected-source-header { flex-flow:row wrap; align-items:center; }
+#staffOrdersPanel .staff-orders-selected-source-actions { flex-flow:row wrap; align-items:center; }
+#staffOrdersPanel .staff-orders-status-navigation { padding:6px; }
+#staffOrdersPanel .staff-orders-status-tab { min-height:40px; padding:7px 12px; }
+#staffSupportContent .staff-order-card.is-new-support { border-left:4px solid #bc593d; }
+@media (max-width: 760px) {
+  #staffTableOrderPanel .staff-table-order-layout { grid-template-columns:minmax(0,1fr); gap:10px; }
+  #staffTableOrderForm { display:contents; }
+  #staffTakeOrderReviewCard { order:5; }
+  #staffTableOrderPanel .staff-table-order-menu { order:3; }
+  #staffTakeOrderProgress { display:none; }
+  #staffTakeOrderCreateView .staff-take-order-step-card:not(.staff-table-order-menu) { padding:11px 13px; }
+  #staffTableOrderForm > section:first-child .staff-field {
+    display:grid;
+    grid-template-columns:auto minmax(0,1fr);
+    align-items:center;
+    gap:16px;
+  }
+  #staffTableOrderPanel .staff-table-order-menu-tools { grid-template-columns:minmax(0,1.12fr) minmax(0,1fr); gap:8px; }
+  #staffTableOrderPanel .staff-table-order-menu-tools :is(input,select) { padding:8px; font-size:14px; }
+  #staffTableOrderPanel .staff-table-order-menu-grid { grid-template-columns:1fr; }
+  #staffTakeOrderCreateView .staff-take-order-subview-head { flex-wrap:nowrap; }
+  #staffTakeOrderCreateBackBtn { max-width:40%; }
+  #staffTableOrderPanel .staff-table-order-mobile-sheet-actions { flex-wrap:nowrap; gap:8px; }
+  #staffTableOrderPanel .staff-table-order-mobile-sheet-actions .staff-btn { min-width:0; padding:9px 6px; }
+  #staffTableOrderMobileSheet .staff-table-order-mobile-sheet-content { padding:12px; }
+  #staffOrdersPanel .staff-orders-source-grid.is-compact { gap:5px; }
+  #staffOrdersPanel .is-compact .staff-orders-source-card { display:grid; justify-items:center; justify-content:center; padding:10px 4px; }
+  #staffOrdersPanel .is-compact .staff-orders-source-card-title { font-size:13px; overflow-wrap:anywhere; text-align:center; }
+  #staffOrdersPanel .is-compact .staff-orders-source-card-head { display:grid; justify-items:center; gap:3px; }
+  #staffOrdersPanel .is-compact .staff-orders-source-card-metric:first-child,
+  #staffOrdersPanel .staff-orders-selected-source-count { display:none; }
+  #staffOrdersPanel .is-compact .staff-orders-source-card-metric { padding:4px; flex-wrap:wrap; justify-content:center; }
+  #staffOrdersPanel .staff-orders-command-meta { align-items:center; gap:6px; }
+  #staffOrdersPanel .staff-orders-command-meta .staff-btn { width:auto; flex:auto; }
+  #staffOrdersPanel .staff-orders-selected-source-actions { width:auto; }
+  #staffOrdersPanel .staff-orders-command-toolbar { display:grid; grid-template-columns:minmax(0,1fr) auto; }
+  #staffOrdersPanel .staff-orders-command-toolbar > label:first-child { grid-column:1/-1; }
+  #staffOrdersPanel .staff-orders-source-card-title { line-height:1.25; }
+  #staffSyncConnection { font-size:11px; }
+}
+
+#staffTableOrderPanel .staff-table-order-qty .staff-btn[data-staff-table-order-plus]:not(:disabled) {
+  background:#a54e34; color:white;
+}
+#staffTableOrderPanel .staff-table-order-qty .staff-btn[data-staff-table-order-plus]:hover:not(:disabled) {
+  background:#813822;
+}
+#staffTableOrderPanel .staff-table-order-cart-list { margin:0; padding:0; width:100%; }
+#staffTableOrderPanel .staff-table-order-cart-total { flex-wrap:wrap; gap:6px; }
+#staffTableOrderPanel .staff-table-order-cart-total strong { font-size:16px; }
+#staffTakeOrderReviewCard .staff-summary-card::after { display:none; }
+#staffTableOrderPanel .staff-table-order-qty { align-self:end; }
+#staffTableOrderPanel .staff-table-order-item { align-content:space-between; }
+#staffTakeOrderReviewCard .staff-summary-card { overflow:visible; }
+#staffOrdersPanel .desk-order-tools {
+  display:grid;
+  align-items:start;
+  gap:8px;
+  min-width:0;
+}
+#staffOrdersPanel .desk-order-tools:not(:has(details[open])) {
+  grid-template-columns:minmax(0,1fr) auto;
+}
+#staffOrdersPanel .desk-order-tools > details { margin:0; min-width:0; }
+#staffOrdersPanel .desk-order-tools > details > summary { min-height:46px; }
+#staffOrdersPanel .desk-order-tools .desk-order-totals {
+  background:#fffaf5;
+  border:1px solid #e5d7c9;
+  border-radius:14px;
+  padding:0 12px;
+}
+#staffOrdersPanel .desk-order-totals {
+  border-block:1px solid #e5d9ce;
+  color:#624838;
+  font-size:14px;
+  min-width:0;
+}
+#staffOrdersPanel .desk-order-totals > summary {
+  cursor:pointer;
+  padding:12px 4px;
+  font-weight:700;
+  min-height:44px;
+}
+#staffOrdersPanel .desk-order-totals[open] { padding-bottom:12px; }
+#staffOrdersPanel .staff-orders-queue-zone { gap:8px; }
+#staffOrdersPanel .staff-order-card { border-radius:16px; padding:16px; gap:12px; }
+#staffOrdersPanel .desk-dishes {
+  margin:0;
+  color:#58392d;
+  font-size:14px;
+  line-height:1.5;
+  font-weight:650;
+  overflow-wrap:anywhere;
+}
+#staffPaymentMethodSettingsForm { gap:0; }
+#staffPaymentMethodSettingsForm .staff-field {
+  display:flex;
+  flex-direction:row;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  padding:14px 0;
+  border-bottom:1px solid #eaded2;
+  cursor:pointer;
+}
+#staffPaymentMethodSettingsForm input[type=checkbox] {
+  flex:0 0 21px;
+  width:21px;
+  height:21px;
+  margin:0;
+  accent-color:#a54931;
+}
+#staffPaymentMethodSettingsForm .staff-actions { margin-top:16px; }
+#staffOrdersPanel .staff-orders-filter-panel:not([open]) { padding:0; }
+#staffOrdersPanel .staff-orders-filter-panel > summary { padding:10px 12px; }
+@media (max-width:760px) {
+  #staffTableOrderPanel #staffTakeOrderProgress { display:none; }
+  #staffTakeOrderCreateView .staff-take-order-subview-head .staff-kicker { display:none; }
+  #staffTableOrderPanel #staffTakeOrderCreateView { gap:10px; }
+  #staffTableOrderPanel .staff-table-order-menu-navigation { padding:10px; }
+  #staffTableOrderPanel #staffTableOrderFilterSummary { font-size:12px; }
+  #staffTableOrderPanel .staff-table-order-menu-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); }
+  #staffTableOrderPanel .staff-table-order-item-head { align-items:start; }
+  #staffTableOrderPanel .staff-table-order-item-price { white-space:nowrap; }
+  #staffTableOrderPanel .staff-table-order-item { padding:12px; }
+  #staffOrdersPanel .staff-orders-status-navigation { padding:3px; }
+  #staffOrdersPanel .desk-order-tools:not(:has(details[open])) .staff-orders-active-filter-count { display:none; }
+  #staffOrdersPanel .staff-order-card .staff-order-topline { display:flex; flex-flow:row wrap; gap:8px; }
+  #staffOrdersPanel .staff-order-topline .staff-order-time { width:auto; align-self:flex-start; }
+  #staffOrdersPanel .staff-order-card .staff-order-quickfacts { display:flex; flex-wrap:wrap; gap:5px; }
+  #staffOrdersPanel .staff-order-quickfacts .staff-badge { width:auto; min-height:28px; padding:4px 9px; }
+  #staffOrdersPanel .staff-orders-queue-zone { padding:0; background:none; border:none; }
+  #staffOrdersPanel .staff-orders-command-toolbar { padding:0; background:none; border:none; box-shadow:none; }
+  #staffOrdersPanel .staff-orders-selected-source-header {
+    padding:0 2px;
+    background:none;
+    box-shadow:none;
+    border:0;
+  }
+  #staffOrdersPanel:has(.is-compact) .staff-kicker { display:none; }
+  #staffOrdersPanel .staff-orders-selected-source-header .staff-btn { min-height:40px; padding:6px 12px; }
+  #staffTableOrderPanel #staffTakeOrderReviewCard { scroll-margin-bottom:100px; }
+  #staffTableOrderPanel:has(#staffTableOrderMobileBar:not([hidden])) { padding-bottom:calc(90px + env(safe-area-inset-bottom)); }
+  #staffOrdersPanel .staff-orders-management { gap:8px; }
+  #staffOrdersPanel .staff-orders-queue-zone .staff-order-card { padding:12px; }
+}
+@media (max-width:380px) {
+  #staffTableOrderPanel .desk-adjust { grid-template-columns:40px 32px 40px; }
+  #staffTableOrderPanel .desk-adjust input { grid-column:1/-1; }
+  #staffTableOrderPanel .desk-line { flex-wrap:wrap; }
+  #staffOrdersPanel .is-compact .staff-orders-source-card-metric { display:grid; }
+  #staffOrdersPanel .is-compact .staff-orders-source-card-metric span { font-size:9px; }
+}
+@media (min-width:761px) and (max-width:1200px) {
+  #staffTableOrderPanel .staff-table-order-menu-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); }
+  #staffTableOrderPanel .desk-adjust { grid-template-columns:40px 32px 40px; }
+  #staffTableOrderPanel .desk-adjust input { grid-column:1/-1; }
+  #staffTableOrderPanel .desk-line { flex-wrap:wrap; }
+}

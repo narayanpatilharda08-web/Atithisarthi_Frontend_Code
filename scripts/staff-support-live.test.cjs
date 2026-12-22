@@ -15,6 +15,7 @@ const code = [
   section("let staffSupportTimer", "function startStaffRealtimeUpdates("),
   section("function getNewStaffRecords(", "function showStaffOrderBrowserAlert("),
   section("function getStaffRecordId(", "function hasNewStaffRecords("),
+  section("function renderWithStaffStatusDrafts(", "async function loadStaffReservations("),
   section("async function loadStaffSupportRequests(", "async function loadStaffTestimonials("),
   section('window.addEventListener("staff:realtime-event"', 'window.addEventListener("beforeunload"')
 ].join("\n");
@@ -34,7 +35,7 @@ function workspace() {
     staffRealtimeRefreshTimer:null, staffAutoRefreshTimer:null, staffAutoRefreshInFlight:false,
     staffAutoRefreshSoundPlayed:false, refreshStaffOperationalData:noop, getStaffToken:()=>"qa",
     canStaffAccessView:view=>model.allowed && view==="support", isStaffKdsDisplayMode:()=>model.kitchen,
-    isStaffActionInProgress:()=>model.busy, setStaffLiveRefreshStatus:noop,
+    isStaffActionInProgress:()=>model.busy, setStaffConnectionLabel:noop, setStaffLiveRefreshStatus:noop,
     loadStaffNotificationSummary:noop, setStaffSectionLastUpdated:noop, getStaffLastUpdatedLabel:noop,
     $:()=>null, document:{hidden:false, querySelectorAll:()=>model.controls},
     window:{addEventListener:(event,fn)=>{listeners[event]=fn;},setTimeout:fn=>timers.push(fn),

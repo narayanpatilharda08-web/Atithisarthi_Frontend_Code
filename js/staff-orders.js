@@ -438,7 +438,7 @@ function queueStaffOrderSync() {
   orderSyncTimer = window.setTimeout(async () => {
     orderSyncTimer = null;
     if (!getStaffToken()) return;
-    if (isStaffActionInProgress()) return queueStaffOrderSync();
+    if (isStaffActionInProgress() || (!shouldStaffSynchronizeKds() && staffOrdersRequestController)) return queueStaffOrderSync();
     orderSyncRunning = true;
     orderSyncPending = false;
     try {
@@ -451,7 +451,7 @@ function queueStaffOrderSync() {
           if (STAFF_STATE.selectedTableOrderId) jobs.push(loadSelectedStaffTableOrder({silent:true}));
         }
         if (STAFF_STATE.activeView === "reports" && staffCan("reports")) {
-          jobs.push(loadStaffBusinessReport({silent:true}));
+          jobs.push(refreshActiveStaffPanel(true));
         }
       }
       await Promise.allSettled(jobs);
@@ -460,6 +460,114 @@ function queueStaffOrderSync() {
       if (orderSyncPending) queueStaffOrderSync();
     }
   }, shouldStaffSynchronizeKds() && !isStaffActionInProgress() ? 0 : 100);
+}
+
+// SSE drives changes. A visible workspace also checks its current list in case
+// an event was missed during sleep, a slow request or a network handover.
+let staffWorkspaceWatch = null;
+let staffDashboardChecked = 0;
+let staffDashboardTimer = null;
+let staffReportRequest = 0;
+let staffAppliedReportQuery = "";
+let staffPanelRead = null;
+
+function setStaffConnectionLabel() {
+  const label = $("#staffSyncConnection");
+  if (!label) return;
+  const offline = navigator.onLine === false;
+  const live = !offline && window.StaffRealtime?.isConnected();
+  label.textContent = offline ? "Offline · reconnecting" : live ? "Live updates" : "Auto-refresh · reconnecting";
+  label.classList.toggle("is-live", !!live);
+  label.classList.toggle("is-warning", !live);
+}
+
+function scheduleDashboardFigures() {
+  if (STAFF_STATE.activeView !== "dashboard" || !isStaffManagerSession() ||
+      !canStaffUseFeature("food_reports") || staffDashboardTimer) return;
+  staffDashboardTimer = window.setTimeout(() => {
+    staffDashboardTimer = null;
+    if (getStaffToken() && STAFF_STATE.activeView === "dashboard" && !document.hidden) {
+      void loadStaffDashboardReports({ silent: true });
+    }
+  }, 350);
+}
+
+function refreshAppliedStaffReport() {
+  // Custom dates and month pickers may still contain an unsubmitted draft.
+  try {
+    if (!staffCan("reports") || getStaffBusinessReportQueryParams().toString() !== staffAppliedReportQuery) return;
+  } catch { return; }
+  return loadStaffBusinessReport({ silent: true });
+}
+
+async function refreshActiveStaffPanel(fromEvent = false) {
+  const view = STAFF_STATE.activeView;
+  if (!getStaffToken() || document.hidden || !canStaffAccessView(view) ||
+      isStaffActionInProgress() || isStaffKdsDisplayMode()) return;
+  if (staffPanelRead?.view === view) {
+    if (fromEvent) staffPanelRead.again = true;
+    return;
+  }
+  const task = { view };
+  staffPanelRead = task;
+  const quiet = { silent: true };
+  try {
+    switch (view) {
+      case "rooms": await loadStaffRooms(quiet); break;
+      case "reservations": await loadStaffReservations(quiet); break;
+      case "inquiries": await loadStaffInquiries(quiet); break;
+      case "contacts": await loadStaffContacts(quiet); break;
+      case "testimonials": await loadStaffTestimonials(quiet); break;
+      case "reports": await refreshAppliedStaffReport(); break;
+      case "table-order":
+        if (STAFF_STATE.tableOrderSubview === "create") {
+          await loadStaffTableOrderMenu({ silent: true, background: true });
+        } else if (STAFF_STATE.tableOrderSubview === "tables") {
+          await Promise.all([loadStaffTableActivity(quiet),
+            STAFF_STATE.selectedTableOrderId && loadSelectedStaffTableOrder(quiet)]);
+        }
+        break;
+    }
+  } catch {
+    setStaffLiveRefreshStatus("Update delayed · retrying", "warning");
+  } finally {
+    if (staffPanelRead === task) {
+      staffPanelRead = null;
+      if (task.again && view === STAFF_STATE.activeView) void refreshActiveStaffPanel();
+    }
+  }
+}
+
+function startStaffWorkspaceWatch() {
+  if (staffWorkspaceWatch || isStaffKdsDisplayMode()) return;
+  staffWorkspaceWatch = window.setInterval(() => {
+    if (document.hidden || navigator.onLine === false || !getStaffToken() ||
+        staffAutoRefreshTimer || staffAutoRefreshInFlight || isStaffActionInProgress() ||
+        orderSyncRunning || orderSyncTimer || shouldStaffSynchronizeKds()) return;
+    const view = STAFF_STATE.activeView;
+    if (view === "orders" || view === "dashboard") {
+      if (!staffOrdersRequestController && canStaffAccessView("orders")) queueStaffOrderSync();
+      if (view === "dashboard" && Date.now() - staffDashboardChecked >= 60000) {
+        scheduleDashboardFigures();
+        if (canStaffAccessView("rooms")) void loadStaffRooms({ silent: true }).catch(() => {});
+        staffDashboardChecked = Date.now();
+      }
+    } else if (view !== "support") {
+      void refreshActiveStaffPanel();
+    }
+  }, STAFF_AUTO_REFRESH_INTERVAL_MS);
+}
+
+function stopStaffWorkspaceWatch() {
+  window.clearInterval(staffWorkspaceWatch);
+  window.clearTimeout(staffDashboardTimer);
+  window.clearTimeout(staffRealtimeRefreshTimer);
+  staffRealtimeRefreshTimer = staffDashboardTimer = staffWorkspaceWatch = staffPanelRead = null;
+  staffRealtimePendingCards.clear();
+  staffRealtimeReceivedEventIds.clear();
+  staffDashboardChecked = 0;
+  staffReportRequest++;
+  staffAppliedReportQuery = "";
 }
 
 let staffSupportTimer = null;
@@ -506,11 +614,13 @@ function scheduleStaffRealtimeReconciliation(cardKey = "") {
     }
     void loadStaffNotificationSummary({ silent: true });
     if (pendingCards.has("support")) syncStaffSupport(true);
-    if (pendingCards.has("website-room-bookings") && STAFF_STATE.activeView === "rooms") {
-      await loadStaffRooms({ silent: true });
+    const view = STAFF_STATE.activeView;
+    if (pendingCards.has("website-room-bookings") && view === "dashboard" && canStaffAccessView("rooms")) {
+      await loadStaffRooms({ silent: true }).catch(() => {});
     }
-    if (pendingCards.has("testimonials") && STAFF_STATE.activeView === "testimonials") {
-      await loadStaffTestimonials({ silent: true });
+    if ((pendingCards.has("website-room-bookings") && ["rooms", "reports"].includes(view)) ||
+        (["reservations", "testimonials", "contacts", "inquiries"].includes(view) && pendingCards.has(view))) {
+      await refreshActiveStaffPanel(true);
     }
   }, 50);
 }
@@ -527,6 +637,7 @@ function startStaffRealtimeUpdates() {
 }
 
 function stopStaffRealtimeUpdates() {
+  stopStaffWorkspaceWatch();
   stopStaffSupportWatch();
   if (orderSyncTimer) window.clearTimeout(orderSyncTimer);
   orderSyncTimer = null;
@@ -1748,6 +1859,7 @@ function resetStaffDashboardState() {
   setStaffGatewayStatusMessage("");
   STAFF_STATE.orders = [];
   STAFF_STATE.ordersRenderSignature = "";
+  STAFF_STATE.cartNeedsMenuReview = false;
   STAFF_STATE.selectedOrderSourceCard = "";
   STAFF_STATE.orderSourceFreshCounts = { qr: 0, staff: 0, website: 0 };
   STAFF_STATE.expandedOrderIds = new Set();
@@ -2167,7 +2279,8 @@ function updateStaffReferenceHeader(staffUser = STAFF_STATE.staffUser || {}) {
   const isManager = isStaffManagerSession(staffUser);
 
   if (greeting) {
-    greeting.textContent = `${getStaffHeaderGreetingPeriod()}, ${displayTarget}`;
+    greeting.textContent = `${getStaffHeaderGreetingPeriod()}, ${displayTarget.split(/\s+/)[0]}`;
+    greeting.title = displayTarget;
   }
   if (displayName) {
     displayName.textContent = sessionName;
@@ -2348,7 +2461,11 @@ function bindStaffDashboardOverviewActions() {
   }
 
   if (newOrderButton && newOrderButton.dataset.boundClick !== "true") {
-    newOrderButton.addEventListener("click", () => openStaffView("table-order"));
+    newOrderButton.addEventListener("click", () => {
+      if (!canStaffAccessView("table-order")) return;
+      openStaffView("table-order");
+      if (STAFF_STATE.tableOrderMode !== "add") $("#staffTakeOrderOpenCreateBtn")?.click();
+    });
     newOrderButton.dataset.boundClick = "true";
   }
 
@@ -2772,7 +2889,7 @@ function getStaffOrderLineTotal(item = {}) {
 function getStaffOrderItemSummary(order = {}) {
   const items = getStaffOrderItems(order);
   const itemCount = items.length;
-  const totalQty = items.reduce((sum, item) => sum + (getNumberValue(item?.qty) || 0), 0);
+  const totalQty = items.reduce((sum, item) => sum + (getNumberValue(item?.qty ?? item?.quantity) || 0), 0);
 
   return {
     itemCount,
@@ -6931,7 +7048,7 @@ function renderStaffFilterStatus(visibleOrders = []) {
     ? `Active filters: ${activeFilters.join(", ")}.`
     : "No extra filters active.";
 
-  status.hidden = false;
+  status.hidden = !activeFilters.length;
   status.textContent = `Showing ${visibleCount} ${visibleOrderWord} of ${totalCount} total from ${getStaffSelectedRangeLabel()}. ${activeFilterText}`;
 }
 
@@ -7865,10 +7982,9 @@ function buildStaffOrderCard(order = {}) {
   const orderId = order.id || "";
   const paymentStatus = getStaffOrderPaymentStatus(order);
   const billingStatus = getStaffOrderBillingStatus(order);
-  const tableLabel = getStaffOrderTableLabel(order);
   const sourceMeta = getStaffOrderSourceMeta(order);
   const sourceBadgeClass = sourceMeta.badgeClass ? ` ${sourceMeta.badgeClass}` : "";
-  const sourceDetail = sourceMeta.detail ? ` (${sourceMeta.detail})` : "";
+  const sourceDetail = sourceMeta.detail ? ` · ${sourceMeta.detail}` : "";
   const paymentBadgeClass = getStaffPaymentBadgeClass(paymentStatus);
   const billingBadgeClass = getStaffBillingBadgeClass(billingStatus);
   const orderStatus = order.status || "new";
@@ -7959,16 +8075,18 @@ function buildStaffOrderCard(order = {}) {
         ${displayStage === "new" && !addonMeta.isAddon ? '<span class="staff-badge is-alert">Fresh order</span>' : ""}
         ${addonMeta.isAddon ? `<span class="staff-badge is-addon">Add-on${addonMeta.parentOrderId ? ` for #${escapeHTML(addonMeta.parentOrderId)}` : ""}</span>` : ""}
         <span class="staff-badge${sourceBadgeClass}">${escapeHTML(sourceMeta.label + sourceDetail)}</span>
-        <span class="staff-badge is-important">${escapeHTML(roomServiceMeta.visible ? roomServiceMeta.label : tableLabel)}</span>
+        ${roomServiceMeta.visible ? `<span class="staff-badge is-important">${escapeHTML(roomServiceMeta.label)}</span>` : ""}
         <span class="staff-badge">${escapeHTML(`${itemSummary.itemCount} item${itemSummary.itemCount === 1 ? "" : "s"} / ${itemSummary.totalQty} qty`)}</span>
         ${canViewFinancials ? `<span class="staff-badge">Total: ${escapeHTML(formatMoney(getStaffOrderTotal(order)))}</span>` : ""}
         <span class="staff-badge ${orderStatusBadgeClass}">Status: ${escapeHTML(orderStatusLabel)}</span>
         <span class="staff-badge ${paymentBadgeClass}">Payment: ${escapeHTML(paymentStatus)}</span>
       </div>
 
+      ${itemSummary.itemCount ? `<p class="desk-dishes">${escapeHTML(getStaffOrderItems(order).slice(0, 2)
+        .map(item => (item?.qty || item?.quantity || 1) + " × " + (item?.name || item?.id || "Item")).join(" · "))}${itemSummary.itemCount > 2 ? " + " + (itemSummary.itemCount - 2) + " more" : ""}</p>` : ""}
       <details class="staff-order-details" data-staff-order-details data-order-id="${safeOrderId}" ${isExpanded ? "open" : ""}>
         <summary class="staff-order-details-summary">
-          <span>View full details and actions</span>
+          <span>Review order &amp; actions</span>
         </summary>
 
         <div class="staff-order-detail-content">
@@ -11308,6 +11426,7 @@ function updateStaffTableOrderMenuItemQuantity(itemId = "", qty = 0) {
   const quantity = Math.max(0, Number(qty || 0) || 0);
   const quantityValue = itemCard.querySelector(".staff-table-order-qty-value");
   const minusButton = itemCard.querySelector("[data-staff-table-order-minus]");
+  itemCard.classList.toggle("is-picked", quantity > 0);
   if (quantityValue) quantityValue.textContent = String(quantity);
   if (minusButton) minusButton.disabled = quantity <= 0;
 }
@@ -11327,6 +11446,7 @@ function setStaffTableOrderItemQty(itemId = "", qty = 0) {
     const nextCart = { ...STAFF_STATE.tableOrderCart };
     delete nextCart[normalizedItemId];
     STAFF_STATE.tableOrderCart = nextCart;
+    delete STAFF_STATE.tableOrderItemNotes[normalizedItemId];
   }
 
   updateStaffTableOrderMenuItemQuantity(normalizedItemId, nextQty);
@@ -11381,6 +11501,21 @@ function getStaffPreferredScrollBehavior() {
     : "smooth";
 }
 
+function staffCartLine(item) {
+  const id = escapeHTML(item.id), name = escapeHTML(item.name);
+  return `<li class="staff-table-order-cart-row">
+    <div class="desk-line"><strong>${name}</strong><strong>${escapeHTML(formatMoney(item.lineTotal))}</strong></div>
+    ${buildStaffTableOrderCartMetaMarkup(item)}
+    <div class="desk-adjust">
+      <button type="button" data-cart-change="-1" data-cart-item="${id}" aria-label="Remove one ${name}">−</button>
+      <strong aria-live="polite">${escapeHTML(item.qty)}</strong>
+      <button type="button" data-cart-change="1" data-cart-item="${id}" aria-label="Add one ${name}" ${item.qty >= 100 ? "disabled" : ""}>+</button>
+      <input class="staff-input" type="text" aria-label="Kitchen note for ${name}" maxlength="500"
+        value="${escapeHTML(item.note || "")}" data-staff-table-order-item-note="${id}" placeholder="Kitchen note" />
+    </div>
+  </li>`;
+}
+
 function renderStaffTableOrderMobileCart(entries = getStaffTableOrderCartEntries()) {
   const bar = $("#staffTableOrderMobileBar");
   const itemLabel = $("#staffTableOrderMobileBarItems");
@@ -11404,30 +11539,20 @@ function renderStaffTableOrderMobileCart(entries = getStaffTableOrderCartEntries
   }
 
   if (content) {
-    const tableNumber = String($("#staffTableOrderTableInput")?.value || "").trim() || "Not selected";
+    const tableNumber = String($("#staffTableOrderTableInput")?.value || "").trim();
+    $("#staffChooseTableFromCart").hidden = !!tableNumber;
+    $("#staffTableOrderMobileSubmitBtn").hidden = !tableNumber;
     const guestName = String($("#staffTableOrderCustomerNameInput")?.value || "").trim() || "Table Guest";
     const note = String($("#staffTableOrderNoteInput")?.value || "").trim();
     content.innerHTML = `
       <div class="staff-table-order-mobile-sheet-summary">
-        <div class="staff-take-order-table-fact"><span>Table</span><strong>${escapeHTML(tableNumber)}</strong></div>
+        <div class="staff-take-order-table-fact"><span>Table</span><strong>${escapeHTML(tableNumber || "Required")}</strong></div>
         <div class="staff-take-order-table-fact"><span>Guest</span><strong>${escapeHTML(guestName)}</strong></div>
         <div class="staff-take-order-table-fact"><span>Items</span><strong>${escapeHTML(totalQty)}</strong></div>
         <div class="staff-take-order-table-fact"><span>Estimated subtotal</span><strong>${escapeHTML(formatMoney(subtotal))}</strong></div>
       </div>
       <ul class="staff-table-order-cart-list">
-        ${safeEntries.map((item) => `
-          <li class="staff-table-order-cart-row">
-            <div>
-              <span>${escapeHTML(item.name)} x${escapeHTML(item.qty)}</span>
-              ${buildStaffTableOrderCartMetaMarkup(item)}
-              <label class="staff-table-order-item-note-label">
-                Kitchen note for ${escapeHTML(item.name)}
-                <input class="staff-input" type="text" maxlength="500" value="${escapeHTML(item.note || "")}" data-staff-table-order-item-note="${escapeHTML(item.id)}" placeholder="Optional, e.g. less spicy" />
-              </label>
-            </div>
-            <strong>${escapeHTML(formatMoney(item.lineTotal))}</strong>
-          </li>
-        `).join("")}
+        ${safeEntries.map(staffCartLine).join("")}
       </ul>
       ${note ? `<p class="staff-table-order-item-meta"><strong>Order note:</strong> ${escapeHTML(note)}</p>` : ""}
     `;
@@ -11451,6 +11576,11 @@ function setStaffTableOrderStatus(message = "", tone = "muted") {
   status.hidden = !message;
   status.textContent = message;
   status.dataset.statusTone = tone;
+  const feedback = $("#staffCartFeedback");
+  if (feedback) {
+    feedback.hidden = !message || tone === "success";
+    feedback.textContent = message;
+  }
 }
 
 function syncStaffTakeOrderProgress() {
@@ -11462,6 +11592,8 @@ function syncStaffTakeOrderProgress() {
   ].some((value) => String(value || "").trim());
   const entries = getStaffTableOrderCartEntries();
   const totalQty = entries.reduce((sum, item) => sum + Number(item.qty || 0), 0);
+  const hint = $("#staffGuestHint");
+  if (hint) hint.textContent = guestDetails ? "Added" : "Optional";
   const currentStep = !tableNumber ? "table" : !entries.length ? "menu" : "review";
   const stepState = {
     table: {
@@ -11543,7 +11675,9 @@ function setStaffTableOrderConflict(activeOrder = null, tableNumber = "") {
 }
 
 function showStaffTableOrderConflict(activeOrder = null, tableNumber = "") {
+  closeStaffTableOrderMobileSheet();
   setStaffTableOrderConflict(activeOrder, tableNumber);
+  requestAnimationFrame(() => $("#staffTableOrderConflictActions")?.scrollIntoView({block:"center"}));
   const conflict = STAFF_STATE.tableOrderConflict;
   const safeTableNumber = conflict?.tableNumber || String(tableNumber || "").trim() || "This table";
   setStaffTableOrderStatus(
@@ -11679,7 +11813,7 @@ function setStaffTableOrderMenuLoading(message = "Loading menu...") {
   content.textContent = message;
 }
 
-function showStaffTakeOrderSubview(view = "home", { focus = true } = {}) {
+function showStaffTakeOrderSubview(view = "home", { focus = true, refreshFloor = true } = {}) {
   const allowedViews = ["home", "tables", "create"];
   const nextView = allowedViews.includes(view) ? view : "home";
   const home = $("#staffTakeOrderHome");
@@ -11704,14 +11838,16 @@ function showStaffTakeOrderSubview(view = "home", { focus = true } = {}) {
     } else {
       renderStaffTableOrderMenu();
       renderStaffTableOrderCart();
+      void refreshActiveStaffPanel(true);
     }
   }
 
-  if (nextView === "tables") {
+  if (nextView === "tables" && refreshFloor) {
     if (!STAFF_STATE.tableActivityLoaded) {
       void loadStaffTableActivity();
     } else {
       renderStaffTableActivity();
+      void refreshActiveStaffPanel(true);
     }
   }
 
@@ -11750,7 +11886,7 @@ function syncStaffTableOrderMode() {
   if (heading) {
     heading.textContent = isAddition
       ? `Add More Items · Table ${target.tableNumber || ""} · Order #${target.id || ""}`
-      : "Staff-assisted dine-in order";
+      : "New table order";
   }
   document.querySelectorAll("[data-staff-table-order-submit]").forEach((button) => {
     button.textContent = isAddition ? "Add Items and Send to Kitchen" : "Place Table Order";
@@ -11769,6 +11905,7 @@ function syncStaffTableOrderMode() {
       customerPhoneInput.readOnly = true;
     }
   } else {
+    if (tableInput && !STAFF_STATE.selectedRestaurantTableId) tableInput.readOnly = false;
     if (customerNameInput) customerNameInput.readOnly = false;
     if (customerPhoneInput) customerPhoneInput.readOnly = false;
   }
@@ -11936,6 +12073,8 @@ function getStaffTableActivityRenderSignature(tables = []) {
         table?.id || "",
         table?.tableCode || table?.tableNumber || "",
         table?.operationalStatus || "",
+        table?.tableName, table?.areaName, table?.capacity,
+        order?.orderVersion, order?.version, order?.updatedAt, order?.totals, order?.items,
         table?.liveStatus || "",
         table?.displayOrder || 0,
         order?.id || "",
@@ -11974,7 +12113,7 @@ async function loadStaffTableActivity({ silent = false } = {}) {
   if (!canStaffAccessView("table-order")) return;
   const content = $("#staffTakeOrderTableContent");
   const refreshButton = $("#staffTakeOrderRefreshTablesBtn");
-  const previousScrollTop = window.scrollY;
+  const session = STAFF_STATE.staffUser;
   const previousRenderSignature = STAFF_STATE.tableActivityRenderSignature;
 
   if (!silent && content) {
@@ -11986,6 +12125,8 @@ async function loadStaffTableActivity({ silent = false } = {}) {
 
   try {
     const result = await staffFetchJson(STAFF_API_BASE + "/tables/floor");
+    if (session !== STAFF_STATE.staffUser) return;
+    const previousScrollTop = window.scrollY;
     const nextFloor = Array.isArray(result.tables) ? result.tables : [];
     const nextActivity = normalizeStaffOrdersForDisplay(
       nextFloor.map((table) => table.activeOrder).filter(Boolean)
@@ -12006,11 +12147,15 @@ async function loadStaffTableActivity({ silent = false } = {}) {
     }
     if (!silent || nextRenderSignature !== previousRenderSignature) {
       renderStaffTableActivity();
-      if (silent) window.scrollTo({ top: previousScrollTop, behavior: "auto" });
+      if (silent && STAFF_STATE.activeView === "table-order" && STAFF_STATE.tableOrderSubview === "tables") {
+        window.scrollTo({ top: previousScrollTop, behavior: "auto" });
+      }
     }
   } catch (error) {
+    if (session !== STAFF_STATE.staffUser) return;
     console.error("Staff table floor load failed:", error);
-    STAFF_STATE.tableActivityLoaded = false;
+    if (!silent) STAFF_STATE.tableActivityLoaded = false;
+    if (silent) setStaffSectionLastUpdated("#staffTableOrderLastUpdated", "Floor update delayed · retrying");
     if (content && !silent) {
       content.className = "staff-empty staff-section-stage";
       content.innerHTML = escapeHTML(error.message || "The restaurant floor could not be loaded.") +
@@ -12050,7 +12195,7 @@ async function selectAvailableRestaurantTable(tableId = "") {
     showStaffTakeOrderSubview("create");
     setStaffTableOrderStatus("Table " + String(result.table?.tableCode || "") + " selected.", "success");
     syncStaffTakeOrderProgress();
-    window.requestAnimationFrame(() => $("#staffTableOrderCustomerNameInput")?.focus({ preventScroll: true }));
+    window.requestAnimationFrame(() => $("#staffTableOrderSearchInput")?.focus({ preventScroll: true }));
   } catch (error) {
     setStaffTableOrderStatus(error.message || "Table availability could not be confirmed.", "warning");
   }
@@ -12661,7 +12806,7 @@ function buildStaffTableOrderMenuItemMarkup(item = {}) {
     Number(item.savings || 0) > 0;
 
   return `
-    <article class="staff-table-order-item" role="listitem" data-staff-table-order-menu-item="${escapeHTML(item.id)}">
+    <article class="staff-table-order-item${qty ? " is-picked" : ""}" role="listitem" data-staff-table-order-menu-item="${escapeHTML(item.id)}">
       <div class="staff-table-order-item-head">
         <div>
           <h4 class="staff-table-order-item-title">${escapeHTML(item.name)}</h4>
@@ -12792,19 +12937,7 @@ function renderStaffTableOrderCart() {
   const roundTax = estimateStaffRoundGst(STAFF_STATE.tableOrderTarget || {}, roundSubtotal);
   summary.innerHTML = `
     <ul class="staff-table-order-cart-list">
-      ${entries.map((item) => `
-        <li class="staff-table-order-cart-row">
-          <div>
-            <span>${escapeHTML(item.name)} x${escapeHTML(item.qty)}</span>
-            ${buildStaffTableOrderCartMetaMarkup(item)}
-            <label class="staff-table-order-item-note-label">
-              Kitchen note for ${escapeHTML(item.name)}
-              <input class="staff-input" type="text" maxlength="500" value="${escapeHTML(item.note || "")}" data-staff-table-order-item-note="${escapeHTML(item.id)}" placeholder="Optional, e.g. less spicy" />
-            </label>
-          </div>
-          <strong>${escapeHTML(formatMoney(item.lineTotal))}</strong>
-        </li>
-      `).join("")}
+      ${entries.map(staffCartLine).join("")}
     </ul>
     <div class="staff-table-order-cart-total">
       <span>Subtotal</span>
@@ -12816,7 +12949,7 @@ function renderStaffTableOrderCart() {
         <span>New items <strong>${escapeHTML(formatMoney(roundSubtotal))}</strong></span>
         ${roundTax === null ? "" : `<span>Estimated GST on new items <strong>${escapeHTML(formatMoney(roundTax))}</strong></span>`}
         <span>Estimated updated total${roundTax === null ? " before new item tax" : ""} <strong>${escapeHTML(formatMoney(getStaffOrderTotal(STAFF_STATE.tableOrderTarget) + roundSubtotal + (roundTax || 0)))}</strong></span>
-        <small>The backend will validate current prices and return the trusted final total.</small>
+        <small>Final prices are checked when you send the order.</small>
       </div>
     ` : ""}
   `;
@@ -12864,7 +12997,7 @@ function loadStaffTableOrderMenu(options = {}) {
   return request.promise;
 }
 
-async function readStaffTableOrderMenu({ silent = false }, current) {
+async function readStaffTableOrderMenu({ silent = false, background = false }, current) {
   try {
     if (!silent) {
       setStaffTableOrderMenuLoading();
@@ -12881,18 +13014,43 @@ async function readStaffTableOrderMenu({ silent = false }, current) {
       : [];
     const nextMenuVersion =
       String(result.menuVersion || "").trim() ||
-      JSON.stringify(nextMenu.map((item) => [item.id, item.price, item.category, item.itemType]));
+      JSON.stringify([nextMenu, nextCategories]);
     const menuChanged =
       !STAFF_STATE.tableOrderMenuLoaded ||
       nextMenuVersion !== STAFF_STATE.tableOrderMenuVersion;
+    if (background && menuChanged) {
+      // Never silently reprice or drop a line from an open order.
+      const changed = getStaffTableOrderCartEntries().some(line => {
+        const next = nextMenu.find(item => item.id === line.id);
+        return !next || next.price !== line.price || next.name !== line.name ||
+          JSON.stringify(next.comboItems) !== JSON.stringify(line.comboItems);
+      });
+      if (changed) {
+        STAFF_STATE.cartNeedsMenuReview = true;
+        setStaffTableOrderStatus("Menu changed. Select Refresh menu and review items and prices before sending.", "warning");
+        return;
+      }
+      if (isStaffActionInProgress() || Object.keys(STAFF_STATE.roomServiceCart).length) return;
+    }
+    STAFF_STATE.cartNeedsMenuReview = false;
     STAFF_STATE.tableOrderMenu = nextMenu;
     STAFF_STATE.tableOrderMenuCategories = nextCategories;
     STAFF_STATE.tableOrderMenuVersion = nextMenuVersion;
     STAFF_STATE.tableOrderMenuLoaded = true;
-    if (menuChanged) resetStaffTableOrderMenuRenderLimit();
+    if (menuChanged) {
+      // A discontinued item must not reappear in a later order if it returns to the menu.
+      const available = new Set(nextMenu.map(item => String(item.id)));
+      for (const id of Object.keys(STAFF_STATE.tableOrderCart)) {
+        if (!available.has(id)) {
+          delete STAFF_STATE.tableOrderCart[id];
+          delete STAFF_STATE.tableOrderItemNotes[id];
+        }
+      }
+      resetStaffTableOrderMenuRenderLimit();
+    }
     if (!silent || menuChanged) renderStaffTableOrderMenu();
     if (menuChanged) {
-      renderStaffTableOrderCart();
+      if (!background || !getStaffTableOrderCartEntries().length) renderStaffTableOrderCart();
       renderStaffRoomServiceMenuOptions();
       renderStaffRoomServiceCart();
     }
@@ -12900,6 +13058,10 @@ async function readStaffTableOrderMenu({ silent = false }, current) {
   } catch (error) {
     if (!current()) return;
     console.error("Staff table order menu load failed:", error);
+    if (silent && STAFF_STATE.tableOrderMenuLoaded) {
+      setStaffSectionLastUpdated("#staffTableOrderLastUpdated", "Menu update delayed · retrying");
+      return;
+    }
     if (!STAFF_STATE.tableOrderMenu.length) STAFF_STATE.tableOrderMenuLoaded = false;
     const content = $("#staffTableOrderMenuContent");
     if (content) {
@@ -12918,6 +13080,7 @@ function clearStaffTableOrderForm({ keepStatus = false } = {}) {
     delete tableInput.dataset.restaurantTableId;
   }
   STAFF_STATE.selectedRestaurantTableId = "";
+  STAFF_STATE.cartNeedsMenuReview = false;
   STAFF_STATE.tableOrderCart = {};
   STAFF_STATE.tableOrderItemNotes = {};
   STAFF_STATE.tableOrderIdempotencyKey = "";
@@ -13043,8 +13206,9 @@ async function submitStaffOrderItemAddition({ tableNumber, note, entries }) {
     resetStaffTableOrderAdditionMode();
     clearStaffTableOrderForm({ keepStatus: true });
     closeStaffTableOrderMobileSheet();
-    showStaffTakeOrderSubview("tables", { focus: false });
-    await Promise.all([
+    showStaffTakeOrderSubview("tables", { focus: false, refreshFloor: false });
+    // The write already succeeded. A failed snapshot must not invite a duplicate submission.
+    await Promise.allSettled([
       loadStaffTableActivity({ silent: true }),
       loadStaffOrders({ silent: true }),
       STAFF_STATE.kdsOrdersLoaded ? loadStaffKdsOrders({ silent: true }) : Promise.resolve()
@@ -13111,6 +13275,12 @@ async function handleStaffTableOrderSubmit(event) {
     return;
   }
 
+  if (STAFF_STATE.cartNeedsMenuReview) {
+    closeStaffTableOrderMobileSheet();
+    $("#staffRefreshTableOrderMenuBtn")?.focus();
+    setStaffTableOrderStatus("Menu changed. Select Refresh menu and review items and prices before sending.", "warning");
+    return;
+  }
   if (!getStaffTableOrderingState().staffOrderingEnabled) return markStaffOrderingPaused();
   if (STAFF_STATE.tableOrderMode === "add") {
     await submitStaffOrderItemAddition({ tableNumber, note, entries });
@@ -13155,8 +13325,9 @@ async function handleStaffTableOrderSubmit(event) {
     clearStaffTableOrderForm({ keepStatus: true });
     closeStaffTableOrderMobileSheet();
     setStaffTableOrderStatus("Order saved.", "success");
-    showStaffTakeOrderSubview("tables", { focus: false });
-    await Promise.all([
+    showStaffTakeOrderSubview("tables", { focus: false, refreshFloor: false });
+    // The write already succeeded. A failed snapshot must not invite a duplicate submission.
+    await Promise.allSettled([
       loadStaffTableActivity(),
       loadStaffOrders({ silent: true }),
       STAFF_STATE.kdsOrdersLoaded ? loadStaffKdsOrders({ silent: true }) : Promise.resolve()
@@ -13383,6 +13554,19 @@ function openStaffView(view = "dashboard") {
   if (nextView === "rooms" && typeof window.openProfessionalRoomDeepLink === "function") {
     window.openProfessionalRoomDeepLink();
   }
+
+  if (nextView === "dashboard") {
+    if (canStaffAccessView("orders")) queueStaffOrderSync();
+    if (canStaffAccessView("support")) syncStaffSupport(true);
+    if (canStaffAccessView("rooms")) void loadStaffRooms({ silent: true }).catch(() => {});
+    scheduleDashboardFigures();
+  }
+  const cachedList = {
+    reservations: STAFF_STATE.reservationsLoaded, rooms: STAFF_STATE.roomsLoaded,
+    reports: STAFF_STATE.businessReportLoaded, inquiries: STAFF_STATE.inquiriesLoaded,
+    contacts: STAFF_STATE.contactSubmissionsLoaded, testimonials: STAFF_STATE.testimonialsLoaded
+  };
+  if (cachedList[nextView]) void refreshActiveStaffPanel(true);
 
   if (nextView === "reservations" && !STAFF_STATE.reservationsLoaded) {
     void loadStaffReservations();
@@ -14295,6 +14479,7 @@ function refreshKitchenBoard(silent, connected) {
 async function refreshStaffOperationalData({ silent = false, connected = false } = {}) {
   if (
     staffAutoRefreshInFlight ||
+    (document.hidden && !shouldStaffSynchronizeKds()) ||
     !getStaffToken() ||
     isStaffActionInProgress()
   ) {
@@ -14321,7 +14506,8 @@ async function refreshStaffOperationalData({ silent = false, connected = false }
       canStaffUseFeature("food") &&
       ["dashboard", "orders"].includes(STAFF_STATE.activeView)
     ) {
-      refreshTasks.push(loadStaffOrders({ silent }));
+      if (staffOrdersRequestController) queueStaffOrderSync();
+      else refreshTasks.push(loadStaffOrders({ silent }));
     }
 
     if (
@@ -14332,43 +14518,15 @@ async function refreshStaffOperationalData({ silent = false, connected = false }
       refreshTasks.push(loadStaffSupportRequests({ silent }));
     }
 
-    if (
-      !isStaffKdsDisplayMode() &&
-      canStaffUseFeature("food") &&
-      STAFF_STATE.activeView === "table-order" &&
-      STAFF_STATE.tableOrderSubview === "tables"
-    ) {
-      refreshTasks.push(loadStaffTableActivity({ silent }));
-      if (STAFF_STATE.selectedTableOrderId) {
-        refreshTasks.push(loadSelectedStaffTableOrder({ silent: true }).catch(() => null));
+    if (!isStaffKdsDisplayMode()) {
+      if (STAFF_STATE.activeView === "dashboard") {
+        if (canStaffAccessView("rooms") && (!connected || STAFF_STATE.roomsLoaded)) {
+          refreshTasks.push(loadStaffRooms({ silent }));
+        }
+        if (!connected || STAFF_STATE.dashboardReports) scheduleDashboardFigures();
+      } else if (!["orders", "support", "kds"].includes(STAFF_STATE.activeView)) {
+        refreshTasks.push(refreshActiveStaffPanel(true));
       }
-    }
-
-    if (STAFF_STATE.activeView === "reservations" && canStaffAccessView("reservations") && !isStaffOwnerSession()) {
-      refreshTasks.push(loadStaffReservations({silent}));
-    }
-    if (!isStaffKdsDisplayMode() && isStaffManagerSession()) {
-      if (STAFF_STATE.activeView === "reservations" && canStaffUseFeature("food")) {
-        refreshTasks.push(loadStaffReservations({ silent }));
-      }
-      if (
-        ["dashboard", "rooms"].includes(STAFF_STATE.activeView) &&
-        canStaffUseFeature("rooms")
-      ) {
-        refreshTasks.push(loadStaffRooms({ silent }));
-      }
-      if (STAFF_STATE.activeView === "inquiries") refreshTasks.push(loadStaffInquiries({ silent }));
-      if (STAFF_STATE.activeView === "contacts") refreshTasks.push(loadStaffContacts({ silent }));
-      if (STAFF_STATE.activeView === "testimonials") refreshTasks.push(loadStaffTestimonials({ silent }));
-    }
-
-    if (
-      !isStaffKdsDisplayMode() &&
-      !isStaffManagerSession() &&
-      canStaffUseFeature("rooms") &&
-      (STAFF_STATE.roomsLoaded || STAFF_STATE.activeView === "rooms")
-    ) {
-      refreshTasks.push(loadStaffRooms({ silent }));
     }
 
     await Promise.all(refreshTasks);
@@ -14418,7 +14576,11 @@ function stopStaffAutoRefresh() {
 
 function startStaffAutoRefresh() {
   stopStaffAutoRefresh();
-  if (startStaffRealtimeUpdates()) return;
+  if (startStaffRealtimeUpdates()) {
+    startStaffWorkspaceWatch();
+    return;
+  }
+  setStaffConnectionLabel();
   setStaffLiveRefreshStatus("Fallback updates on", "live");
   setStaffKdsLiveStatus(
     shouldStaffSynchronizeKds() ? "Kitchen live" : "Kitchen waiting",
@@ -14437,6 +14599,7 @@ async function loadStaffOrders({ silent = false } = {}) {
   if (!canStaffAccessView("orders")) return;
   const range = $("#staffOrdersRangeInput")?.value || "recent";
   const previousOrders = STAFF_STATE.orders;
+  const session = STAFF_STATE.staffUser;
   const previousRenderSignature = STAFF_STATE.ordersRenderSignature;
   const focusState = getStaffOrdersFocusState();
   if (staffOrdersRequestController) staffOrdersRequestController.abort();
@@ -14457,12 +14620,18 @@ async function loadStaffOrders({ silent = false } = {}) {
     const result = await staffFetchJson(`${STAFF_API_BASE}/orders?${params.toString()}`, {
       signal: requestController.signal
     });
+    if (requestController.signal.aborted || staffOrdersRequestController !== requestController ||
+        session !== STAFF_STATE.staffUser || !getStaffToken()) return;
     const nextOrders = normalizeStaffOrdersForDisplay(result.orders);
     const nextRenderSignature = getStaffOrdersRenderSignature(nextOrders);
     const shouldRenderOrders = !silent || nextRenderSignature !== previousRenderSignature;
     const scrollAnchorState =
       silent && shouldRenderOrders ? getStaffOrdersScrollAnchorState() : null;
-    const freshOrders = silent ? getNewStaffRecords(previousOrders, nextOrders) : [];
+    const freshOrders = silent && previousRenderSignature
+      ? (previousOrders.length ? getNewStaffRecords(previousOrders, nextOrders) : nextOrders)
+      : [];
+    if (freshOrders.length && !staffAutoRefreshInFlight) staffAutoRefreshSoundPlayed = false;
+    if (previousRenderSignature && nextRenderSignature !== previousRenderSignature) scheduleDashboardFigures();
     markStaffOrderSourcesFresh(freshOrders);
     handleStaffFreshRecords("orders", freshOrders);
 
@@ -14484,7 +14653,8 @@ async function loadStaffOrders({ silent = false } = {}) {
       updateStaffViewTabCounts();
       renderStaffOrdersSummary(STAFF_STATE.orders);
       renderStaffOrdersOperationalSummary(STAFF_STATE.orders);
-      renderCurrentStaffOrders();
+      if (silent) renderWithStaffStatusDrafts("#staffOrdersContent", renderCurrentStaffOrders);
+      else renderCurrentStaffOrders();
       restoreStaffOrdersScrollAnchorState(scrollAnchorState);
       restoreStaffOrdersFocusState(focusState);
     }
@@ -14643,7 +14813,10 @@ async function loadStaffKdsOrders({ silent = false } = {}) {
   }
 }
 
+let dashboardReadGeneration = 0;
 async function loadStaffDashboardTrend({ silent = false } = {}) {
+  const session = STAFF_STATE.staffUser;
+  const generation = ++dashboardReadGeneration;
   if (!isStaffManagerSession() || !canStaffUseFeature("food_reports")) {
     STAFF_STATE.dashboardReports = null;
     STAFF_STATE.dashboardReportsError = false;
@@ -14659,6 +14832,7 @@ async function loadStaffDashboardTrend({ silent = false } = {}) {
 
   try {
     const result = await staffFetchJson(`${STAFF_API_BASE}/orders-reports`);
+    if (session !== STAFF_STATE.staffUser || generation !== dashboardReadGeneration) return false;
     STAFF_STATE.dashboardReports =
       result.reports && typeof result.reports === "object" ? result.reports : null;
     STAFF_STATE.dashboardTrend =
@@ -14670,6 +14844,7 @@ async function loadStaffDashboardTrend({ silent = false } = {}) {
     renderStaffOrdersQuickReports(STAFF_STATE.dashboardReports);
     return !STAFF_STATE.dashboardTrendError;
   } catch (error) {
+    if (session !== STAFF_STATE.staffUser || generation !== dashboardReadGeneration || (silent && STAFF_STATE.dashboardTrend)) return false;
     console.warn("Staff dashboard trend load failed:", error);
     STAFF_STATE.dashboardReports = null;
     STAFF_STATE.dashboardReportsError = true;
@@ -14685,6 +14860,8 @@ async function loadStaffDashboardTrend({ silent = false } = {}) {
 }
 
 async function loadStaffDashboardItemSales({ silent = false } = {}) {
+  const session = STAFF_STATE.staffUser;
+  const generation = dashboardReadGeneration;
   if (!isStaffManagerSession() || !canStaffUseFeature("food_reports")) {
     STAFF_STATE.itemSalesReports = null;
     STAFF_STATE.itemSalesReportsError = false;
@@ -14694,6 +14871,7 @@ async function loadStaffDashboardItemSales({ silent = false } = {}) {
 
   try {
     const result = await staffFetchJson(`${STAFF_API_BASE}/orders-item-sales-reports`);
+    if (session !== STAFF_STATE.staffUser || generation !== dashboardReadGeneration) return false;
     STAFF_STATE.itemSalesReports =
       result.itemSalesReports && typeof result.itemSalesReports === "object"
         ? result.itemSalesReports
@@ -14702,6 +14880,7 @@ async function loadStaffDashboardItemSales({ silent = false } = {}) {
     renderStaffDashboardAiInsights(STAFF_STATE.dashboardReports);
     return !STAFF_STATE.itemSalesReportsError;
   } catch (error) {
+    if (session !== STAFF_STATE.staffUser || generation !== dashboardReadGeneration || (silent && STAFF_STATE.itemSalesReports)) return false;
     console.warn("Staff item sales reports load failed:", error);
     STAFF_STATE.itemSalesReports = null;
     STAFF_STATE.itemSalesReportsError = true;
@@ -14712,6 +14891,7 @@ async function loadStaffDashboardItemSales({ silent = false } = {}) {
 }
 
 async function loadStaffDashboardReports({ silent = false } = {}) {
+  staffDashboardChecked = Date.now();
   await Promise.all([
     loadStaffDashboardTrend({ silent }),
     loadStaffDashboardItemSales({ silent })
@@ -14719,6 +14899,9 @@ async function loadStaffDashboardReports({ silent = false } = {}) {
 }
 
 async function loadStaffBusinessReport({ silent = false } = {}) {
+  const session = STAFF_STATE.staffUser;
+  const request = ++staffReportRequest;
+  if (!silent) staffAppliedReportQuery = "";
   if (!staffCan("reports")) {
     STAFF_STATE.businessReport = null;
     STAFF_STATE.businessReportLoaded = false;
@@ -14734,6 +14917,12 @@ async function loadStaffBusinessReport({ silent = false } = {}) {
 
     const params = getStaffBusinessReportQueryParams();
     const result = await staffFetchJson(`${STAFF_API_BASE}/reports/business?${params.toString()}`);
+    if (session !== STAFF_STATE.staffUser || request !== staffReportRequest) return;
+    staffAppliedReportQuery = params.toString();
+    if (silent && STAFF_STATE.businessReportLoaded && JSON.stringify(STAFF_STATE.businessReport) === JSON.stringify(result.report)) {
+      setStaffSectionLastUpdated("#staffReportsLastUpdated", getStaffLastUpdatedLabel());
+      return;
+    }
     STAFF_STATE.businessReport =
       result.report && typeof result.report === "object" ? result.report : null;
     STAFF_STATE.businessReportType =
@@ -14742,6 +14931,11 @@ async function loadStaffBusinessReport({ silent = false } = {}) {
     renderStaffBusinessReport(STAFF_STATE.businessReport);
     setStaffSectionLastUpdated("#staffReportsLastUpdated", getStaffLastUpdatedLabel());
   } catch (error) {
+    if (session !== STAFF_STATE.staffUser || request !== staffReportRequest) return;
+    if (silent && STAFF_STATE.businessReportLoaded) {
+      setStaffSectionLastUpdated("#staffReportsLastUpdated", "Update delayed · retrying");
+      return;
+    }
     console.error("Staff business report load failed:", error);
     STAFF_STATE.businessReport = null;
     STAFF_STATE.businessReportLoaded = false;
@@ -14837,10 +15031,28 @@ function syncStaffReportFilterControls() {
   }
 }
 
+function renderWithStaffStatusDrafts(selector, render) {
+  const controls = () => document.querySelectorAll(selector + " [data-staff-record-status-select]");
+  const choices = new Map();
+  for (const el of controls()) {
+    if (hasStaffRecordStatusChanged(el)) choices.set(el.dataset.recordId, [el.dataset.currentStatus, el.value]);
+  }
+  render();
+  if (!choices.size) return;
+  for (const el of controls()) {
+    const saved = choices.get(el.dataset.recordId);
+    if (saved && saved[0] === el.dataset.currentStatus && !el.disabled) {
+      el.value = saved[1];
+      updateStaffRecordStatusButtonState(el);
+    }
+  }
+}
+
 async function loadStaffReservations({ silent = false } = {}) {
   if (!canStaffAccessView("reservations")) return;
   const range = $("#staffReservationsRangeInput")?.value || "recent";
   const previousReservations = STAFF_STATE.reservations;
+  const session = STAFF_STATE.staffUser;
 
   try {
     if (!silent) {
@@ -14853,6 +15065,8 @@ async function loadStaffReservations({ silent = false } = {}) {
     const nextReservations = Array.isArray(result.reservations)
       ? result.reservations
       : [];
+    if (session !== STAFF_STATE.staffUser || range !== ($("#staffReservationsRangeInput")?.value || "recent")) return;
+    if (silent && STAFF_STATE.reservationsLoaded && JSON.stringify(STAFF_STATE.reservations) === JSON.stringify(nextReservations)) return;
     handleStaffFreshRecords(
       "reservations",
       silent ? getNewStaffRecords(previousReservations, nextReservations) : []
@@ -14860,7 +15074,8 @@ async function loadStaffReservations({ silent = false } = {}) {
     STAFF_STATE.reservations = nextReservations;
     STAFF_STATE.reservationsLoaded = true;
     updateStaffViewTabCounts();
-    renderCurrentStaffReservations();
+    if (silent) renderWithStaffStatusDrafts("#staffReservationsContent", renderCurrentStaffReservations);
+    else renderCurrentStaffReservations();
   } catch (error) {
     console.error("Staff reservations load failed:", error);
     if (!silent) {
@@ -15001,6 +15216,7 @@ async function loadStaffRoomBookings({ silent = false } = {}) {
   }
 }
 async function loadStaffRooms({ silent = false } = {}) {
+  const session = STAFF_STATE.staffUser;
   if (!canStaffAccessView("rooms")) return;
   const filters = getStaffRoomBookingFilterValues();
 
@@ -15039,6 +15255,7 @@ async function loadStaffRooms({ silent = false } = {}) {
       staffFetchJson(`${STAFF_API_BASE}/room-booking/operations?${operationQueryString}`)
     ]);
 
+    if (session !== STAFF_STATE.staffUser || bookingQueryString !== buildStaffRoomBookingQueryString()) return;
     if (!Array.isArray(operationsResult.rooms)) throw new Error("Invalid room availability response");
     // Operations returns the same role-filtered room fields plus three
     // stay-specific fields. Keep guest details out of the inventory model.
@@ -15064,6 +15281,7 @@ async function loadStaffRooms({ silent = false } = {}) {
     }
     setStaffSectionLastUpdated("#staffRoomsLastUpdated", getStaffLastUpdatedLabel());
   } catch (error) {
+    if (session !== STAFF_STATE.staffUser) return;
     console.error("Staff rooms load failed:", error);
     if (!silent || error?.status === 403 || !STAFF_STATE.roomOperationsPeriod.checkInDate) {
       showStaffRoomAvailabilityFailure(error);
@@ -15093,6 +15311,7 @@ async function loadStaffRooms({ silent = false } = {}) {
 async function loadStaffInquiries({ silent = false } = {}) {
   const range = $("#staffInquiriesRangeInput")?.value || "recent";
   const previousInquiries = STAFF_STATE.inquiries;
+  const session = STAFF_STATE.staffUser;
 
   try {
     if (!silent) {
@@ -15103,6 +15322,8 @@ async function loadStaffInquiries({ silent = false } = {}) {
     const params = new URLSearchParams({ range });
     const result = await staffFetchJson(`${STAFF_API_BASE}/inquiries?${params.toString()}`);
     const nextInquiries = Array.isArray(result.inquiries) ? result.inquiries : [];
+    if (session !== STAFF_STATE.staffUser || range !== ($("#staffInquiriesRangeInput")?.value || "recent")) return;
+    if (silent && STAFF_STATE.inquiriesLoaded && JSON.stringify(STAFF_STATE.inquiries) === JSON.stringify(nextInquiries)) return;
     handleStaffFreshRecords(
       "inquiries",
       silent ? getNewStaffRecords(previousInquiries, nextInquiries) : []
@@ -15110,7 +15331,8 @@ async function loadStaffInquiries({ silent = false } = {}) {
     STAFF_STATE.inquiries = nextInquiries;
     STAFF_STATE.inquiriesLoaded = true;
     updateStaffViewTabCounts();
-    renderCurrentStaffInquiries();
+    if (silent) renderWithStaffStatusDrafts("#staffInquiriesContent", renderCurrentStaffInquiries);
+    else renderCurrentStaffInquiries();
   } catch (error) {
     console.error("Staff inquiries load failed:", error);
     if (!silent) {
@@ -15129,6 +15351,7 @@ async function loadStaffInquiries({ silent = false } = {}) {
 async function loadStaffContacts({ silent = false } = {}) {
   const range = $("#staffContactsRangeInput")?.value || "recent";
   const previousContacts = STAFF_STATE.contactSubmissions;
+  const session = STAFF_STATE.staffUser;
 
   try {
     if (!silent) {
@@ -15141,6 +15364,8 @@ async function loadStaffContacts({ silent = false } = {}) {
     const nextContacts = Array.isArray(result.contactSubmissions)
       ? result.contactSubmissions
       : [];
+    if (session !== STAFF_STATE.staffUser || range !== ($("#staffContactsRangeInput")?.value || "recent")) return;
+    if (silent && STAFF_STATE.contactSubmissionsLoaded && JSON.stringify(STAFF_STATE.contactSubmissions) === JSON.stringify(nextContacts)) return;
     handleStaffFreshRecords(
       "contacts",
       silent ? getNewStaffRecords(previousContacts, nextContacts) : []
@@ -15148,7 +15373,8 @@ async function loadStaffContacts({ silent = false } = {}) {
     STAFF_STATE.contactSubmissions = nextContacts;
     STAFF_STATE.contactSubmissionsLoaded = true;
     updateStaffViewTabCounts();
-    renderCurrentStaffContacts();
+    if (silent) renderWithStaffStatusDrafts("#staffContactsContent", renderCurrentStaffContacts);
+    else renderCurrentStaffContacts();
   } catch (error) {
     console.error("Staff contact submissions load failed:", error);
     if (!silent) {
@@ -15205,27 +15431,12 @@ async function loadStaffSupportRequests({ silent = false } = {}) {
       });
     }
 
-    // Preserve an operator's unsaved status choice only if still current.
-    const choices = new Map();
-    if (silent) {
-      for (const el of document.querySelectorAll("#staffSupportContent [data-staff-record-status-select]")) {
-        if (hasStaffRecordStatusChanged(el)) choices.set(el.dataset.recordId, [el.dataset.currentStatus, el.value]);
-      }
-    }
     STAFF_STATE.supportRequests = nextSupportRequests;
     STAFF_STATE.supportRequestsLoaded = true;
     updateStaffViewTabCounts();
     renderStaffDashboardSupportSummary(STAFF_STATE.supportRequests);
-    renderCurrentStaffSupportRequests();
-    if (choices.size) {
-      for (const el of document.querySelectorAll("#staffSupportContent [data-staff-record-status-select]")) {
-        const saved = choices.get(el.dataset.recordId);
-        if (saved && saved[0] === el.dataset.currentStatus) {
-          el.value = saved[1];
-          updateStaffRecordStatusButtonState(el);
-        }
-      }
-    }
+    if (silent) renderWithStaffStatusDrafts("#staffSupportContent", renderCurrentStaffSupportRequests);
+    else renderCurrentStaffSupportRequests();
     setStaffSectionLastUpdated("#staffDashboardLastUpdated", getStaffLastUpdatedLabel());
     setStaffSectionLastUpdated("#staffSupportLastUpdated", getStaffLastUpdatedLabel());
   } catch (error) {
@@ -15254,6 +15465,7 @@ async function loadStaffSupportRequests({ silent = false } = {}) {
 async function loadStaffTestimonials({ silent = false } = {}) {
   const range = $("#staffTestimonialsRangeInput")?.value || "recent";
   const previousTestimonials = STAFF_STATE.testimonials;
+  const session = STAFF_STATE.staffUser;
 
   try {
     if (!silent) {
@@ -15264,6 +15476,8 @@ async function loadStaffTestimonials({ silent = false } = {}) {
     const params = new URLSearchParams({ range });
     const result = await staffFetchJson(`${STAFF_API_BASE}/testimonials?${params.toString()}`);
     const nextTestimonials = Array.isArray(result.testimonials) ? result.testimonials : [];
+    if (session !== STAFF_STATE.staffUser || range !== ($("#staffTestimonialsRangeInput")?.value || "recent")) return;
+    if (silent && STAFF_STATE.testimonialsLoaded && JSON.stringify(STAFF_STATE.testimonials) === JSON.stringify(nextTestimonials)) return;
     handleStaffFreshRecords(
       "testimonials",
       silent ? getNewStaffRecords(previousTestimonials, nextTestimonials) : []
@@ -15271,7 +15485,8 @@ async function loadStaffTestimonials({ silent = false } = {}) {
     STAFF_STATE.testimonials = nextTestimonials;
     STAFF_STATE.testimonialsLoaded = true;
     updateStaffViewTabCounts();
-    renderCurrentStaffTestimonials();
+    if (silent) renderWithStaffStatusDrafts("#staffTestimonialsContent", renderCurrentStaffTestimonials);
+    else renderCurrentStaffTestimonials();
   } catch (error) {
     console.error("Staff testimonials load failed:", error);
     if (!silent) {
@@ -16724,6 +16939,10 @@ function bindStaffOrderActions() {
 
   if (tableOrderTableInput) {
     tableOrderTableInput.addEventListener("input", () => {
+      if (!tableOrderTableInput.readOnly && STAFF_STATE.selectedRestaurantTableId) {
+        STAFF_STATE.selectedRestaurantTableId = "";
+        delete tableOrderTableInput.dataset.restaurantTableId;
+      }
       setStaffTableOrderConflict(null);
       if ($("#staffTableOrderStatus")?.dataset.statusTone === "warning") {
         setStaffTableOrderStatus("");
@@ -16850,6 +17069,12 @@ function bindStaffOrderActions() {
     }, { passive: true });
   }
 
+  $("#staffChooseTableFromCart")?.addEventListener("click", () => {
+    closeStaffTableOrderMobileSheet();
+    tableOrderTableInput?.scrollIntoView({ block: "center" });
+    tableOrderTableInput?.focus({ preventScroll: true });
+  });
+
   if (tableOrderMobileCartButton) {
     tableOrderMobileCartButton.addEventListener("click", () => {
       openStaffTableOrderMobileSheet();
@@ -16880,7 +17105,7 @@ function bindStaffOrderActions() {
         STAFF_STATE.tableOrderSubview === "create" &&
         getStaffTableOrderCartEntries().length
       ) {
-        tableOrderMobileCartButton?.focus({ preventScroll: true });
+        if (document.activeElement !== tableOrderTableInput) tableOrderMobileCartButton?.focus({ preventScroll: true });
       }
     });
   }
@@ -16907,7 +17132,11 @@ function bindStaffOrderActions() {
     tableOrderRefreshMenuButton.addEventListener("click", async () => {
       tableOrderRefreshMenuButton.disabled = true;
       try {
+        const review = STAFF_STATE.cartNeedsMenuReview;
         await Promise.all([loadStaffTableOrderMenu(), fetchStaffOrderingSettings()]);
+        if (review && !STAFF_STATE.cartNeedsMenuReview) {
+          setStaffTableOrderStatus("Menu refreshed. Review quantities and prices. Unavailable items are excluded.", "warning");
+        }
       } catch {
         setStaffTableOrderStatus("Ordering status could not be refreshed. Check your connection and try Refresh Menu again.", "warning");
       } finally { tableOrderRefreshMenuButton.disabled = false; }
@@ -17264,6 +17493,9 @@ function bindStaffOrderActions() {
     if (!(target instanceof HTMLInputElement)) return;
     const itemId = String(target.dataset.staffTableOrderItemNote || "").trim();
     if (!itemId) return;
+    document.querySelectorAll("[data-staff-table-order-item-note]").forEach(input => {
+      if (input !== target && input.dataset.staffTableOrderItemNote === itemId) input.value = target.value;
+    });
     STAFF_STATE.tableOrderItemNotes = {
       ...STAFF_STATE.tableOrderItemNotes,
       [itemId]: String(target.value || "").slice(0, 500)
@@ -17494,6 +17726,19 @@ function bindStaffOrderActions() {
       return;
     }
 
+    const change = target.closest("[data-cart-change][data-cart-item]");
+    if (change) {
+      const { cartItem, cartChange } = change.dataset;
+      const container = change.closest("ul")?.parentElement;
+      if (getStaffTableOrderItemQty(cartItem) > 0) {
+        setStaffTableOrderItemQty(cartItem, getStaffTableOrderItemQty(cartItem) + Number(cartChange));
+        const controls = Array.from(container?.querySelectorAll("[data-cart-change]:enabled") || []);
+        const next = controls.find(el => el.dataset.cartItem === cartItem && el.dataset.cartChange === cartChange);
+        (next || controls[0])?.focus({preventScroll:true});
+      }
+      return;
+    }
+
     const tableOrderPlusButton = target.closest("[data-staff-table-order-plus]");
     if (tableOrderPlusButton) {
       const itemId = tableOrderPlusButton.dataset.staffTableOrderPlus || "";
@@ -17674,6 +17919,12 @@ window.addEventListener("online", () => {
   void loadStaffKdsOrders({ silent: true }).catch(() => {});
 });
 
+window.addEventListener("offline", setStaffConnectionLabel);
+window.addEventListener("online", () => {
+  setStaffConnectionLabel();
+  if (!document.hidden && getStaffToken()) void refreshStaffOperationalData({ silent: true });
+});
+
 document.addEventListener("visibilitychange", () => {
   if (!getStaffToken()) return;
 
@@ -17700,8 +17951,13 @@ window.addEventListener("staff:realtime-event", (event) => {
     staffRealtimeReceivedEventIds.delete(staffRealtimeReceivedEventIds.values().next().value);
   }
   if (liveEvent.hotelScope && liveEvent.hotelScope !== STAFF_STATE.staffUser?.hotelSlug) return;
+  if (liveEvent.eventType === "menu_changed") {
+    if (STAFF_STATE.activeView === "table-order") void refreshActiveStaffPanel(true);
+    return;
+  }
   if (liveEvent.eventType === "order_changed") {
-    if (!applyLiveKitchenChange(liveEvent)) queueStaffOrderSync();
+    if (cardKey === "qr-orders") scheduleStaffRealtimeReconciliation(cardKey);
+    else if (!applyLiveKitchenChange(liveEvent)) queueStaffOrderSync();
   }
   else scheduleStaffRealtimeReconciliation(cardKey);
 });
@@ -17711,6 +17967,7 @@ window.addEventListener("staff:realtime-state", (event) => {
   if (!getStaffToken()) return;
   if (status === "connected") {
     if (staffAutoRefreshTimer) stopStaffAutoRefresh();
+    setStaffConnectionLabel();
     startStaffSupportWatch();
     setStaffLiveRefreshStatus("Live updates connected", "live");
     // A fresh snapshot closes the gap between the initial reads and stream open.
@@ -17719,6 +17976,7 @@ window.addEventListener("staff:realtime-state", (event) => {
     return;
   }
   if (status === "disconnected") {
+    setStaffConnectionLabel();
     setStaffLiveRefreshStatus("Live connection retrying; fallback active", "warning");
     if (!staffAutoRefreshTimer) {
       const intervalMs = shouldStaffSynchronizeKds()

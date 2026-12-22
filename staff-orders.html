@@ -11066,7 +11066,8 @@ Streamline operations, delight customers, and grow your business with confidence
               <button id="staffSidebarToggleBtn" class="staff-btn secondary staff-sidebar-toggle-btn" type="button" aria-expanded="true" aria-controls="staffSidebarNavigation">Show sections</button>
               <div class="staff-reference-greeting-copy">
                 <h2 id="staffHeaderGreeting" class="staff-reference-greeting">Good afternoon, this hotel</h2>
-                <p class="staff-reference-greeting-subtitle">Here is what needs attention today</p>
+                <p class="staff-reference-greeting-subtitle" id="staffSyncConnection" role="status">Connecting…</p>
+                <span id="staffLiveRefreshStatus" class="staff-sr-only" role="status"></span>
                 <span id="staffWorkspaceOrderingBadge" class="staff-dashboard-pill is-muted" hidden>Checking staff ordering</span>
               </div>
             </div>
@@ -11391,50 +11392,26 @@ Streamline operations, delight customers, and grow your business with confidence
       <section id="staffTableOrderPanel" class="staff-view-panel" data-staff-view-panel="table-order" aria-label="Staff table order" hidden>
         <div class="staff-section-head">
           <div>
-            <p class="staff-kicker">Table Operations</p>
+            <p class="staff-kicker">Restaurant</p>
             <h3>Take Order</h3>
-            <p class="staff-section-copy">Choose the table workflow you need without leaving this hotel workspace.</p>
+
           </div>
           <div class="staff-section-meta">
-            <span class="staff-section-pill">Hotel scoped</span>
             <p id="staffTableOrderLastUpdated" class="staff-section-refresh-time">Menu not loaded yet</p>
           </div>
         </div>
 
         <div id="staffTakeOrderHome" class="staff-take-order-home">
-          <div class="staff-take-order-intro">
-            <p class="staff-kicker">Start Here</p>
-            <h4>What would you like to do?</h4>
-            <p>Review the restaurant floor or begin a new staff-assisted dine-in order.</p>
-          </div>
-
           <div class="staff-take-order-action-grid">
-            <article class="staff-take-order-card">
-              <span class="staff-take-order-card-number" aria-hidden="true">01</span>
-              <div>
-                <h4>View Tables</h4>
-                <p>Review current table-order activity and continue from the existing orders workspace.</p>
-              </div>
-              <ul class="staff-take-order-card-points" aria-label="View tables details">
-                <li>Hotel-scoped table activity</li>
-                <li>Existing order access</li>
-                <li>No invented availability counts</li>
-              </ul>
-              <button id="staffTakeOrderOpenTablesBtn" class="staff-btn secondary" type="button">Open Table View</button>
-            </article>
-
             <article class="staff-take-order-card is-create">
-              <span class="staff-take-order-card-number" aria-hidden="true">02</span>
-              <div>
-                <h4>Create New Order</h4>
-                <p>Start a staff-assisted dine-in order using the existing trusted menu, cart, and pricing flow.</p>
-              </div>
-              <ul class="staff-take-order-card-points" aria-label="Create new order details">
-                <li>Enter the table number</li>
-                <li>Add optional guest details</li>
-                <li>Select menu items and place order</li>
-              </ul>
-              <button id="staffTakeOrderOpenCreateBtn" class="staff-btn" type="button">Start New Order</button>
+              <span class="desk-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 4h12v17l-3-2-3 2-3-2-3 2V4ZM9 9h6m-3-3v6M9 15h6"/></svg></span>
+              <div><h4>New order</h4><p>Choose a table, add dishes and send to the kitchen.</p></div>
+              <button id="staffTakeOrderOpenCreateBtn" class="staff-btn" type="button">Start New Order<span aria-hidden="true"> →</span></button>
+            </article>
+            <article class="staff-take-order-card">
+              <span class="desk-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg></span>
+              <div><h4>Restaurant floor</h4><p>Check tables, add items or review an open bill.</p></div>
+              <button id="staffTakeOrderOpenTablesBtn" class="staff-btn secondary" type="button">Open Table View<span aria-hidden="true"> →</span></button>
             </article>
           </div>
 
@@ -11477,9 +11454,9 @@ Streamline operations, delight customers, and grow your business with confidence
             <div>
               <p class="staff-kicker">Table View</p>
               <h4 id="staffTakeOrderTablesHeading" tabindex="-1">Restaurant floor</h4>
-              <p>Configured tables and live order state for this hotel.</p>
+
             </div>
-            <button id="staffTakeOrderTablesBackBtn" class="staff-btn secondary" type="button">Back to Take Order</button>
+            <button id="staffTakeOrderTablesBackBtn" class="staff-btn secondary" type="button">← Back</button>
           </div>
 
           <div class="staff-section-stage staff-take-order-table-toolbar" aria-label="Active table controls">
@@ -11564,11 +11541,11 @@ Streamline operations, delight customers, and grow your business with confidence
         <div id="staffTakeOrderCreateView" class="staff-take-order-subview" hidden>
           <div class="staff-take-order-subview-head">
             <div>
-              <p class="staff-kicker">Create New Order</p>
-              <h4 id="staffTakeOrderCreateHeading" tabindex="-1">Staff-assisted dine-in order</h4>
-              <p>The existing order fields, menu, cart, totals, and Place Order flow are preserved below.</p>
+              <p class="staff-kicker">Take order</p>
+              <h4 id="staffTakeOrderCreateHeading" tabindex="-1">New table order</h4>
+
             </div>
-            <button id="staffTakeOrderCreateBackBtn" class="staff-btn secondary" type="button">Back to Take Order</button>
+            <button id="staffTakeOrderCreateBackBtn" class="staff-btn secondary" type="button">← Back</button>
           </div>
 
           <ol id="staffTakeOrderProgress" class="staff-take-order-progress" aria-label="Create order progress">
@@ -11606,14 +11583,8 @@ Streamline operations, delight customers, and grow your business with confidence
               </div>
             </section>
 
-            <section class="staff-take-order-step-card" aria-labelledby="staffTakeOrderGuestStepTitle">
-              <div class="staff-take-order-step-head">
-                <div>
-                  <p class="staff-kicker">Step 2</p>
-                  <h5 id="staffTakeOrderGuestStepTitle">Guest Details</h5>
-                </div>
-                <p>Optional</p>
-              </div>
+            <details id="staffGuestFields" class="staff-take-order-step-card">
+              <summary id="staffTakeOrderGuestStepTitle">Guest &amp; notes <small id="staffGuestHint">Optional</small></summary>
               <div class="staff-take-order-guest-grid">
                 <div class="staff-field">
                   <label class="staff-label" for="staffTableOrderCustomerNameInput">Guest Name</label>
@@ -11628,7 +11599,7 @@ Streamline operations, delight customers, and grow your business with confidence
                   <textarea id="staffTableOrderNoteInput" class="staff-textarea" name="note" maxlength="1000" placeholder="Kitchen instructions"></textarea>
                 </div>
               </div>
-            </section>
+            </details>
 
             <section id="staffTakeOrderReviewCard" class="staff-take-order-step-card" aria-labelledby="staffTakeOrderReviewStepTitle">
               <div class="staff-take-order-step-head">
@@ -11639,7 +11610,7 @@ Streamline operations, delight customers, and grow your business with confidence
                 <p>Confirm before placing</p>
               </div>
               <section class="staff-summary-card" aria-label="Selected table order items">
-                <p class="staff-summary-label">Order Cart</p>
+
                 <div id="staffTableOrderCartSummary">
                   <p class="staff-empty">No items selected.</p>
                 </div>
@@ -11665,16 +11636,16 @@ Streamline operations, delight customers, and grow your business with confidence
                 <p class="staff-kicker">Live Menu</p>
                 <h3 class="staff-panel-title">Menu items</h3>
               </div>
-              <button id="staffRefreshTableOrderMenuBtn" class="staff-btn secondary" type="button">Refresh Menu</button>
+              <button id="staffRefreshTableOrderMenuBtn" class="staff-btn secondary" type="button">Refresh menu</button>
             </div>
             <div class="staff-table-order-menu-navigation">
               <div class="staff-table-order-menu-tools" aria-label="Menu filters">
                 <div class="staff-field">
-                  <label class="staff-label" for="staffTableOrderSearchInput">Search Menu</label>
-                  <input id="staffTableOrderSearchInput" class="staff-input" type="search" placeholder="Search dishes, tags, or category" autocomplete="off" />
+                  <label class="staff-label" for="staffTableOrderSearchInput">Search menu</label>
+                  <input id="staffTableOrderSearchInput" class="staff-input" type="search" placeholder="Find a dish" autocomplete="off" />
                 </div>
                 <div class="staff-field">
-                  <label class="staff-label" for="staffTableOrderCategoryFilter">Category List</label>
+                  <label class="staff-label" for="staffTableOrderCategoryFilter">Category</label>
                   <select id="staffTableOrderCategoryFilter" class="staff-input">
                     <option value="all">All categories</option>
                   </select>
@@ -11706,14 +11677,16 @@ Streamline operations, delight customers, and grow your business with confidence
             <div class="staff-table-order-mobile-sheet-head">
               <div>
                 <h5 id="staffTableOrderMobileSheetTitle">Review table order</h5>
-                <p>Backend validation confirms final availability and totals.</p>
+                <p>Check quantities and kitchen notes.</p>
               </div>
               <button id="staffTableOrderMobileSheetCloseBtn" class="staff-btn secondary" type="button" aria-label="Close cart review">Close</button>
             </div>
+            <p id="staffCartFeedback" role="status" hidden></p>
             <div id="staffTableOrderMobileSheetContent" class="staff-table-order-mobile-sheet-content"></div>
             <div class="staff-table-order-mobile-sheet-actions">
               <button id="staffTableOrderMobileBackToMenuBtn" class="staff-btn secondary" type="button">Back to Menu</button>
-              <button id="staffTableOrderMobileSubmitBtn" class="staff-btn" type="submit" form="staffTableOrderForm" data-staff-table-order-submit disabled>Place Order</button>
+              <button id="staffChooseTableFromCart" class="staff-btn" type="button" hidden>Enter table number</button>
+            <button id="staffTableOrderMobileSubmitBtn" class="staff-btn" type="submit" form="staffTableOrderForm" data-staff-table-order-submit disabled>Place Order</button>
             </div>
           </dialog>
         </div>
@@ -11724,12 +11697,12 @@ Streamline operations, delight customers, and grow your business with confidence
           <div>
             <p class="staff-kicker">Order Records</p>
             <h3>Orders and billing</h3>
-            <p class="staff-section-copy">Use this section when the staff needs to review order details, table source, payment status, and billing actions.</p>
+            <p class="staff-section-copy"></p>
           </div>
           <div class="staff-section-meta staff-orders-command-meta">
             <button id="staffFoodBillFormatBtn" class="staff-btn secondary" type="button" data-staff-manager-only hidden>Food Bill Format</button>
             <button class="staff-btn secondary" type="button" data-desk="shift" hidden>Cashier shifts</button>
-            <span class="staff-section-pill">Actions enabled</span>
+
             <p id="staffOrdersLastUpdated" class="staff-section-refresh-time">Not refreshed yet</p>
           </div>
         </div>
@@ -11738,7 +11711,7 @@ Streamline operations, delight customers, and grow your business with confidence
           <div class="staff-orders-source-heading">
             <div>
               <h4 id="staffOrdersSourceHeading">Choose an order source</h4>
-              <p>Open one focused queue while keeping the current range, search, filters, and actions available.</p>
+              <p></p>
             </div>
             <button id="staffRefreshOrderSourcesBtn" class="staff-btn secondary" type="button">Refresh Sources</button>
           </div>
@@ -11753,7 +11726,7 @@ Streamline operations, delight customers, and grow your business with confidence
                 <span class="staff-orders-source-fresh-indicator" data-staff-order-source-fresh hidden>Unread</span>
               </span>
               <span class="staff-orders-source-card-metrics" aria-label="QR order summary">
-                <span class="staff-orders-source-card-metric"><strong data-staff-order-source-count>0</strong><span>In range</span></span>
+                <span class="staff-orders-source-card-metric"><strong data-staff-order-source-count>0</strong><span>Orders</span></span>
                 <span class="staff-orders-source-card-metric"><strong data-staff-order-source-new-count>0</strong><span>Awaiting</span></span>
                 <span class="staff-orders-source-card-metric is-latest"><strong data-staff-order-source-latest>No activity</strong><span>Latest</span></span>
               </span>
@@ -11768,7 +11741,7 @@ Streamline operations, delight customers, and grow your business with confidence
                 <span class="staff-orders-source-fresh-indicator" data-staff-order-source-fresh hidden>Unread</span>
               </span>
               <span class="staff-orders-source-card-metrics" aria-label="Staff order summary">
-                <span class="staff-orders-source-card-metric"><strong data-staff-order-source-count>0</strong><span>In range</span></span>
+                <span class="staff-orders-source-card-metric"><strong data-staff-order-source-count>0</strong><span>Orders</span></span>
                 <span class="staff-orders-source-card-metric"><strong data-staff-order-source-new-count>0</strong><span>Awaiting</span></span>
                 <span class="staff-orders-source-card-metric is-latest"><strong data-staff-order-source-latest>No activity</strong><span>Latest</span></span>
               </span>
@@ -11783,7 +11756,7 @@ Streamline operations, delight customers, and grow your business with confidence
                 <span class="staff-orders-source-fresh-indicator" data-staff-order-source-fresh hidden>Unread</span>
               </span>
               <span class="staff-orders-source-card-metrics" aria-label="Website order summary">
-                <span class="staff-orders-source-card-metric"><strong data-staff-order-source-count>0</strong><span>In range</span></span>
+                <span class="staff-orders-source-card-metric"><strong data-staff-order-source-count>0</strong><span>Orders</span></span>
                 <span class="staff-orders-source-card-metric"><strong data-staff-order-source-new-count>0</strong><span>Awaiting</span></span>
                 <span class="staff-orders-source-card-metric is-latest"><strong data-staff-order-source-latest>No activity</strong><span>Latest</span></span>
               </span>
@@ -11806,14 +11779,14 @@ Streamline operations, delight customers, and grow your business with confidence
             </div>
             <div class="staff-orders-selected-source-actions">
               <span id="staffOrdersSelectedSourceCount" class="staff-orders-selected-source-count">0 loaded orders</span>
-              <button id="staffOrdersBackToSourcesBtn" class="staff-btn secondary" type="button">Back to Order Sources</button>
+              <button id="staffOrdersBackToSourcesBtn" class="staff-btn secondary" type="button">All sources</button>
             </div>
           </div>
 
         <div class="staff-actions staff-section-toolbar staff-orders-command-toolbar" aria-label="Order search and range">
           <label class="staff-orders-filter-control">
             <span class="staff-sr-only">Search orders</span>
-            <input id="staffOrdersSearchInput" class="staff-input staff-orders-search" type="search" placeholder="Search customer, phone, address, table, or order id" />
+            <input id="staffOrdersSearchInput" class="staff-input staff-orders-search" type="search" placeholder="Order, table, name or phone" />
           </label>
           <label class="staff-orders-filter-control">
             <span class="staff-sr-only">Order date range</span>
@@ -11840,6 +11813,7 @@ Streamline operations, delight customers, and grow your business with confidence
           <button class="staff-orders-status-tab" type="button" data-staff-order-status-filter="paid_history" aria-pressed="false" hidden>Paid · Historical <span class="staff-orders-status-count" data-staff-order-status-count>0</span></button>
         </div>
 
+        <div class="desk-order-tools">
         <details id="staffOrdersFiltersPanel" class="staff-orders-filter-panel">
           <summary class="staff-orders-filter-summary">
             <span>More filters</span>
@@ -11897,15 +11871,19 @@ Streamline operations, delight customers, and grow your business with confidence
           </div>
         </details>
 
-        <div class="staff-orders-overview-zone" aria-label="Order summaries">
+        <details class="desk-order-totals">
+          <summary>Order totals</summary>
+          <div class="staff-orders-overview-zone" aria-label="Order summaries">
           <p id="staffOrdersOperationalCopy" class="staff-section-copy" hidden>Operational totals for the currently loaded order range.</p>
           <div id="staffOrdersOperationalSummary" class="staff-summary-grid staff-orders-operational-summary" hidden></div>
           <p id="staffOrdersReportsCopy" class="staff-section-copy" hidden>Today, weekly, and monthly context for this hotel while staff works through live orders.</p>
           <div id="staffOrdersReports" class="staff-summary-grid staff-orders-reports" hidden></div>
           <p id="staffOrdersAttentionCopy" class="staff-section-copy" hidden>Priority work for the currently visible order list.</p>
           <div id="staffOrdersAttentionSummary" class="staff-summary-grid staff-attention-grid" hidden></div>
-        </div>
+          </div>
+        </details>
 
+        </div>
         <div class="staff-orders-queue-zone" aria-label="Order queue">
           <p id="staffOrdersActionStatus" class="staff-orders-action-status" role="status" aria-live="polite" aria-atomic="true" hidden></p>
           <p id="staffOrdersFilterStatus" class="staff-filter-status" hidden></p>
@@ -12006,12 +11984,12 @@ Streamline operations, delight customers, and grow your business with confidence
       <section id="staffSupportPanel" class="staff-view-panel" data-staff-view-panel="support" aria-label="Staff table support requests" hidden>
         <div class="staff-section-head">
           <div>
-            <p class="staff-kicker">Table Support</p>
-            <h3>Bill and help requests</h3>
-            <p class="staff-section-copy">Use this section to follow QR/table customer requests from the order tracking page. These records are limited to this hotel only.</p>
+            <p class="staff-kicker">Support</p>
+            <h3>Guest requests</h3>
+            <p class="staff-section-copy">Acknowledge a request when you start helping. Mark it resolved when done.</p>
           </div>
           <div class="staff-section-meta">
-            <span class="staff-section-pill">Status actions</span>
+
             <p id="staffSupportLastUpdated" class="staff-section-refresh-time">Not refreshed yet</p>
           </div>
         </div>

@@ -15,7 +15,7 @@ const owner = { role: "owner", isManager: true, kdsRole: "manager" };
 const staff = (job, rights) => ({ role: "staff", access: { job, rights },
   kdsRole: rights.includes("prepare") ? "kitchen" : "general" });
 
-async function workspace(t, role, { display = false, failPolicy = false, desk, paidDemo = false, reportFor } = {}) {
+async function workspace(t, role, { display = false, failPolicy = false, desk, paidDemo = false, reportFor, fixture } = {}) {
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({ serviceWorkers: "block", viewport: { width: 1393, height: 850 } });
@@ -23,6 +23,18 @@ async function workspace(t, role, { display = false, failPolicy = false, desk, p
   const events = [], errors = [];
   const user = { id: "1", displayName: "Demo", hotelSlug: "fixture", features, ...role };
   page.on("pageerror", e => errors.push(e.message));
+  if (fixture) await page.addInitScript(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = (url, options) => {
+      if (options?.headers?.Accept !== "text/event-stream") return original(url, options);
+      const stream = new ReadableStream({ start(controller) {
+        window.pushStaffFrame = data => controller.enqueue(new TextEncoder().encode(
+          "event: notification\ndata: " + JSON.stringify(data) + "\n\n"
+        ));
+      }});
+      return Promise.resolve(new Response(stream, { headers: {"Content-Type":"text/event-stream"} }));
+    };
+  });
   await page.route("**/*", route => {
     const req = route.request(), url = new URL(req.url());
     if (url.pathname.startsWith("/api/staff/")) {
@@ -32,6 +44,8 @@ async function workspace(t, role, { display = false, failPolicy = false, desk, p
       if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
       const endpoint = url.pathname.slice("/api/staff".length);
       events.push(endpoint);
+      const response = fixture?.(endpoint,req);
+      if (response) return route.fulfill({headers,...response});
       if (reportFor && endpoint==="/reports/business" && req.method()==="GET") {
         const report=reportFor(url.searchParams.get("type"));
         return route.fulfill({headers,json:{success:true,reportType:report.reportType,report}});
@@ -72,6 +86,139 @@ async function workspace(t, role, { display = false, failPolicy = false, desk, p
   t.after(() => assert.deepEqual(errors, []));
   return { page, events };
 }
+
+// The browser consumes real event-stream frames. All reads and writes are fictional.
+function sendFrame(page, eventType, eventId, cardKey = "staff-orders", hotelScope = "fixture") {
+  return page.evaluate(data => window.pushStaffFrame(data), { eventId, eventType, cardKey, hotelScope });
+}
+
+const dish = { id:"dish", name:"Paneer tikka", price:180, category:"mains", active:true };
+const menu = items => ({json:{success:true, items, categories:[{key:"mains", name:"Mains"}]}});
+
+test("mobile order keeps kitchen notes and quantities, requires a table and handles a conflict once", async t => {
+  const sent = [];
+  const { page } = await workspace(t, owner, { fixture(path, request) {
+    if (path === "/menu") return menu([dish]);
+    if (path === "/orders" && request.method() === "POST") {
+      sent.push(request.postDataJSON());
+      return { status:409, json:{success:false, code:"TABLE_HAS_ACTIVE_ORDER",
+        activeOrder:{id:"1", tableNumber:"A1", status:"new"}} };
+    }
+  } });
+  await page.setViewportSize({width:390,height:844});
+  await page.click("#staffDashboardNewOrderBtn");
+  await page.click("[data-staff-table-order-plus]");
+  await page.click("#staffTableOrderMobileCartBtn");
+  const sheet = page.locator("#staffTableOrderMobileSheet");
+  assert(await page.isHidden("#staffTableOrderMobileSubmitBtn"));
+  await sheet.locator("[data-staff-table-order-item-note]").fill("No onion");
+  await sheet.locator("[data-cart-change='1']").click();
+  await page.click("#staffChooseTableFromCart");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "staffTableOrderTableInput");
+  await page.fill("#staffTableOrderTableInput","A1");
+  await page.click("#staffTableOrderMobileCartBtn");
+  assert.equal(await sheet.locator("[data-staff-table-order-item-note]").inputValue(), "No onion");
+  await page.click("#staffTableOrderMobileSubmitBtn");
+  await page.waitForSelector("#staffTableOrderConflictActions");
+  assert(await sheet.isHidden());
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].tableNumber,"A1");
+  assert.deepEqual(sent[0].items,[{id:"dish",qty:2,note:"No onion"}]);
+  assert(await page.isVisible("#staffTableOrderOpenExistingBtn"));
+});
+
+test("menu events keep a draft and require review before repricing selected items", async t => {
+  let price=180;
+  const {page} = await workspace(t,owner,{fixture(path) {
+    if (path === "/menu") return menu([{...dish,price}]);
+  }});
+  await page.click("#staffDashboardNewOrderBtn");
+  await page.fill("#staffTableOrderTableInput","T2");
+  await page.click("[data-staff-table-order-plus]");
+  const note = page.locator("#staffTableOrderCartSummary [data-staff-table-order-item-note]");
+  await note.fill("Less spicy");
+  price = 210;
+  await sendFrame(page,"menu_changed","menu-1");
+  await page.waitForFunction(()=>document.querySelector("#staffTableOrderStatus").textContent.includes("Menu changed"));
+  assert.equal(await note.inputValue(),"Less spicy");
+  await page.click("#staffTableOrderSubmitBtn");
+  assert.match(await page.innerText("#staffTableOrderCartSummary"),/180/);
+  await page.click("#staffRefreshTableOrderMenuBtn");
+  await page.waitForFunction(()=>document.querySelector("#staffTableOrderCartSummary").innerText.includes("210"));
+  assert.equal(await note.inputValue(),"Less spicy");
+});
+
+test("an empty waiter queue receives its first ticket, deduplicates updates and keeps details open", async t => {
+  let orders = [];
+  const {page,events} = await workspace(t,staff("waiter",["orders","serve"]),{fixture(path){
+    if (path === "/orders") return {json:{success:true,orders}};
+  }});
+  await page.click('.staff-view-tab[data-staff-view="orders"]');
+  await page.click('[data-staff-order-source-card="qr"]');
+  await page.waitForTimeout(350);
+  const reads = () => events.filter(x=>x==="/orders").length;
+  const before=reads();
+  await sendFrame(page,"order_changed","foreign","qr-orders","another");
+  await page.waitForTimeout(200);
+  assert.equal(reads(),before);
+  orders=[{id:81,orderSource:"qr",orderType:"dine-in",tableNumber:"T2",paymentStatus:"unpaid",
+    createdAt:new Date().toISOString(),status:"new",items:[{...dish,qty:1}]}];
+  const start = Date.now();
+  await sendFrame(page,"order_changed","81","qr-orders");
+  await sendFrame(page,"order_changed","81","qr-orders");
+  await page.waitForSelector("#staffOrdersContent .desk-dishes");
+  t.diagnostic("Fixture event to visible ticket in " + (Date.now()-start) + " ms");
+  assert.equal(reads(),before+1);
+  await page.click("[data-staff-order-details] summary");
+  orders[0].items[0].qty=2;
+  await sendFrame(page,"order_changed","82","qr-orders");
+  await page.waitForFunction(()=>document.querySelector(".desk-dishes")?.textContent.includes("2 ×"));
+  assert(await page.isVisible("[data-staff-order-details][open]"));
+  assert(!events.some(x=>x.includes("reports")));
+});
+
+test("active inbox catches edits, missed updates and online recovery without a reload", async t => {
+  let inquiries=[];
+  const {page} = await workspace(t,owner,{fixture(path){
+    if(path==="/inquiries") return {json:{success:true,inquiries}};
+  }});
+  await page.click('.staff-view-tab[data-staff-view="inquiries"]');
+  await page.waitForFunction(()=>STAFF_STATE.inquiriesLoaded);
+  inquiries = [{id:42, name:"Guest", specialRequirements:"Garden seating",status:"new"}];
+  await sendFrame(page,"inquiry_created","q1","inquiries");
+  await page.waitForFunction(()=>document.querySelector("#staffInquiriesContent").innerText.includes("Garden seating"));
+  inquiries[0].specialRequirements="Family seating";
+  await page.evaluate(()=>window.dispatchEvent(new Event("online")));
+  await page.waitForFunction(()=>document.querySelector("#staffInquiriesContent").innerText.includes("Family seating"));
+  inquiries[0].specialRequirements="Window seating";
+  await page.waitForFunction(()=>document.querySelector("#staffInquiriesContent").innerText.includes("Window seating"),null,{timeout:19000});
+});
+
+test("floor changes are live and dashboard figures follow order updates", async t => {
+  let name="Patio", orders=[];
+  const {page,events} = await workspace(t, owner, {fixture(path){
+    if (path==="/tables/floor") return {json:{success:true,tables:[
+      {id:4,tableCode:"T4",tableName:name,liveStatus:"available",operationalStatus:"available"}
+    ]}};
+    if (path==="/orders") return {json:{success:true,orders}};
+  }});
+  await page.click('.staff-view-tab[data-staff-view="table-order"]');
+  await page.click("#staffTakeOrderOpenTablesBtn");
+  await page.waitForSelector("[data-staff-select-available-table]");
+  name="Courtyard";
+  await sendFrame(page,"order_changed","floor-1");
+  await page.waitForFunction(()=>document.querySelector("#staffTakeOrderTableContent").innerText.includes("Courtyard"));
+  await page.click('.staff-view-tab[data-staff-view="dashboard"]');
+  await page.waitForTimeout(700);
+  const reports = () => events.filter(x => x==="/orders-reports").length;
+  const before=reports();
+  orders=[{id:61,orderSource:"staff",orderType:"dine-in",tableNumber:"T4",
+    status:"new",createdAt:new Date().toISOString(),items:[{...dish,qty:1}]}];
+  const reload=page.waitForResponse(r => new URL(r.url()).pathname.endsWith("/orders-reports"));
+  await sendFrame(page,"order_changed","orders-2");
+  await reload;
+  assert.equal(reports(),before+1);
+});
 
 async function expectPolicy(page) {
   await page.waitForFunction(() => document.querySelector("#staffRoomAdvancePolicyVersionInput").value === "17");
