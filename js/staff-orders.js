@@ -5496,15 +5496,15 @@ function renderStaffFoodBusinessReport(report = STAFF_STATE.businessReport) {
   ].join("");
 
   if (recommendationsWrap) {
-    recommendationsWrap.hidden = false;
-    recommendationsWrap.innerHTML = `
+    recommendationsWrap.hidden = !recommendations.length;
+    recommendationsWrap.innerHTML = recommendations.length ? `
       <section class="staff-summary-card">
         <p class="staff-summary-label">Report Recommendations</p>
         <ul class="staff-item-sales-list">
           ${recommendations.map((item) => `<li class="staff-item-sales-row"><p class="staff-item-sales-copy">${escapeHTML(item)}</p></li>`).join("")}
         </ul>
       </section>
-    `;
+    ` : "";
   }
 
   content.className = "staff-section-stage";
@@ -10256,7 +10256,7 @@ function buildStaffSupportRequestCard(supportRequest = {}) {
       <div class="staff-order-meta">
         <span>Hotel: ${escapeHTML(supportRequest.hotelName || supportRequest.hotelSlug || "This hotel")}</span>
         <span>Order status: ${escapeHTML(supportRequest.orderStatus ? getStaffRecordStatusLabel(supportRequest.orderStatus, "order") : "Not tracked")}</span>
-        <span>Source: ${escapeHTML(supportRequest.source || "order_tracking")}</span>
+        <span>Source: ${escapeHTML(String(supportRequest.source || "order_tracking").replaceAll("_", " "))}</span>
       </div>
 
       <p class="staff-order-note"><strong>Message:</strong> ${escapeHTML(supportRequest.message || "No message")}</p>

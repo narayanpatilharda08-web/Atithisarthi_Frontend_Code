@@ -713,6 +713,102 @@ test("owner can correct a receipt and reverse only the last correction",async t=
   assert.equal(calls[1].parts,undefined);
 });
 
+// Measure individual controls in addition to testing for page overflow. A stretched
+// grid row can otherwise produce very tall buttons without spilling outside its card.
+async function checkDashboardControls(page, scope) {
+  for (const width of [320,390,768,1081,1393,1600]) {
+    await page.setViewportSize({width, height:width === 1393 ? 415 : 773});
+    const invalid = await page.locator(scope).evaluate(panel => {
+      const issues = [];
+      const fields = [...panel.querySelectorAll("button, input, select")].filter(e =>
+        e.getClientRects().length && !e.matches("[type=checkbox],[type=hidden]"));
+      for (const field of fields) {
+        const r = field.getBoundingClientRect();
+        if (r.left < -1 || r.right > innerWidth + 1 || r.height > 52 || r.height < 40) {
+          issues.push([field.id || field.textContent.trim(),r.width,r.height]);
+        }
+      }
+      if (!fields.length || document.documentElement.scrollWidth > innerWidth + 1) issues.push("panel");
+      return issues;
+    });
+    assert.deepEqual(invalid, [], scope+" at "+width);
+  }
+}
+
+test("Guest inboxes keep filters, refresh and status controls within reach", async t => {
+  const record = { id:41, status:"new", name:"Sample Guest", createdAt:new Date().toISOString(),
+    tableNumber:"5", serviceLabel:"Water", requestType:"water", message:"Please bring water" };
+  const inboxes = [
+    ["support","Support","support-requests","supportRequests"],
+    ["reservations","Reservations","reservations","reservations"],
+    ["inquiries","Inquiries","inquiries","inquiries"],
+    ["contacts","Contacts","contact-submissions","contactSubmissions"],
+    ["testimonials","Testimonials","testimonials","testimonials"]
+  ];
+  const {page} = await workspace(t,owner,{fixture(path) {
+    const match = inboxes.find(row => "/"+row[2] === path);
+    if (match) return {json:{success:true,[match[3]]:[record]}};
+  }});
+  for (const [view,name,endpoint] of inboxes) {
+    await page.click('.staff-view-tab[data-staff-view="'+view+'"]');
+    await page.waitForSelector("#staff"+name+"Content .staff-order-card");
+    await checkDashboardControls(page,"#staff"+name+"Panel");
+    const refreshed = page.waitForResponse(r => r.request().method()==="GET" &&
+      new URL(r.url()).pathname.endsWith("/"+endpoint),{timeout:6000});
+    await page.click("#staffRefresh"+name+"Btn");
+    await refreshed;
+  }
+  await page.click('.staff-view-tab[data-staff-view=support]');
+  const update = "#staffSupportContent [data-staff-update-record-status]";
+  await page.waitForSelector(update);
+  assert(await page.isDisabled(update));
+  await page.selectOption("#staffSupportContent [data-staff-record-status-select]","acknowledged");
+  assert(await page.isEnabled(update));
+});
+
+test("Report layout respects module visibility and restores the date controls",async t => {
+  const {page} = await workspace(t,owner,{reportFor:type=>({
+    reportType:type,summary:{},recommendations:[],period:{label:"Today"}
+  })});
+  await page.click('.staff-view-tab[data-staff-view=reports]');
+  await page.waitForSelector("#staffReportsSummary .staff-summary-card");
+  assert(await page.isHidden('[data-staff-report-type="combined"]'));
+  assert(await page.isHidden("#staffReportsRecommendations"));
+  await page.selectOption("#staffReportsRangeInput","custom");
+  await page.waitForSelector("#staffReportsFromDateInput");
+  await checkDashboardControls(page,"#staffReportsPanel");
+  await page.selectOption("#staffReportsRangeInput","month_select");
+  assert(await page.isHidden("#staffReportsFromDateInput"));
+  assert(await page.isVisible("#staffReportsMonthInput"));
+  await page.selectOption("#staffReportsRangeInput","today");
+  await page.click('[data-staff-report-type="rooms"]');
+  await page.waitForSelector('[data-staff-report-type="rooms"][aria-pressed=true]');
+  await page.waitForSelector("#staffReportsRecommendations");
+  await page.click('[data-staff-report-type="food"]');
+  await page.waitForSelector("#staffReportsSummary .staff-summary-card");
+  await page.waitForSelector("#staffReportsRecommendations",{state:"hidden"});
+});
+
+test("Kitchen keeps stage selection, clear, refresh and ticket actions accessible",async t => {
+  const {page} = await workspace(t,staff("kitchen",["prepare"]),{display:true,fixture(path){
+    if (path === "/kds/orders") return {json:{success:true,
+      orders:[{id:21,tableNumber:2,orderType:"dine-in",orderSource:"qr",kitchenStatus:"new",
+        status:"new",createdAt:new Date().toISOString(),items:[{name:"Water",qty:1}]}],
+      capabilities:{canPrepare:true,role:"kitchen"}}};
+  }});
+  await page.waitForSelector("#staffKdsContent .staff-kds-card");
+  await checkDashboardControls(page,"#staffKdsPanel .staff-section-toolbar");
+  await page.setViewportSize({width:390,height:844});
+  await page.click('[data-staff-kds-summary-filter="new"]');
+  assert.equal(await page.inputValue("#staffKdsStatusInput"),"new");
+  await page.click("#staffClearKdsFiltersBtn");
+  assert.equal(await page.inputValue("#staffKdsStatusInput"),"all");
+  await page.click("#staffRefreshKdsBtn");
+  await page.waitForSelector("#staffKdsContent .staff-kds-card .staff-kds-action-btn");
+  assert(await page.isVisible("#staffKitchenDisplayFreshness"));
+  assert(await page.isHidden("#staffKdsLastUpdated"));
+});
+
 test("food and combined report tables and CSV export actual net split entries",async t=>{
   const food={reportType:"food",period:{label:"Today"},summary:{},payments:{byMethod:[
     {label:"Cash",orders:1,revenue:40},{label:"UPI",orders:1,revenue:60.25}

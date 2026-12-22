@@ -10218,12 +10218,6 @@ transition: none;
     transform: none;
   }
 }
-.staff-reports-center {
-display: grid;
-grid-template-columns: repeat(3, minmax(0, 1fr));
-gap: 14px;
-}
-
 #staffDashboardWrap [data-staff-view][hidden],
 #staffDashboardWrap [data-staff-view-panel][hidden],
 #staffDashboardWrap [data-room-shell-view][hidden],
@@ -10231,7 +10225,6 @@ gap: 14px;
 display: none !important;
 }
 
-.staff-report-center-card,
 .staff-dashboard-room-overview {
 display: grid;
 gap: 12px;
@@ -10240,20 +10233,6 @@ border: 1px solid var(--staff-border);
 border-radius: 18px;
 background: rgba(255, 253, 250, 0.94);
 box-shadow: 0 12px 26px rgba(91, 62, 44, 0.07);
-}
-
-.staff-report-center-card h4,
-.staff-report-center-card p {
-margin: 0;
-}
-
-.staff-report-center-card p {
-color: var(--staff-muted);
-line-height: 1.55;
-}
-
-.staff-report-center-card .staff-btn {
-justify-self: start;
 }
 
 .staff-dashboard-room-overview {
@@ -10265,10 +10244,6 @@ grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 @media (max-width: 900px) {
-.staff-reports-center {
-grid-template-columns: 1fr;
-}
-
 .staff-dashboard-room-overview #staffDashboardRoomSummary {
 grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -11127,7 +11102,6 @@ Streamline operations, delight customers, and grow your business with confidence
         <header class="staff-dashboard-home-header staff-reference-overview-header" aria-labelledby="staffDashboardOverviewHeading">
           <div class="staff-reference-overview-copy">
             <h3 id="staffDashboardOverviewHeading" class="staff-panel-title">Dashboard overview</h3>
-            <p class="staff-dashboard-home-copy">A compact view of orders, payments, kitchen activity, reports and guest operations.</p>
             <p id="staffDashboardLastUpdated" class="staff-section-refresh-time" aria-live="polite">Not refreshed yet</p>
           </div>
           <div class="staff-dashboard-home-refresh staff-reference-overview-actions">
@@ -11215,59 +11189,43 @@ Streamline operations, delight customers, and grow your business with confidence
       </section>
 
 
-      <section id="staffReportsPanel" class="staff-view-panel" data-staff-view-panel="reports" aria-label="Business reports" hidden>
+      <section id="staffReportsPanel" class="staff-view-panel desk-panel" data-staff-view-panel="reports" aria-label="Business reports" hidden>
         <div class="staff-section-head">
           <div>
-            <p class="staff-kicker">Reports</p>
-            <h3>Reports Center</h3>
-            <p class="staff-section-copy">Open Food, Room, or Combined reports according to this hotel's enabled modules. Every report stays hotel-scoped and owner-only.</p>
-          </div>
-          <div class="staff-section-meta">
-            <span class="staff-section-pill">Owner access</span>
+            <h3>Reports</h3>
             <p id="staffReportsLastUpdated" class="staff-section-refresh-time">Reports not loaded yet</p>
           </div>
+          <button class="staff-btn secondary" type="button" data-desk="day" hidden>Daily reconciliation</button>
         </div>
 
-        <div id="staffReportsCenter" class="staff-reports-center" aria-label="Available report categories">
-          <article class="staff-report-center-card" data-staff-requires-feature="food_reports">
-            <span class="staff-kicker">Food Operations</span>
-            <h4>Food Reports</h4>
-            <p>Revenue, orders, sources, items, customers, staff, payments, tables, combos, discounts, taxes, and cancellations.</p>
-            <button class="staff-btn secondary" type="button" data-staff-report-type="food">Open Food Reports</button>
-          </article>
-          <article class="staff-report-center-card" data-staff-requires-feature="room_reports">
-            <span class="staff-kicker">Room Operations</span>
-            <h4>Room Reports</h4>
-            <p>Room revenue, occupancy, bookings, arrivals, departures, room performance, guests, payments, and maintenance.</p>
-            <button class="staff-btn secondary" type="button" data-staff-report-type="rooms">Open Room Reports</button>
-          </article>
-          <article class="staff-report-center-card" data-staff-requires-feature="combined_reports">
-            <span class="staff-kicker">Combined Business</span>
-            <h4>Combined Reports</h4>
-            <p>Food and Room performance with Room Service counted once inside Food revenue.</p>
-            <button class="staff-btn secondary" type="button" data-staff-report-type="combined">Open Combined Reports</button>
-          </article>
+        <div id="staffReportsCenter" class="staff-reports-center" role="group" aria-label="Report type">
+          <button class="staff-btn secondary" type="button" data-staff-requires-feature="food_reports" data-staff-report-type="food" aria-label="Food reports" title="Orders, revenue, items and payments">Food</button>
+          <button class="staff-btn secondary" type="button" data-staff-requires-feature="room_reports" data-staff-report-type="rooms" aria-label="Room reports" title="Bookings, occupancy and room revenue">Rooms</button>
+          <button class="staff-btn secondary" type="button" data-staff-requires-feature="combined_reports" data-staff-report-type="combined" aria-label="Combined reports" title="Food and room revenue, including room service once">Combined</button>
         </div>
 
         <div class="staff-actions staff-section-toolbar">
-          <select id="staffReportsRangeInput" class="staff-select" aria-label="Report range">
-            <option value="today">Today</option>
-            <option value="yesterday">Yesterday</option>
-            <option value="week">Current Week</option>
-            <option value="month" selected>Current Month</option>
-            <option value="last_month">Last Month</option>
-            <option value="month_select">Month Wise</option>
-            <option value="custom">Custom Date Range</option>
-            <option value="all">All Time</option>
-          </select>
-          <input id="staffReportsMonthInput" class="staff-input" type="month" aria-label="Report month" hidden />
-          <input id="staffReportsFromDateInput" class="staff-input" type="date" aria-label="Report from date" hidden />
-          <input id="staffReportsToDateInput" class="staff-input" type="date" aria-label="Report to date" hidden />
-          <button id="staffReportsRefreshBtn" class="staff-btn secondary" type="button">Refresh Reports</button>
-          <button class="staff-btn secondary" type="button" data-desk="day" hidden>Daily reconciliation</button>
-          <button id="staffReportsPrintBtn" class="staff-btn" type="button" disabled>Export PDF</button>
-          <button id="staffReportsCsvBtn" class="staff-btn secondary" type="button" disabled>Export CSV</button>
-          <button id="staffReportsExcelBtn" class="staff-btn secondary" type="button" disabled>Export Excel</button>
+          <div class="desk-report-dates">
+            <select id="staffReportsRangeInput" class="staff-select" aria-label="Report range">
+              <option value="today">Today</option>
+              <option value="yesterday">Yesterday</option>
+              <option value="week">Current Week</option>
+              <option value="month" selected>Current Month</option>
+              <option value="last_month">Last Month</option>
+              <option value="month_select">Choose month</option>
+              <option value="custom">Custom dates</option>
+              <option value="all">All Time</option>
+            </select>
+            <input id="staffReportsMonthInput" class="staff-input" type="month" aria-label="Report month" hidden />
+            <input id="staffReportsFromDateInput" class="staff-input" type="date" aria-label="Report from date" hidden />
+            <input id="staffReportsToDateInput" class="staff-input" type="date" aria-label="Report to date" hidden />
+            <button id="staffReportsRefreshBtn" class="staff-btn secondary" type="button">Refresh</button>
+          </div>
+          <div class="desk-report-exports" role="group" aria-label="Export report">
+            <button id="staffReportsPrintBtn" class="staff-btn" type="button" aria-label="Export PDF" disabled>PDF</button>
+            <button id="staffReportsCsvBtn" class="staff-btn secondary" type="button" aria-label="Export CSV" disabled>CSV</button>
+            <button id="staffReportsExcelBtn" class="staff-btn secondary" type="button" aria-label="Export Excel" disabled>Excel</button>
+          </div>
         </div>
 
         <div id="staffReportsSummary" class="staff-summary-grid" hidden></div>
@@ -11277,7 +11235,7 @@ Streamline operations, delight customers, and grow your business with confidence
         </div>
       </section>
 
-      <section id="staffGatewayPanel" class="staff-view-panel staff-gateway-panel" data-staff-view-panel="gateway" data-staff-owner-only aria-label="Property payment gateway" hidden>
+      <section id="staffGatewayPanel" class="staff-view-panel staff-gateway-panel desk-panel" data-staff-view-panel="gateway" data-staff-owner-only aria-label="Property payment gateway" hidden>
         <div class="staff-section-head">
           <div>
             <p class="staff-kicker">Owner-only settings</p>
@@ -11895,18 +11853,17 @@ Streamline operations, delight customers, and grow your business with confidence
         </div>
       </section>
 
-      <section id="staffKdsPanel" class="staff-view-panel" data-staff-view-panel="kds" aria-label="Kitchen display system" hidden>
+      <section id="staffKdsPanel" class="staff-view-panel desk-panel" data-staff-view-panel="kds" aria-label="Kitchen display system" hidden>
         <div class="staff-section-head">
           <div>
-            <p class="staff-kicker">Kitchen Board</p>
-            <h3>Live Kitchen &amp; Pickup</h3>
-            <p class="staff-section-copy">Production queue for kitchen preparation and waiter pickup. Billing and table release remain separate.</p>
+            <h3>Kitchen &amp; pickup</h3>
           </div>
+          <button id="staffRefreshKdsBtn" class="staff-btn secondary" type="button" aria-label="Refresh kitchen board">Refresh</button>
           <div class="staff-section-meta">
             <span id="staffKitchenDisplayClock" class="staff-section-pill">--:--</span>
             <span id="staffKitchenDisplayFreshness" class="staff-section-pill">Waiting for snapshot</span>
             <span id="staffKdsLiveStatus" class="staff-dashboard-pill is-muted" aria-live="polite">Kitchen waiting</span>
-            <p id="staffKdsLastUpdated" class="staff-section-refresh-time">Not refreshed yet</p>
+            <p id="staffKdsLastUpdated" class="staff-section-refresh-time" hidden>Not refreshed yet</p>
           </div>
         </div>
 
@@ -11970,7 +11927,6 @@ Streamline operations, delight customers, and grow your business with confidence
           <button id="staffKdsHideServedToggle" class="staff-btn secondary" type="button" aria-pressed="false">Hide Served</button>
           <button id="staffKdsHideCancelledToggle" class="staff-btn secondary" type="button" aria-pressed="false">Hide Cancelled</button>
           <button id="staffClearKdsFiltersBtn" class="staff-btn secondary" type="button">Clear Filters</button>
-          <button id="staffRefreshKdsBtn" class="staff-btn secondary" type="button">Refresh Kitchen Board</button>
         </div>
 
         <div id="staffKdsSummary" class="staff-summary-grid" hidden></div>
@@ -11981,17 +11937,13 @@ Streamline operations, delight customers, and grow your business with confidence
         </div>
       </section>
 
-      <section id="staffSupportPanel" class="staff-view-panel" data-staff-view-panel="support" aria-label="Staff table support requests" hidden>
+      <section id="staffSupportPanel" class="staff-view-panel desk-panel desk-inbox" data-staff-view-panel="support" aria-label="Staff table support requests" hidden>
         <div class="staff-section-head">
           <div>
-            <p class="staff-kicker">Support</p>
             <h3>Guest requests</h3>
-            <p class="staff-section-copy">Acknowledge a request when you start helping. Mark it resolved when done.</p>
-          </div>
-          <div class="staff-section-meta">
-
             <p id="staffSupportLastUpdated" class="staff-section-refresh-time">Not refreshed yet</p>
           </div>
+          <button id="staffRefreshSupportBtn" class="staff-btn secondary" type="button" aria-label="Refresh guest requests">Refresh</button>
         </div>
 
         <div class="staff-actions staff-section-toolbar">
@@ -12002,13 +11954,12 @@ Streamline operations, delight customers, and grow your business with confidence
             <option value="all">All recent</option>
           </select>
           <select id="staffSupportStatusInput" class="staff-select" aria-label="Support request status">
-            <option value="all" selected>All support statuses</option>
+            <option value="all" selected>All statuses</option>
             <option value="new">New only</option>
             <option value="acknowledged">Acknowledged only</option>
             <option value="resolved">Resolved only</option>
             <option value="closed">Closed only</option>
           </select>
-          <button id="staffRefreshSupportBtn" class="staff-btn secondary" type="button">Refresh Support</button>
         </div>
 
         <div id="staffSupportSummary" class="staff-summary-grid" hidden></div>
@@ -12695,14 +12646,12 @@ Streamline operations, delight customers, and grow your business with confidence
         </dialog>
       </section>
 
-      <section id="staffReservationsPanel" class="staff-view-panel" data-staff-view-panel="reservations" aria-label="Staff reservations" hidden>
+      <section id="staffReservationsPanel" class="staff-view-panel desk-panel desk-inbox" data-staff-view-panel="reservations" aria-label="Staff reservations" hidden>
         <div class="staff-section-head">
           <div>
-            <p class="staff-kicker">Reservation Records</p>
-            <h3>Reservations</h3>
-            <p class="staff-section-copy">Use this section to see who reserved a table, their date, time, guest count, phone number, and notes.</p>
+            <h3>Table reservations</h3>
           </div>
-          <span class="staff-section-pill">Status actions</span>
+          <button id="staffRefreshReservationsBtn" class="staff-btn secondary" type="button" aria-label="Refresh table reservations">Refresh</button>
         </div>
 
         <div class="staff-actions staff-section-toolbar">
@@ -12713,14 +12662,13 @@ Streamline operations, delight customers, and grow your business with confidence
             <option value="all">All recent</option>
           </select>
           <select id="staffReservationsStatusInput" class="staff-select" aria-label="Reservation status">
-            <option value="all" selected>All reservation statuses</option>
+            <option value="all" selected>All statuses</option>
             <option value="new">New only</option>
             <option value="confirmed">Confirmed only</option>
             <option value="seated">Seated only</option>
             <option value="completed">Completed only</option>
             <option value="cancelled">Cancelled only</option>
           </select>
-          <button id="staffRefreshReservationsBtn" class="staff-btn secondary" type="button">Refresh Reservations</button>
         </div>
 
         <div id="staffReservationsSummary" class="staff-summary-grid" hidden></div>
@@ -12730,14 +12678,12 @@ Streamline operations, delight customers, and grow your business with confidence
         </div>
       </section>
 
-      <section id="staffInquiriesPanel" class="staff-view-panel" data-staff-view-panel="inquiries" aria-label="Staff inquiries" hidden>
+      <section id="staffInquiriesPanel" class="staff-view-panel desk-panel desk-inbox" data-staff-view-panel="inquiries" aria-label="Staff inquiries" hidden>
         <div class="staff-section-head">
           <div>
-            <p class="staff-kicker">Inquiry Records</p>
-            <h3>Inquiries</h3>
-            <p class="staff-section-copy">Use this section to follow event inquiries, guest requirements, phone numbers, and current inquiry status.</p>
+            <h3>Event inquiries</h3>
           </div>
-          <span class="staff-section-pill">Status actions</span>
+          <button id="staffRefreshInquiriesBtn" class="staff-btn secondary" type="button" aria-label="Refresh event inquiries">Refresh</button>
         </div>
 
         <div class="staff-actions staff-section-toolbar">
@@ -12748,13 +12694,12 @@ Streamline operations, delight customers, and grow your business with confidence
             <option value="all">All recent</option>
           </select>
           <select id="staffInquiriesStatusInput" class="staff-select" aria-label="Inquiry status">
-            <option value="all" selected>All inquiry statuses</option>
+            <option value="all" selected>All statuses</option>
             <option value="new">New only</option>
             <option value="contacted">Contacted only</option>
             <option value="converted">Converted only</option>
             <option value="closed">Closed only</option>
           </select>
-          <button id="staffRefreshInquiriesBtn" class="staff-btn secondary" type="button">Refresh Inquiries</button>
         </div>
 
         <div id="staffInquiriesSummary" class="staff-summary-grid" hidden></div>
@@ -12764,14 +12709,12 @@ Streamline operations, delight customers, and grow your business with confidence
         </div>
       </section>
 
-      <section id="staffContactsPanel" class="staff-view-panel" data-staff-view-panel="contacts" aria-label="Staff contact messages" hidden>
+      <section id="staffContactsPanel" class="staff-view-panel desk-panel desk-inbox" data-staff-view-panel="contacts" aria-label="Staff contact messages" hidden>
         <div class="staff-section-head">
           <div>
-            <p class="staff-kicker">Contact Messages</p>
-            <h3>Website contact form</h3>
-            <p class="staff-section-copy">Use this section to follow general website contact messages for this hotel only.</p>
+            <h3>Contact messages</h3>
           </div>
-          <span class="staff-section-pill">Status actions</span>
+          <button id="staffRefreshContactsBtn" class="staff-btn secondary" type="button" aria-label="Refresh contact messages">Refresh</button>
         </div>
 
         <div class="staff-actions staff-section-toolbar">
@@ -12782,14 +12725,13 @@ Streamline operations, delight customers, and grow your business with confidence
             <option value="all">All recent</option>
           </select>
           <select id="staffContactsStatusInput" class="staff-select" aria-label="Contact message status">
-            <option value="all" selected>All contact statuses</option>
+            <option value="all" selected>All statuses</option>
             <option value="new">New only</option>
             <option value="contacted">Contacted only</option>
             <option value="resolved">Resolved only</option>
             <option value="closed">Closed only</option>
             <option value="archived">Archived only</option>
           </select>
-          <button id="staffRefreshContactsBtn" class="staff-btn secondary" type="button">Refresh Contacts</button>
         </div>
 
         <div id="staffContactsSummary" class="staff-summary-grid" hidden></div>
@@ -12799,14 +12741,12 @@ Streamline operations, delight customers, and grow your business with confidence
         </div>
       </section>
 
-      <section id="staffTestimonialsPanel" class="staff-view-panel" data-staff-view-panel="testimonials" aria-label="Staff testimonials" hidden>
+      <section id="staffTestimonialsPanel" class="staff-view-panel desk-panel desk-inbox" data-staff-view-panel="testimonials" aria-label="Staff testimonials" hidden>
         <div class="staff-section-head">
           <div>
-            <p class="staff-kicker">Guest Reviews</p>
-            <h3>Testimonials</h3>
-            <p class="staff-section-copy">Use this section to approve or pause public testimonials for this hotel only.</p>
+            <h3>Guest reviews</h3>
           </div>
-          <span class="staff-section-pill">Approval actions</span>
+          <button id="staffRefreshTestimonialsBtn" class="staff-btn secondary" type="button" aria-label="Refresh guest reviews">Refresh</button>
         </div>
 
         <div class="staff-actions staff-section-toolbar">
@@ -12817,11 +12757,10 @@ Streamline operations, delight customers, and grow your business with confidence
             <option value="all">All recent</option>
           </select>
           <select id="staffTestimonialsApprovalInput" class="staff-select" aria-label="Testimonial approval filter">
-            <option value="all" selected>All testimonials</option>
+            <option value="all" selected>All reviews</option>
             <option value="pending">Pending approval</option>
             <option value="approved">Approved only</option>
           </select>
-          <button id="staffRefreshTestimonialsBtn" class="staff-btn secondary" type="button">Refresh Testimonials</button>
         </div>
 
         <div id="staffTestimonialsSummary" class="staff-summary-grid" hidden></div>

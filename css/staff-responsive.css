@@ -623,3 +623,462 @@
   #staffTableOrderPanel .desk-adjust input { grid-column:1/-1; }
   #staffTableOrderPanel .desk-line { flex-wrap:wrap; }
 }
+
+
+/* These work areas share the same panel width, with and without the sidebar. */
+.staff-dashboard-main > .desk-panel {
+  container: desk / inline-size;
+  align-content: start;
+  min-width: 0;
+  gap: 14px;
+  --desk-line: #e7d9cd;
+  --desk-ink: #342419;
+  --desk-active: #89452e;
+  --desk-card: #fffdfa;
+}
+.desk-panel > .staff-section-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.desk-panel > .staff-section-head::before,
+.desk-panel > .staff-empty:not(.is-loading)::before { display: none; }
+.desk-panel > .staff-section-head h3 {
+  margin: 0;
+  font-size: clamp(20px, 2.1vw, 28px);
+  line-height: 1.2;
+  letter-spacing: -.03em;
+}
+.desk-panel > .staff-section-head .staff-section-refresh-time {
+  margin: 4px 0 0;
+  text-align: left;
+  font-size: 11px;
+}
+.desk-panel > .staff-section-toolbar {
+  min-width: 0;
+  padding: 10px;
+  gap: 8px;
+  align-items: center;
+  background: var(--desk-card);
+  border: 1px solid var(--desk-line);
+  border-radius: 15px;
+  box-shadow: 0 3px 10px rgb(60 41 20 / 4%);
+}
+.desk-panel :is(.staff-section-head,.staff-section-toolbar,.staff-record-status-actions,.staff-gateway-form,.staff-gateway-rollout) :is(.staff-btn,.staff-input,.staff-select),
+#staffSupportPanel .staff-btn {
+  font-size: 14px;
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 9px 12px;
+  border-radius: 11px;
+  line-height: 1.3;
+  box-sizing: border-box;
+}
+.desk-panel :is(.staff-section-head,.staff-section-toolbar,.staff-record-status-actions) .staff-btn.secondary:not(.is-active,[aria-pressed=true]),
+.desk-panel :is(.staff-input,.staff-select) {
+  box-shadow: 0 1px 2px rgb(66 44 19 / 5%);
+  background: white;
+  border-color: var(--desk-line);
+}
+.desk-panel .staff-section-head .staff-btn { width: auto; }
+.desk-panel > .staff-empty:not(.is-loading) {
+  min-height: 0;
+  padding: 16px;
+  gap: 8px;
+  font-size: 14px;
+  box-shadow: none;
+}
+/* Use the browser arrow. The previous select background masked the affordance. */
+.staff-dashboard-main select.staff-select {
+  appearance: auto;
+  background-image: none;
+  background-color: white;
+  padding-inline-end: 5px;
+}
+.desk-panel :is(.staff-btn,.staff-input,.staff-select):focus-visible {
+  outline: 2px solid var(--desk-active);
+  outline-offset: 2px;
+}
+.desk-panel > .staff-summary-grid:not([hidden]) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.desk-panel > .staff-summary-grid .staff-summary-card {
+  align-content: start;
+  gap: 5px;
+  min-height: 0;
+  min-width: 0;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--desk-card);
+  box-shadow: 0 3px 10px rgb(60 41 20 / 4%);
+}
+.desk-panel > .staff-summary-grid .staff-summary-card::after { display: none; }
+.desk-panel > .staff-summary-grid :is(.staff-summary-label,.staff-summary-value,.staff-summary-note) {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.desk-panel > .staff-summary-grid .staff-summary-label {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #685245;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.desk-panel > .staff-summary-grid .staff-summary-value { font-size: clamp(20px, 2cqi, 26px); line-height: 1.2; }
+.desk-panel > .staff-summary-grid .staff-summary-note { font-size: 12px; line-height: 1.4; }
+@container desk (max-width: 719px) {
+  .desk-panel > .staff-summary-grid:not([hidden]) { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .desk-panel > .staff-summary-grid .staff-summary-card { padding: 11px; }
+}
+
+/* Guest requests, reservations, inquiries, contacts and reviews. */
+.desk-inbox .staff-section-toolbar { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.desk-inbox > .staff-section-head > div { min-width: 0; }
+.desk-inbox > .staff-section-toolbar select { width: 100%; }
+.desk-inbox .staff-summary-card:not(:last-child) .staff-summary-note { display: none; }
+.desk-inbox #staffSupportSummary .staff-summary-card:last-child .staff-summary-value { font-size: 16px; }
+.desk-inbox .staff-section-stage.staff-orders-list {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  gap: 12px;
+  box-shadow: none;
+}
+.desk-inbox .staff-order-card {
+  min-width: 0;
+  padding: 16px;
+  gap: 10px;
+  align-content: start;
+  border-radius: 15px;
+  background: var(--desk-card);
+  box-shadow: 0 3px 10px rgb(60 41 20 / 4%);
+}
+.desk-inbox .staff-order-card .staff-order-topline { display: flex; justify-content: space-between; flex-flow: row wrap; align-items: center; gap: 6px 10px; }
+.desk-inbox .staff-order-title { font-size: 17px; }
+.desk-inbox :is(.staff-order-badges,.staff-order-meta) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: start;
+  gap: 6px;
+}
+.desk-inbox .staff-order-meta span { padding: 4px 6px; font-size: 13px; max-width: 100%; }
+.desk-inbox .staff-order-badges .staff-badge { padding: 6px 9px; font-size: 12px; overflow-wrap: anywhere; max-width: 100%; }
+.desk-inbox .staff-order-actions { flex-wrap: wrap; }
+.desk-inbox .staff-order-meta span { min-width: 0; overflow-wrap: anywhere; }
+.desk-inbox .staff-order-note { margin: 0; line-height: 1.45; font-size: 14px; }
+.desk-inbox .staff-record-status-actions { margin: 0; padding-top: 10px; gap: 8px; }
+.desk-inbox .staff-record-status-actions .staff-select { width: auto; flex: 0 1 190px; }
+@container desk (min-width: 740px) {
+  .desk-inbox .staff-section-toolbar { grid-template-columns: 1fr 1fr; }
+  .desk-inbox .staff-section-stage.staff-orders-list {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 410px), 1fr));
+    align-items: start;
+  }
+}
+@container desk (max-width: 560px) {
+  .desk-inbox > .staff-section-head h3 { font-size: clamp(17px, 5.6cqi, 21px); }
+  .desk-inbox > .staff-section-toolbar { padding: 0; border: 0; box-shadow: none; background: transparent; }
+  .desk-inbox .staff-order-card { gap: 9px; padding: 12px; }
+  .desk-inbox .staff-order-topline .staff-order-time { width: auto; font-size: 11px; padding: 4px 7px; }
+  .desk-inbox .staff-record-status-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .desk-inbox .staff-record-status-actions .staff-select { width: 100%; }
+  .desk-inbox .staff-record-status-actions .staff-btn { width: auto; }
+  .desk-inbox .staff-record-status-actions .staff-status-control-label { display: none; }
+}
+@container desk (max-width: 360px) {
+  .desk-inbox :is(.staff-record-status-actions,.staff-section-toolbar) :is(.staff-btn,.staff-select) { font-size: 13px; padding-inline: 6px; }
+}
+
+/* Report type, date range and exports stay accessible above the figures. */
+#staffReportsCenter {
+  display: flex;
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px;
+  gap: 4px;
+  border-radius: 14px;
+  border: 1px solid #e9d9ca;
+  background: #f5ebdf;
+}
+#staffReportsCenter .staff-btn {
+  flex: 1 1 auto;
+  min-height: 42px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  background: transparent;
+  box-shadow: none;
+  color: #70533d;
+}
+#staffReportsCenter .staff-btn:hover { background: #fffaf5; }
+#staffReportsCenter .staff-btn[aria-pressed=true] { color: white; background: var(--desk-active); }
+#staffReportsPanel .staff-section-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+}
+.desk-report-dates, .desk-report-exports {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+#staffReportsPanel .staff-section-toolbar :is(.staff-btn,.staff-input,.staff-select) { width: auto; }
+@container desk (min-width: 621px) {
+  #staffReportsPanel .desk-report-dates { flex-wrap: nowrap; flex: 1 1 auto; }
+  #staffReportsPanel .desk-report-dates > :is(input,select) { max-width: 210px; }
+  #staffReportsPanel .desk-report-exports { flex: 0 0 auto; }
+  #staffReportsPanel .desk-report-exports .staff-btn { min-width: 74px; }
+}
+#staffReportsPanel .desk-report-exports .staff-btn { flex: 1; }
+#staffReportsPanel .staff-section-toolbar > .desk-report-dates > :is(input, select) { flex: 1 1 150px; }
+#staffReportsPanel .staff-section-toolbar > .desk-report-dates > select { flex-basis: 180px; }
+#staffReportsPanel .staff-section-toolbar > .desk-report-dates > [hidden] { display: none; }
+#staffReportsPanel :is(#staffReportsRecommendations,#staffReportsContent):not(.staff-empty,[hidden]) {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr);
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+#staffReportsPanel :is(#staffReportsContent,#staffReportsRecommendations) .staff-summary-card {
+  grid-template-columns: minmax(0,1fr);
+  align-content: start;
+  gap: 8px;
+  min-height: 0;
+  min-width: 0;
+  padding: 14px;
+  background: var(--desk-card);
+  border-radius: 14px;
+  box-shadow: none;
+}
+#staffReportsPanel :is(#staffReportsContent,#staffReportsRecommendations) .staff-summary-label {
+  color: var(--desk-ink);
+  text-transform: none;
+  font-size: 15px;
+  letter-spacing: 0;
+  border: 0;
+  background: none;
+  margin: 0;
+  padding: 0;
+}
+#staffReportsPanel :is(#staffReportsContent,#staffReportsRecommendations) :is(.staff-empty-copy,.staff-item-sales-list,.staff-item-sales-copy) {
+  margin: 0;
+  font-size: 14px;
+}
+#staffReportsContent table { font-size: 14px; }
+#staffReportsContent tr { overflow-wrap: anywhere; }
+#staffReportsPanel .staff-summary-value { font-size: clamp(17px, 2.1cqi, 25px); }
+@container desk (max-width: 800px) {
+  #staffReportsPanel .staff-section-toolbar > div { width: 100%; }
+  #staffReportsCenter { width: 100%; }
+  #staffReportsCenter .staff-btn { width: auto; padding-inline: 8px; }
+}
+@container desk (max-width: 620px) {
+  #staffReportsPanel .desk-report-dates { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  #staffReportsPanel .desk-report-dates:has(input:not([hidden])) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #staffReportsPanel .desk-report-dates:has(input:not([hidden])) :is(#staffReportsRangeInput,#staffReportsRefreshBtn,#staffReportsMonthInput) { grid-column: 1 / -1; }
+  #staffReportsPanel .staff-section-toolbar > .desk-report-dates > .staff-input { width: 100%; padding-inline: 5px; }
+}
+@container desk (max-width: 450px) {
+  #staffReportsPanel .staff-summary-card { padding: 10px; }
+  #staffReportsPanel .staff-summary-value { font-size: clamp(15px,4.55cqi,19px); }
+  #staffReportsPanel .staff-section-head .staff-btn { font-size: 13px; padding-inline: 9px; }
+  #staffReportsCenter .staff-btn { padding-inline: 4px; font-size: 13px; }
+}
+
+/* Keep filter buttons distinct from the larger kitchen ticket actions. */
+#staffKdsPanel > .staff-section-head .staff-section-meta {
+  display: flex;
+  flex-flow: row wrap;
+  gap: 6px;
+  align-items: center;
+  width: auto;
+}
+#staffKdsPanel .staff-section-meta :is(.staff-section-pill,.staff-dashboard-pill) {
+  font-size: 12px;
+  padding: 6px 9px;
+  width: auto;
+  min-height: 28px;
+  letter-spacing: 0;
+  text-transform: none;
+  box-shadow: none;
+}
+#staffKdsPanel > .staff-section-toolbar { grid-template-columns: repeat(auto-fit,minmax(min(100%,153px),1fr)); }
+#staffKdsPanel > .staff-section-toolbar :is(.staff-btn,.staff-select) {
+  width: 100%;
+  font-size: 13px;
+  padding-inline: 7px;
+}
+#staffKdsPanel > .staff-section-toolbar .staff-btn[aria-pressed=true] {
+  background: var(--desk-active);
+  border-color: var(--desk-active);
+  box-shadow: none;
+  color: white;
+}
+#staffKdsSummary .staff-summary-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  min-height: 48px;
+}
+#staffKdsSummary .staff-summary-card[aria-pressed=true] { background: #ffefe1; border-color: var(--desk-active); }
+#staffKdsSummary .staff-summary-note { display: none; }
+#staffKdsFilterStatus { padding: 0; margin: 0; border: 0; background: none; font-size: 12px; line-height: 1.45; }
+#staffKdsContent.staff-section-stage:not(.staff-empty) { padding: 0; background: none; border: 0; box-shadow: none; }
+#staffKdsPanel .staff-kds-column { padding: 10px; border-radius: 15px; gap: 8px; }
+#staffKdsPanel .staff-kds-column-head { gap: 8px; align-items: center; }
+#staffKdsPanel .staff-kds-column-head > div:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 9px; }
+#staffKdsPanel .staff-kds-column-title { margin: 0; font-size: 16px; }
+#staffKdsPanel .staff-kds-column-subtitle { flex-basis: 100%; margin: 0; }
+#staffKdsPanel .staff-section-head > div:first-child { margin-right: auto; }
+#staffKdsPanel .staff-section-head > .staff-btn { order: 1; }
+#staffKdsPanel .staff-kds-card {
+  padding: 12px;
+  gap: 8px;
+  min-width: 0;
+  align-content: start;
+}
+#staffKdsPanel .staff-kds-primary-identity { padding: 10px 12px; border-radius: 11px; flex-wrap: wrap; }
+#staffKdsPanel .staff-kds-primary-identity strong { font-size: clamp(22px, 2cqi, 30px); }
+#staffKdsPanel .staff-kds-card .staff-order-topline,
+#staffKdsPanel .staff-kds-card .staff-order-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+#staffKdsPanel .staff-kds-card .staff-order-badges { justify-content: flex-start; }
+#staffKdsPanel .staff-kds-card .staff-order-time { padding: 5px 7px; }
+#staffKdsPanel .staff-kds-card .staff-order-items { margin-block: 0; }
+#staffKdsPanel .staff-kds-card .staff-kds-actions { padding-top: 4px; gap: 8px; }
+#staffKdsPanel .staff-kds-column .staff-empty { padding: 12px; min-height: 0; font-size: 14px; box-shadow: none; }
+#staffKdsPanel .staff-kds-column .staff-empty::before { display: none; }
+#staffKdsPanel .staff-kds-card .staff-kds-elapsed-label { display: none; }
+#staffKdsPanel .staff-kds-card:has(.staff-kds-elapsed-label.is-warning) .staff-kds-primary-identity span { color: #ffd695; }
+#staffKdsPanel .staff-kds-card:has(.staff-kds-elapsed-label.is-danger) .staff-kds-primary-identity span { color: #ffb7b4; }
+@container desk (min-width: 990px) {
+  #staffKdsPanel > .staff-section-toolbar:has(#staffKdsPrepFocusBtn:not([hidden])) {
+    grid-template-columns: repeat(6, minmax(0,1fr));
+  }
+}
+@container desk (max-width: 650px) {
+  #staffKdsPanel > .staff-section-head .staff-section-meta { flex-basis: 100%; order: 2; }
+}
+@container desk (max-width: 540px) {
+  #staffKdsPanel > .staff-section-toolbar { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; padding: 0; border: 0; background: none; box-shadow: none; }
+  #staffKdsPanel > .staff-section-toolbar :is(.staff-btn,.staff-select) { font-size: 12px; padding-inline: 5px; }
+  #staffKdsPanel > .staff-section-toolbar:has(#staffKdsPrepFocusBtn[hidden]) #staffClearKdsFiltersBtn { grid-column: 1/-1; }
+  #staffKdsPanel .staff-section-meta :is(.staff-section-pill,.staff-dashboard-pill) { font-size: 11px; padding-inline: 6px; }
+  #staffKdsSummary .staff-summary-card { padding: 8px 10px; }
+}
+
+/* Gateway details can include long identifiers and optional actions. */
+#staffGatewayPanel > .staff-section-head > div { flex: 1 1 340px; }
+#staffGatewayPanel .staff-section-head p { margin: 4px 0; }
+#staffGatewayPanel :is(.staff-gateway-notice,.staff-gateway-rollout,.staff-gateway-form) { padding: 14px; }
+#staffGatewayPanel :is(h4,p) { margin-block: 0; }
+#staffGatewayPanel :is(.staff-gateway-form,.staff-gateway-rollout,#staffGatewayLiveSetup:not([hidden])) {
+  display: grid;
+  align-content: start;
+  align-items: start;
+  gap: 10px;
+  min-width: 0;
+}
+#staffGatewayPanel :is(.staff-gateway-rollout,.staff-gateway-form) > div > h4 { margin-block: 5px; }
+#staffGatewayPanel :is(p,.staff-hint) { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+#staffGatewayPanel .staff-gateway-status-grid { gap: 8px; }
+#staffGatewayPanel > .staff-gateway-status-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+#staffGatewayPanel > .staff-gateway-status-grid .is-wide { grid-column: 1 / -1; }
+#staffGatewayPanel .staff-gateway-status-grid article { padding: 12px; gap: 4px; align-content: start; }
+#staffGatewayPanel .staff-gateway-status-grid span { text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
+#staffGatewayPanel .staff-gateway-status-grid strong { font-size: 14px; }
+#staffGatewayPanel .staff-actions { flex-wrap: wrap; gap: 8px; }
+#staffGatewayPanel .staff-actions:not(:has(button:not([hidden]))),
+#staffGatewayPanel :is(.staff-gateway-status-grid,p):empty { display: none; }
+#staffGatewayPanel .staff-btn { max-width: 100%; white-space: normal; }
+#staffGatewayPanel #staffGatewaySavedTestBtn { justify-self: start; }
+@container desk (min-width: 600px) {
+  #staffGatewayPanel > .staff-gateway-status-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  #staffGatewayCredentialsForm { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  #staffGatewayCredentialsForm > :not(.staff-field) { grid-column: 1 / -1; }
+  #staffGatewayCredentialsForm > .staff-field { min-width: 0; align-self: end; }
+}
+
+#staffHomePanel #staffDashboardSummary .staff-dashboard-kpi-card:not(.is-skeleton) {
+  min-height: 0;
+  grid-template-rows: auto auto auto;
+  align-content: start;
+}
+#staffHomePanel #staffDashboardSummary .staff-dashboard-kpi-card .staff-summary-note { align-self: start; }
+#staffTakeOrderReviewCard .staff-actions { align-items: center; }
+#staffTableOrderPanel #staffTableOrderSubmitBtn { min-height: 46px; padding-block: 9px; }
+
+#staffRoomAdvancePolicyPanel .staff-room-advance-grid { align-items: end; }
+#staffTableOrderPanel .staff-table-order-mobile-bar-button { padding-block: 8px; min-height: 50px; border-radius: 14px; }
+@media screen and (max-width: 520px) {
+  .food-bill-format-dialog .food-bill-format-section summary { padding: 10px 12px; line-height: 1.3; }
+}
+
+/* Preserve the full count labels and timestamps on smaller displays. */
+@media (max-width: 380px) {
+  #staffOrdersPanel .staff-orders-source-grid:not(.is-compact) .staff-orders-source-card-metrics {
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+    gap: 5px;
+  }
+  #staffOrdersPanel .staff-orders-source-grid:not(.is-compact) .staff-orders-source-card-metric {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  #staffOrdersPanel .staff-orders-source-card-metric.is-latest { grid-column: 1 / -1; }
+  #staffOrdersPanel .staff-orders-source-card-metric.is-latest strong { font-size: 11px; }
+}
+@container staff-rooms (max-width: 480px) {
+  #staffRoomsPanel .staff-room-booking-pager {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr) auto;
+    gap: 6px;
+    font-size: 12px;
+    line-height: 1.4;
+    text-align: center;
+  }
+  #staffRoomsPanel .staff-room-booking-pager .staff-btn { width: auto; min-width: 0; padding-inline: 9px; }
+}
