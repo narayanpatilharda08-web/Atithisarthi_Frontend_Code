@@ -462,6 +462,38 @@ function queueStaffOrderSync() {
   }, shouldStaffSynchronizeKds() && !isStaffActionInProgress() ? 0 : 100);
 }
 
+let staffSupportTimer = null;
+let staffSupportRead = null;
+let staffSupportPending = false;
+
+function syncStaffSupport(fromEvent = false) {
+  if (!getStaffToken() || isStaffKdsDisplayMode() || !canStaffAccessView("support")) return;
+  if (!fromEvent && (document.hidden || staffAutoRefreshTimer ||
+      !["dashboard", "support"].includes(STAFF_STATE.activeView))) return;
+  // A shared GET already in progress can predate the committed request.
+  if (staffSupportRead || isStaffActionInProgress()) {
+    if (fromEvent) staffSupportPending = true;
+    return;
+  }
+  staffSupportPending = false;
+  void loadStaffSupportRequests({ silent: true }).catch(() => {
+    setStaffLiveRefreshStatus("Support refresh retrying", "warning");
+  });
+}
+
+function startStaffSupportWatch() {
+  if (staffSupportTimer || isStaffKdsDisplayMode() || !canStaffAccessView("support")) return;
+  // Live messages are hints. Catch missed events and status changes by other staff.
+  staffSupportTimer = window.setInterval(() => syncStaffSupport(staffSupportPending), STAFF_AUTO_REFRESH_INTERVAL_MS);
+}
+
+function stopStaffSupportWatch() {
+  window.clearInterval(staffSupportTimer);
+  staffSupportTimer = null;
+  staffSupportRead = null;
+  staffSupportPending = false;
+}
+
 function scheduleStaffRealtimeReconciliation(cardKey = "") {
   if (cardKey) staffRealtimePendingCards.add(cardKey);
   if (staffRealtimeRefreshTimer) return;
@@ -473,6 +505,7 @@ function scheduleStaffRealtimeReconciliation(cardKey = "") {
       queueStaffOrderSync();
     }
     void loadStaffNotificationSummary({ silent: true });
+    if (pendingCards.has("support")) syncStaffSupport(true);
     if (pendingCards.has("website-room-bookings") && STAFF_STATE.activeView === "rooms") {
       await loadStaffRooms({ silent: true });
     }
@@ -494,6 +527,7 @@ function startStaffRealtimeUpdates() {
 }
 
 function stopStaffRealtimeUpdates() {
+  stopStaffSupportWatch();
   if (orderSyncTimer) window.clearTimeout(orderSyncTimer);
   orderSyncTimer = null;
   orderSyncPending = false;
@@ -13368,8 +13402,10 @@ function openStaffView(view = "dashboard") {
     void ensureStaffRoomServiceMenuLoaded();
   }
 
-  if (nextView === "support" && !STAFF_STATE.supportRequestsLoaded) {
-    void loadStaffSupportRequests();
+  if (nextView === "support" && !staffSupportRead) {
+    void loadStaffSupportRequests({ silent: STAFF_STATE.supportRequestsLoaded }).catch(() => {
+      setStaffLiveRefreshStatus("Support refresh retrying", "warning");
+    });
   }
 
   if (nextView === "table-order") {
@@ -15130,8 +15166,12 @@ async function loadStaffContacts({ silent = false } = {}) {
 
 async function loadStaffSupportRequests({ silent = false } = {}) {
   if (!canStaffAccessView("support")) return;
+  if (silent && staffSupportRead) return;
   const range = $("#staffSupportRangeInput")?.value || "recent";
-  const previousSupportRequests = STAFF_STATE.supportRequests;
+  const session = STAFF_STATE.staffUser;
+  const read = {};
+  staffSupportRead = read;
+  const current = () => staffSupportRead === read && STAFF_STATE.staffUser === session;
 
   try {
     if (!silent) {
@@ -15143,23 +15183,53 @@ async function loadStaffSupportRequests({ silent = false } = {}) {
 
     const params = new URLSearchParams({ range });
     const result = await staffFetchJson(`${STAFF_API_BASE}/support-requests?${params.toString()}`);
+    if (!current()) return;
+    const previousSupportRequests = STAFF_STATE.supportRequests;
     const nextSupportRequests = Array.isArray(result.supportRequests)
       ? result.supportRequests
       : [];
 
-    handleStaffFreshRecords(
-      "support",
-      silent ? getNewStaffRecords(previousSupportRequests, nextSupportRequests) : []
-    );
+    if (silent && STAFF_STATE.supportRequestsLoaded) {
+      if (JSON.stringify(previousSupportRequests) === JSON.stringify(nextSupportRequests)) {
+        setStaffSectionLastUpdated("#staffSupportLastUpdated", getStaffLastUpdatedLabel());
+        return;
+      }
+      // An initially empty, already loaded inbox must alert on its first request.
+      const fresh = previousSupportRequests.length
+        ? getNewStaffRecords(previousSupportRequests, nextSupportRequests)
+        : nextSupportRequests;
+      const notify = ["support", "dashboard"].includes(STAFF_STATE.activeView);
+      if (notify && !staffAutoRefreshInFlight) staffAutoRefreshSoundPlayed = false;
+      handleStaffFreshRecords("support", fresh.filter(row => row.status === "new"), {
+        playSound: notify, showBrowserAlert: notify
+      });
+    }
 
+    // Preserve an operator's unsaved status choice only if still current.
+    const choices = new Map();
+    if (silent) {
+      for (const el of document.querySelectorAll("#staffSupportContent [data-staff-record-status-select]")) {
+        if (hasStaffRecordStatusChanged(el)) choices.set(el.dataset.recordId, [el.dataset.currentStatus, el.value]);
+      }
+    }
     STAFF_STATE.supportRequests = nextSupportRequests;
     STAFF_STATE.supportRequestsLoaded = true;
     updateStaffViewTabCounts();
     renderStaffDashboardSupportSummary(STAFF_STATE.supportRequests);
     renderCurrentStaffSupportRequests();
+    if (choices.size) {
+      for (const el of document.querySelectorAll("#staffSupportContent [data-staff-record-status-select]")) {
+        const saved = choices.get(el.dataset.recordId);
+        if (saved && saved[0] === el.dataset.currentStatus) {
+          el.value = saved[1];
+          updateStaffRecordStatusButtonState(el);
+        }
+      }
+    }
     setStaffSectionLastUpdated("#staffDashboardLastUpdated", getStaffLastUpdatedLabel());
     setStaffSectionLastUpdated("#staffSupportLastUpdated", getStaffLastUpdatedLabel());
   } catch (error) {
+    if (!current()) return;
     console.error("Staff support requests load failed:", error);
 
     if (!silent) {
@@ -15172,6 +15242,11 @@ async function loadStaffSupportRequests({ silent = false } = {}) {
       );
     } else {
       throw error;
+    }
+  } finally {
+    if (current()) {
+      staffSupportRead = null;
+      if (staffSupportPending) syncStaffSupport(true);
     }
   }
 }
@@ -15646,6 +15721,7 @@ async function handleStaffRecordStatusAction(button) {
     updateStaffRecordStatusButtonState(select);
   } finally {
     setStaffActionBusyState(button, false);
+    if (staffSupportPending) syncStaffSupport(true);
   }
 }
 
@@ -17635,6 +17711,7 @@ window.addEventListener("staff:realtime-state", (event) => {
   if (!getStaffToken()) return;
   if (status === "connected") {
     if (staffAutoRefreshTimer) stopStaffAutoRefresh();
+    startStaffSupportWatch();
     setStaffLiveRefreshStatus("Live updates connected", "live");
     // A fresh snapshot closes the gap between the initial reads and stream open.
     // refreshStaffOperationalData already includes the notification summary.
