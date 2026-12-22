@@ -1,16 +1,10 @@
-.professional-room-columns,
-.professional-config-grid {
+.professional-room-columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
   margin-top: 1rem;
 }
 
-.professional-config-grid {
-  grid-template-columns: repeat(4, minmax(220px, 1fr));
-}
-
-.professional-config-card,
 .professional-room-card,
 .professional-room-list > article,
 .professional-room-list > section {
@@ -55,19 +49,13 @@
 .staff-room-floor-head span { color: var(--staff-muted); font-size: 0.85rem; }
 .staff-room-floor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 0.75rem; }
 
-@media (max-width: 1100px) {
-  .professional-config-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
 @media (max-width: 720px) {
-  .professional-room-columns,
-  .professional-config-grid { grid-template-columns: 1fr; }
+  .professional-room-columns { grid-template-columns: 1fr; }
   .staff-room-floor-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .professional-room-list-row { align-items: flex-start; flex-direction: column; }
 }
 
 @media (max-width: 390px) {
-  .professional-config-card,
   .professional-room-card,
   .professional-room-list > article,
   .professional-room-list > section { border-radius: 14px; padding: 0.8rem; }
@@ -672,8 +660,121 @@
   #staffRoomsPanel .staff-room-availability-toolbar, #staffRoomBookingForm .room-stay .room-form-grid, #staffRoomsPanel .room-filter-fields { grid-template-columns: minmax(0,1fr); }
 }
 
-#staffRoomsPanel .professional-config-tabs,
-#staffRoomsPanel .professional-config-grid { margin: 0; }
+/* Size room setup to its panel. Keep the shorter forms independent of the
+   inventory form and let labels wrap without stretching the controls. */
+#staffRoomsPanel .professional-config-tabs {
+  margin: 0;
+  gap: 4px;
+  padding: 4px;
+  background: #f5ebdf;
+}
+#staffRoomsPanel .professional-config-tabs button { padding: 8px 14px; }
+#staffRoomsPanel .professional-config-tabs .is-active {
+  background: var(--room-navy);
+  color: white;
+}
+#staffRoomConfigurationView .professional-config-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+#staffRoomConfigurationView .professional-config-card,
+#staffRoomConfigurationContent > section {
+  min-width: 0;
+  margin: 0;
+  padding: clamp(14px, 1.5cqi, 20px);
+  background: var(--room-surface);
+  border: 1px solid var(--room-line);
+  border-radius: 16px;
+  box-shadow: var(--room-shadow);
+}
+#staffRoomConfigurationView .professional-config-card {
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  align-items: end;
+  gap: 12px;
+}
+#staffRoomConfigurationView .professional-config-card > :is(h5, p, .room-config-title, .room-wide),
+#staffRoomConfigurationView .room-setup > button,
+#staffRoomConfigurationView [data-room-config-section="tax"] > button {
+  grid-column: 1 / -1;
+}
+#staffRoomConfigurationView :is(.room-config-title, .professional-config-card h5) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.4;
+}
+#staffRoomConfigurationView .room-config-title { justify-content: space-between; flex-wrap: wrap; }
+#staffRoomConfigurationView .room-symbol { color: var(--room-accent); }
+#staffRoomConfigurationView .professional-config-card > .staff-btn {
+  min-height: 44px;
+  padding-inline: 12px;
+  width: 100%;
+  font-weight: 700;
+}
+#staffRoomConfigurationView .room-setup > .staff-btn {
+  color: var(--room-navy);
+  background: #fcf3ec;
+  border: 1px solid #ecd3c2;
+  box-shadow: none;
+}
+#staffRoomConfigurationView .room-setup > .staff-btn:is(:hover, :focus-visible) {
+  border-color: var(--room-accent);
+  background: #fae6d8;
+}
+#staffRoomConfigurationView .professional-config-card > p { margin: 0; }
+#staffRoomConfigurationView .staff-field :is(.staff-input, .staff-select) {
+  background: white;
+  border-color: var(--room-line);
+}
+#staffRoomConfigurationView .staff-field .staff-select {
+  appearance: auto;
+  padding-inline-end: 6px;
+}
+#staffRoomConfigurationView .staff-field :is(.staff-input, .staff-select):focus {
+  border-color: var(--room-accent);
+  box-shadow: 0 0 0 3px rgb(168 79 52 / 12%);
+}
+#staffRoomConfigurationContent { align-items: start; }
+
+@container staff-rooms (max-width: 480px) {
+  #staffRoomsPanel .professional-config-tabs button { flex: 1 0 auto; font-size: 13px; padding-inline: 6px; }
+}
+@container staff-rooms (min-width: 330px) {
+  #staffRoomConfigurationView #staffRoomAmenityForm { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); }
+}
+@container staff-rooms (min-width: 350px) and (max-width: 579px) {
+  #staffRoomConfigurationView :is(#staffFloorForm, #staffRoomTypeManagerForm) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container staff-rooms (min-width: 580px) {
+  #staffRoomConfigurationView .professional-config-grid,
+  #staffRoomConfigurationView .professional-config-card { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #staffRoomConfigurationView :is(#staffFloorForm, #staffRoomTypeManagerForm) {
+    grid-column: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #staffRoomConfigurationView #staffRoomInventoryForm { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container staff-rooms (min-width: 840px) {
+  #staffRoomConfigurationView .professional-config-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  #staffRoomConfigurationView :is(#staffFloorForm, #staffRoomTypeManagerForm, #staffRoomAmenityForm) { grid-column: span 2; }
+  #staffRoomConfigurationView #staffRatePlanForm { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #staffRoomConfigurationView:has([data-room-config-view="masters"].is-active) #staffRoomConfigurationContent {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container staff-rooms (min-width: 980px) {
+  #staffRoomConfigurationView #staffRoomInventoryForm {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.25fr) repeat(2, minmax(0, 1fr)) auto;
+  }
+  #staffRoomConfigurationView [data-room-config-section="tax"] { grid-column: span 3; }
+}
+
 #staffRoomsPanel .staff-room-booking-detail-section { scroll-margin-top: 94px; }
 #staffRoomsPanel .staff-room-booking-detail-head {
   align-items: center;

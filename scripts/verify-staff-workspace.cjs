@@ -356,6 +356,79 @@ test("Booking details on mobile jump directly to the permitted sections", async 
   await page.waitForSelector("#staffRoomBookingDetailDialog",{state:"hidden"});
 });
 
+test("Room settings keep compact controls and separate saves at desktop and mobile widths", async t => {
+  const writes = [];
+  let used = 2;
+  const { page } = await workspace(t, owner, { fixture(path, req) {
+    if (path === "/room-management/configuration") {
+      return { json: { success:true, rooms:[],
+        floors:[{id:7, floor_code:"F1", floor_name:"First floor", is_active:true}],
+        roomTypes:[{id:9, name:"Deluxe", base_price:2500, is_active:true}] } };
+    }
+    if (path === "/catalogue") {
+      return { json: { success:true, resources:{rooms:{used,effective:3,allowed:true}} } };
+    }
+    if (path.startsWith("/room-management/") && req.method() === "POST") {
+      if (path === "/room-management/rooms") used++;
+      writes.push([path, req.postDataJSON()]);
+      return { json:{success:true} };
+    }
+  }});
+  await page.setViewportSize({ width:1600, height:773 });
+  await page.click('.staff-view-tab[data-staff-view="rooms"]');
+  await page.click('[data-room-shell-view="configuration"]');
+  await page.waitForFunction(() => document.querySelector("#roomUsageConfiguration").textContent.includes("2 of 3"));
+  await page.waitForSelector("#staffManagerRoomTypeInput option[value='9']", {state:"attached"});
+  for (const [section, count] of [["masters",4],["pricing",1],["tax",2]]) {
+    await page.click('[data-room-config-view="'+section+'"]');
+    const forms = page.locator('#staffRoomConfigurationView form:visible');
+    assert.equal(await forms.count(), count);
+    for (const width of [1600,1393,1081,768,390,320]) {
+      await page.setViewportSize({width, height:773});
+      const issues = await forms.evaluateAll(cards => {
+        const errors = [];
+        for (const form of cards) {
+          const bounds = form.getBoundingClientRect();
+          if (bounds.left < 0 || bounds.right > innerWidth + 1) errors.push(form.id);
+          for (const field of form.querySelectorAll("input,select,button")) {
+            const r = field.getBoundingClientRect();
+            if (r.height < 40 || r.height > 50 || r.left < bounds.left || r.right > bounds.right + 1) {
+              errors.push([form.id, field.id || field.textContent, r.height]);
+            }
+          }
+        }
+        return errors;
+      });
+      assert.deepEqual(issues, [], section + " at " + width);
+    }
+  }
+  await page.click('[data-room-config-view="masters"]');
+  assert.equal(await page.inputValue("#staffManagerRoomTypeInput"), "");
+  assert.equal(await page.inputValue("#staffRatePlanRoomTypeInput"), "");
+  const save = async (id, endpoint, body) => {
+    await page.click("#"+id+" button[type=submit]");
+    await page.waitForFunction(name => !document.querySelector("#"+name+" button").disabled ||
+      document.querySelector("#roomUsageConfiguration").textContent.includes("limit reached"), id);
+    assert.deepEqual(writes.splice(0), [["/room-management/"+endpoint,body]]);
+  };
+  await page.fill("#staffFloorCodeInput","F1");
+  await page.fill("#staffFloorNameInput","First floor");
+  await save("staffFloorForm","floors",{floorCode:"F1",floorName:"First floor"});
+  await page.fill("#staffManagerRoomTypeNameInput","Deluxe");
+  await page.fill("#staffManagerRoomTypeRateInput","2500");
+  await save("staffRoomTypeManagerForm","room-types",{name:"Deluxe",basePrice:2500});
+  await page.fill("#staffRoomAmenityCodeInput","WIFI");
+  await page.fill("#staffRoomAmenityNameInput","Wi-Fi");
+  await save("staffRoomAmenityForm","amenities",{amenityCode:"WIFI",amenityName:"Wi-Fi",description:"",isActive:true});
+  await page.fill("#staffManagerRoomNumberInput","101");
+  await page.selectOption("#staffManagerRoomFloorInput","7");
+  await page.selectOption("#staffManagerRoomTypeInput","9");
+  await page.fill("#staffManagerRoomRateInput","2450");
+  await save("staffRoomInventoryForm","rooms",{roomNumber:"101",floorId:7,roomTypeId:9,basePrice:2450,capacity:2,maxAdults:2});
+  await page.waitForFunction(()=>document.querySelector("#roomUsageConfiguration").textContent.includes("limit reached"));
+  assert(await page.isDisabled("#staffRoomInventoryForm button[type=submit]"));
+});
+
 test("order filters stay reachable and room inventory keeps its own scroll area", async t => {
   const { page } = await workspace(t, owner, {fixture:roomFixture});
   await page.click('.staff-view-tab[data-staff-view="orders"]');

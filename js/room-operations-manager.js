@@ -242,7 +242,12 @@ function renderProfessionalRoomConfiguration(data) {
   const floors = data.floors || [], roomTypes = data.roomTypes || [], rooms = data.rooms || [], ratePlans = data.ratePlans || [];
   const floorInput = document.getElementById("staffManagerRoomFloorInput");
   if (floorInput) floorInput.innerHTML = '<option value="">No floor assigned</option>' + floors.filter((item) => item.is_active).map((item) => `<option value="${item.id}">${professionalRoomEscape(item.floor_name)}</option>`).join("");
-  ["staffManagerRoomTypeInput", "staffRatePlanRoomTypeInput"].forEach((id) => { const element = document.getElementById(id); if (element) element.innerHTML = '<option value="">All / no type</option>' + roomTypes.filter((item) => item.is_active).map((item) => `<option value="${item.id}">${professionalRoomEscape(item.name)}</option>`).join(""); });
+  const typeOptions = roomTypes.filter(item => item.is_active).map(item =>
+    `<option value="${item.id}">${professionalRoomEscape(item.name)}</option>`).join("");
+  const roomType = document.getElementById("staffManagerRoomTypeInput");
+  const rateType = document.getElementById("staffRatePlanRoomTypeInput");
+  if (roomType) roomType.innerHTML = '<option value="">No type assigned</option>' + typeOptions;
+  if (rateType) rateType.innerHTML = '<option value="">All room types</option>' + typeOptions;
   const row = (primary, secondary, kind, record) => `<div class="professional-room-list-row"><div><strong>${professionalRoomEscape(primary)}</strong><p>${professionalRoomEscape(secondary)}</p></div><button class="staff-btn secondary" type="button" data-config-toggle="${kind}" data-config-id="${record.id}" data-config-active="${record.is_active !== false}">${record.is_active === false ? "Activate" : "Deactivate"}</button></div>`;
   const rateRoomInput = document.getElementById("staffRatePlanRoomInput");
   if (rateRoomInput) rateRoomInput.innerHTML = '<option value="">All rooms</option>' + rooms.filter((item) => item.is_active !== false).map((item) => `<option value="${item.id}">Room ${professionalRoomEscape(item.room_number)}</option>`).join("");

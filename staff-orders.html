@@ -12206,21 +12206,39 @@ Streamline operations, delight customers, and grow your business with confidence
             <button type="button" data-room-config-view="tax" aria-pressed="false">GST</button>
           </nav>
           <div class="professional-config-grid">
-            <form id="staffFloorForm" data-room-config-section="masters" class="staff-form professional-config-card"><h5>Add Floor</h5><label class="staff-field"><span class="staff-label">Code</span><input id="staffFloorCodeInput" class="staff-input" maxlength="40" required></label><label class="staff-field"><span class="staff-label">Name</span><input id="staffFloorNameInput" class="staff-input" maxlength="120" required></label><button class="staff-btn" type="submit">Save Floor</button></form>
-            <form id="staffRoomTypeManagerForm" data-room-config-section="masters" class="staff-form professional-config-card"><h5>Add Room Type</h5><label class="staff-field"><span class="staff-label">Name</span><input id="staffManagerRoomTypeNameInput" class="staff-input" required></label><label class="staff-field"><span class="staff-label">Base Rate</span><input id="staffManagerRoomTypeRateInput" class="staff-input" type="number" min="0" step="0.01" required></label><button class="staff-btn" type="submit">Save Room Type</button></form>
-            <form id="staffRoomAmenityForm" data-room-config-section="masters" class="staff-form professional-config-card"><h5>Add Amenity</h5><label class="staff-field"><span class="staff-label">Code</span><input id="staffRoomAmenityCodeInput" class="staff-input" maxlength="60" required></label><label class="staff-field"><span class="staff-label">Name</span><input id="staffRoomAmenityNameInput" class="staff-input" maxlength="120" required></label><label class="staff-field"><span class="staff-label">Description</span><input id="staffRoomAmenityDescriptionInput" class="staff-input" maxlength="1000"></label><button class="staff-btn" type="submit">Save Amenity</button></form>
+            <form id="staffFloorForm" data-room-config-section="masters" class="staff-form professional-config-card room-setup">
+              <h5><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 2 8l10 5 10-5-10-5ZM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>Add floor</h5>
+              <label class="staff-field"><span class="staff-label">Floor code</span><input id="staffFloorCodeInput" class="staff-input" maxlength="40" placeholder="e.g. F1" required></label>
+              <label class="staff-field"><span class="staff-label">Floor name</span><input id="staffFloorNameInput" class="staff-input" maxlength="120" placeholder="e.g. First floor" required></label>
+              <button class="staff-btn" type="submit">Save floor</button>
+            </form>
+            <form id="staffRoomTypeManagerForm" data-room-config-section="masters" class="staff-form professional-config-card room-setup">
+              <h5><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 18v2m18-2v2M3 17V8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9M3 13h18M3 17h18M6 13V9h5v4m2 0V9h5v4"/></svg>Add room type</h5>
+              <label class="staff-field"><span class="staff-label">Type name</span><input id="staffManagerRoomTypeNameInput" class="staff-input" placeholder="e.g. Deluxe" required></label>
+              <label class="staff-field"><span class="staff-label">Base rate (₹)</span><input id="staffManagerRoomTypeRateInput" class="staff-input" type="number" min="0" step="0.01" placeholder="e.g. 2500" required></label>
+              <button class="staff-btn" type="submit">Save room type</button>
+            </form>
+            <form id="staffRoomAmenityForm" data-room-config-section="masters" class="staff-form professional-config-card room-setup">
+              <h5><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m10 3 2 6 6 2-6 2-2 6-2-6-6-2 6-2 2-6ZM19 2v5m-2.5-2.5h5M19 16v6m-3-3h6"/></svg>Add amenity</h5>
+              <label class="staff-field"><span class="staff-label">Code</span><input id="staffRoomAmenityCodeInput" class="staff-input" maxlength="60" placeholder="e.g. WIFI" required></label>
+              <label class="staff-field"><span class="staff-label">Name</span><input id="staffRoomAmenityNameInput" class="staff-input" maxlength="120" placeholder="e.g. Wi-Fi" required></label>
+              <label class="staff-field room-wide"><span class="staff-label">Description</span><input id="staffRoomAmenityDescriptionInput" class="staff-input" maxlength="1000" placeholder="Optional"></label>
+              <button class="staff-btn" type="submit">Save amenity</button>
+            </form>
             <form id="staffRoomInventoryForm" data-room-config-section="masters" class="staff-form professional-config-card">
-              <h5>Add Room</h5>
-              <p id="roomUsageConfiguration" class="staff-status"></p>
-              <label class="staff-field"><span class="staff-label">Room Number</span><input id="staffManagerRoomNumberInput" maxlength="80" class="staff-input" required></label>
+              <div class="room-config-title">
+                <h5><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 21h18M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M14 12h.5"/></svg>Add room</h5>
+                <p id="roomUsageConfiguration" class="staff-status"></p>
+              </div>
+              <label class="staff-field"><span class="staff-label">Room number</span><input id="staffManagerRoomNumberInput" maxlength="80" class="staff-input" placeholder="e.g. 101" required></label>
               <label class="staff-field"><span class="staff-label">Floor</span><select id="staffManagerRoomFloorInput" class="staff-select"></select></label>
-              <label class="staff-field"><span class="staff-label">Room Type</span><select id="staffManagerRoomTypeInput" class="staff-select"></select></label>
+              <label class="staff-field"><span class="staff-label">Room type</span><select id="staffManagerRoomTypeInput" class="staff-select"></select></label>
               <label class="staff-field"><span class="staff-label">Capacity (adults)</span><input id="staffManagerRoomCapacityInput" class="staff-input" type="number" value="2" min="1" max="100" step="1" required></label>
-              <label class="staff-field"><span class="staff-label">Nightly rate (₹)</span><input id="staffManagerRoomRateInput" class="staff-input" type="number" min="0" step="0.01" required></label>
-              <button class="staff-btn" type="submit">Save Room</button>
+              <label class="staff-field"><span class="staff-label">Nightly rate (₹)</span><input id="staffManagerRoomRateInput" class="staff-input" placeholder="e.g. 2500" type="number" min="0" step="0.01" required></label>
+              <button class="staff-btn" type="submit">Save room</button>
               <p id="staffAddRoomStatus" class="staff-status" role="status" aria-live="polite" hidden></p>
             </form>
-            <form id="staffRatePlanForm" data-room-config-section="pricing" class="staff-form professional-config-card">
+            <form id="staffRatePlanForm" data-room-config-section="pricing" class="staff-form professional-config-card" hidden>
               <h5>Schedule Rate Plan</h5>
               <label class="staff-field"><span class="staff-label">Plan Name</span><input id="staffRatePlanNameInput" class="staff-input" required></label>
               <label class="staff-field"><span class="staff-label">Code</span><input id="staffRatePlanCodeInput" class="staff-input" required></label>
@@ -12228,10 +12246,10 @@ Streamline operations, delight customers, and grow your business with confidence
               <label class="staff-field"><span class="staff-label">Specific Room (optional)</span><select id="staffRatePlanRoomInput" class="staff-select"><option value="">All rooms in scope</option></select></label>
               <label class="staff-field"><span class="staff-label">Effective From</span><input id="staffRatePlanStartInput" class="staff-input" type="date" required></label>
               <label class="staff-field"><span class="staff-label">Effective To (optional)</span><input id="staffRatePlanEndInput" class="staff-input" type="date"></label>
-              <label class="staff-field"><span class="staff-label">Nightly Rate</span><input id="staffRatePlanPriceInput" class="staff-input" type="number" min="0" step="0.01" required></label>
+              <label class="staff-field"><span class="staff-label">Nightly rate (₹)</span><input id="staffRatePlanPriceInput" class="staff-input" type="number" min="0" step="0.01" required></label>
               <button class="staff-btn" type="submit">Schedule Rate Plan</button>
             </form>
-            <form id="staffRoomTaxSettingsForm" data-room-config-section="tax" class="staff-form professional-config-card">
+            <form id="staffRoomTaxSettingsForm" data-room-config-section="tax" class="staff-form professional-config-card" hidden>
               <h5>Room GST Settings</h5>
               <label class="staff-field"><span class="staff-label">GST</span><select id="staffRoomGstEnabledInput" class="staff-select"><option value="false">Disabled</option><option value="true">Enabled</option></select></label>
               <label class="staff-field"><span class="staff-label">GST Registered</span><select id="staffRoomGstRegisteredInput" class="staff-select"><option value="false">No</option><option value="true">Yes</option></select></label>
@@ -12247,9 +12265,10 @@ Streamline operations, delight customers, and grow your business with confidence
               <label class="staff-field"><span class="staff-label">Rounding</span><select id="staffRoomRoundingInput" class="staff-select"><option value="half_up">Half up</option><option value="nearest_rupee">Nearest rupee</option><option value="none">None</option></select></label>
               <button class="staff-btn" type="submit">Save GST Settings</button>
             </form>
-            <form id="staffRoomTaxRuleForm" data-room-config-section="tax" class="staff-form professional-config-card">
+            <form id="staffRoomTaxRuleForm" data-room-config-section="tax" class="staff-form professional-config-card" hidden>
               <h5>Create Effective GST Rule</h5>
               <label class="staff-field"><span class="staff-label">Rule Name</span><input id="staffRoomTaxRuleNameInput" class="staff-input" required maxlength="160"></label>
+              <label class="staff-field"><span class="staff-label">Tax Mode</span><select id="staffRoomTaxRuleModeInput" class="staff-select"><option value="false">Exclusive</option><option value="true">Inclusive</option></select></label>
               <label class="staff-field"><span class="staff-label">Effective From</span><input id="staffRoomTaxRuleFromInput" class="staff-input" type="date" required></label>
               <label class="staff-field"><span class="staff-label">Effective To</span><input id="staffRoomTaxRuleToInput" class="staff-input" type="date"></label>
               <label class="staff-field"><span class="staff-label">Minimum Taxable Value</span><input id="staffRoomTaxRuleMinInput" class="staff-input" type="number" min="0" step="0.01" value="0" required></label>
@@ -12260,7 +12279,6 @@ Streamline operations, delight customers, and grow your business with confidence
               <label class="staff-field"><span class="staff-label">Cess %</span><input id="staffRoomTaxRuleCessInput" class="staff-input" type="number" min="0" max="100" step="0.0001" value="0" required></label>
               <label class="staff-field"><span class="staff-label">Tax Exemption</span><select id="staffRoomTaxRuleExemptInput" class="staff-select"><option value="false">Not exempt</option><option value="true">Exempt / zero tax</option></select></label>
               <label class="staff-field"><span class="staff-label">Exemption Reason</span><input id="staffRoomTaxRuleExemptionReasonInput" class="staff-input" maxlength="500" placeholder="Required only for exempt rules"></label>
-              <label class="staff-field"><span class="staff-label">Tax Mode</span><select id="staffRoomTaxRuleModeInput" class="staff-select"><option value="false">Exclusive</option><option value="true">Inclusive</option></select></label>
               <button class="staff-btn" type="submit">Save Draft GST Rule</button>
               <p class="staff-hint">Rates and thresholds are configurable. Confirm them with the hotel’s accountant before activation.</p>
             </form>
