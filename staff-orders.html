@@ -11992,6 +11992,7 @@ Streamline operations, delight customers, and grow your business with confidence
             </div>
           </div>
           <div class="room-head-buttons">
+            <button type="button" class="staff-btn secondary" data-stay-desk hidden>Groups &amp; folios</button>
             <button id="staffRefreshRoomsBtn" class="staff-btn secondary" type="button" aria-label="Refresh rooms" title="Refresh rooms"><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 10a8 8 0 0 0-14-4L3 9m0-5v5h5m-4 5a8 8 0 0 0 14 4l3-3m0 5v-5h-5"/></svg></button>
             <button class="staff-btn room-create" type="button" data-staff-room-open-booking><svg class="room-symbol" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14M12 5v14"/></svg>New booking</button>
           </div>
@@ -12882,6 +12883,12 @@ Streamline operations, delight customers, and grow your business with confidence
     <div id="opsContent"></div>
   </dialog>
   <script src="js/staff-operations.js" defer></script>
+  <dialog id="stayDesk" aria-labelledby="stayTitle">
+    <header><h2 id="stayTitle">Groups &amp; folios</h2><button type="button" data-do="refresh">Refresh</button><button type="button" aria-label="Close" data-do="exit">×</button></header>
+    <div id="stayMessage" role="status" aria-live="polite"></div>
+    <div id="stayContent"></div>
+  </dialog>
+  <script src="js/staff-folios.js" defer></script>
   <script src="js/staff-team.js" defer></script>
   <script src="js/staff-promotions.js" defer></script>
   <script src="js/staff-catalogue.js" defer></script>

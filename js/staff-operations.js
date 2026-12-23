@@ -108,8 +108,9 @@
     const p=data.pnl;
     return panel("Operating profit & loss · estimate",
       (p.uncosted||p.missing||data.negative?`<p class="op-warning">Incomplete costs or sales · ${p.uncosted} item lines without recipes · ${p.missing} bills with missing totals or tax · ${data.negative?"Negative stock in history":"Check item coverage"}</p>`:"")+
-      stats([["Sales excluding tax",money(p.food+p.rooms)],["Ingredient cost",money(p.cost)],["Estimated result",money(p.net)]])+
-      table(["Statement","Amount"],[["Food sales",p.food],["Rooms checked out",p.rooms],["Recorded refunds",-p.refunds],
+      stats([["Sales excluding tax",money(p.food+p.rooms+(p.services||0))],["Ingredient cost",money(p.cost)],["Estimated result",money(p.net)]])+
+      table(["Statement","Amount"],[["Food sales",p.food],["Rooms checked out",p.rooms],
+        ...(data.rooms?[["Laundry, minibar & events",p.services||0]]:[]),["Recorded refunds",-p.refunds],
         ["Ingredients consumed",-p.cost],["Wastage",-p.waste],["Stock variance",-p.variance],...data.expenses.map(([k,v])=>[k,-v]),
         ["Estimated operating profit / loss",p.net]].map(([k,v])=>[h(k),money(v)]))+
       `<small>Food recognised at first billing or payment. Rooms and related credits at checkout, excluding returned excess. Food refunds on processing date. Uses recorded tax and expenses. Excludes ${p.excluded} test or unverified gateway orders. For management use.</small>`)+

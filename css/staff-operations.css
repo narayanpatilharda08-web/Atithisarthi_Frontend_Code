@@ -1,73 +1,79 @@
-#opsDesk {
+:is(#opsDesk,#stayDesk) {
   --ink:#32231d;--muted:#725e51;--line:#e6d7c9;--accent:#994a32;
   border:1px solid var(--line);border-radius:20px;width:min(1050px,96vw);
   padding:0;margin:auto;color:var(--ink);background:#fffbf6;
   max-height:93vh;max-height:93dvh;box-shadow:0 20px 80px #2c160f42;
   font:14px/1.45 Inter,system-ui,sans-serif;overscroll-behavior:contain;
 }
-#opsDesk::backdrop{background:#25191270;backdrop-filter:blur(3px)}
-#opsDesk *{box-sizing:border-box;min-width:0}
-#opsDesk header,#opsDesk .op-row,#opsDesk nav,#opsDesk .op-dates {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-#opsDesk header {padding:14px 22px;border-bottom:1px solid var(--line);background:#fffdf9;position:sticky;top:0;z-index:1}
-#opsDesk h2 {flex:1;font-size:21px;line-height:1.25;margin:0;letter-spacing:-.04em}
-#opsDesk h3 {margin:0;font-size:16px}
-#opsDesk h4 {margin:0;font-size:13px;color:var(--muted)}
-#opsDesk :is(button,input,select){font:inherit;color:inherit;padding:8px 11px;border-radius:10px;background:white;
+:is(#opsDesk,#stayDesk)::backdrop{background:#25191270;backdrop-filter:blur(3px)}
+:is(#opsDesk,#stayDesk) *{box-sizing:border-box;min-width:0}
+:is(#opsDesk,#stayDesk) header,:is(#opsDesk,#stayDesk) .op-row,:is(#opsDesk,#stayDesk) nav,:is(#opsDesk,#stayDesk) .op-dates {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+:is(#opsDesk,#stayDesk) header {padding:14px 22px;border-bottom:1px solid var(--line);background:#fffdf9;position:sticky;top:0;z-index:1}
+:is(#opsDesk,#stayDesk) h2 {flex:1;font-size:21px;line-height:1.25;margin:0;letter-spacing:-.04em}
+:is(#opsDesk,#stayDesk) h3 {margin:0;font-size:16px}
+:is(#opsDesk,#stayDesk) h4 {margin:0;font-size:13px;color:var(--muted)}
+:is(#opsDesk,#stayDesk) :is(button,input,select){font:inherit;color:inherit;padding:8px 11px;border-radius:10px;background:white;
   min-height:40px;max-width:100%;border:1px solid #decec1;line-height:1.35}
-#opsDesk :is(input,select){width:100%;font-weight:500}
-#opsDesk button{font-weight:650;cursor:pointer;align-self:center}
-#opsDesk button:hover{border-color:var(--accent);box-shadow:0 2px 8px #ae673326}
-#opsDesk button:focus-visible,#opsDesk :is(input,select):focus-visible{outline:3px solid #d99f67;outline-offset:2px}
-#opsDesk button:is([aria-pressed=true],[type=submit],.op-primary){background:var(--accent);color:white;border-color:transparent}
-#opsDesk button:disabled{opacity:.55;cursor:wait}
-#opsDesk [data-op=close]{font-size:21px;line-height:1}
-#opsDesk :is(p,small){margin:0;color:var(--muted);overflow-wrap:anywhere}
-#opsDesk small{display:block;font-size:12px}
-#opsMessage:not(:empty){margin:12px 20px 0;padding:10px 15px;border-radius:11px;font-weight:600;background:#e2efdc;color:#345428}
-#opsMessage.bad,#opsDesk .op-warning{background:#fff0d9;color:#903b20;padding:10px;border-radius:10px}
-#opsContent,#opsDesk .op-stack{display:grid;gap:14px;align-content:start}
-#opsContent{padding:18px 22px 24px}
-#opsDesk .op-row{justify-content:space-between}
-#opsDesk .op-panel,#opsDesk .op-stats>div{padding:16px;background:white;border:1px solid var(--line);border-radius:14px;display:grid;gap:12px;align-content:start}
-#opsDesk .op-grid,#opsDesk .op-stats{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));align-items:start}
-#opsDesk .op-stats>div{gap:4px;background:#fff6ec;border-top:3px solid #c5794c}
-#opsDesk .op-stats strong{font-size:21px;letter-spacing:-.03em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-#opsDesk label{display:grid;gap:5px;font-size:13px;font-weight:650;overflow-wrap:anywhere}
-#opsDesk .op-dates{align-items:end}
-#opsDesk .op-dates button{align-self:end}
-#opsDesk .op-scroll{overflow:auto;border:1px solid var(--line);border-radius:12px;background:white;max-height:55vh}
-#opsDesk table{border-collapse:collapse;font-size:13px;width:100%;text-align:left;line-height:1.4;font-variant-numeric:tabular-nums}
-#opsDesk :is(th,td){padding:10px 12px;border-bottom:1px solid #efe4db;overflow-wrap:break-word;max-width:260px;vertical-align:middle}
-#opsDesk th{background:#f8efe5;font-weight:650;white-space:nowrap;color:#65402e;position:sticky;top:0}
-#opsDesk td input{min-width:72px}
-#opsDesk td button{font-size:12px;min-height:34px;padding:6px 10px}
-#opsDesk .op-check{break-inside:avoid}
-#opsDesk .op-grid [data-op=remove]{align-self:end}
-#opsDesk .op-money{text-align:right;white-space:nowrap}
-#opsDesk .op-alert{color:#a43822;font-weight:700}
+:is(#opsDesk,#stayDesk) :is(input,select){width:100%;font-weight:500}
+:is(#opsDesk,#stayDesk) button{font-weight:650;cursor:pointer;align-self:center}
+:is(#opsDesk,#stayDesk) button:hover{border-color:var(--accent);box-shadow:0 2px 8px #ae673326}
+:is(#opsDesk,#stayDesk) button:focus-visible,:is(#opsDesk,#stayDesk) :is(input,select):focus-visible{outline:3px solid #d99f67;outline-offset:2px}
+:is(#opsDesk,#stayDesk) button:is([aria-pressed=true],[type=submit],.op-primary){background:var(--accent);color:white;border-color:transparent}
+:is(#opsDesk,#stayDesk) button:disabled{opacity:.55;cursor:wait}
+:is(#opsDesk,#stayDesk) [data-op=close]{font-size:21px;line-height:1}
+:is(#opsDesk,#stayDesk) :is(p,small){margin:0;color:var(--muted);overflow-wrap:anywhere}
+:is(#opsDesk,#stayDesk) small{display:block;font-size:12px}
+:is(#opsMessage,#stayMessage):not(:empty){margin:12px 20px 0;padding:10px 15px;border-radius:11px;font-weight:600;background:#e2efdc;color:#345428}
+:is(#opsMessage,#stayMessage).bad,:is(#opsDesk,#stayDesk) .op-warning{background:#fff0d9;color:#903b20;padding:10px;border-radius:10px}
+:is(#opsContent,#stayContent),:is(#opsDesk,#stayDesk) .op-stack{display:grid;gap:14px;align-content:start}
+:is(#opsContent,#stayContent){padding:18px 22px 24px}
+:is(#opsDesk,#stayDesk) .op-row{justify-content:space-between}
+:is(#opsDesk,#stayDesk) .op-panel,:is(#opsDesk,#stayDesk) .op-stats>div{padding:16px;background:white;border:1px solid var(--line);border-radius:14px;display:grid;gap:12px;align-content:start}
+:is(#opsDesk,#stayDesk) .op-grid,:is(#opsDesk,#stayDesk) .op-stats{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));align-items:start}
+:is(#opsDesk,#stayDesk) .op-stats>div{gap:4px;background:#fff6ec;border-top:3px solid #c5794c}
+:is(#opsDesk,#stayDesk) .op-stats strong{font-size:21px;letter-spacing:-.03em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+:is(#opsDesk,#stayDesk) label{display:grid;gap:5px;font-size:13px;font-weight:650;overflow-wrap:anywhere}
+:is(#opsDesk,#stayDesk) .op-dates{align-items:end}
+:is(#opsDesk,#stayDesk) .op-dates button{align-self:end}
+:is(#opsDesk,#stayDesk) .op-scroll{overflow:auto;border:1px solid var(--line);border-radius:12px;background:white;max-height:55vh}
+:is(#opsDesk,#stayDesk) table{border-collapse:collapse;font-size:13px;width:100%;text-align:left;line-height:1.4;font-variant-numeric:tabular-nums}
+:is(#opsDesk,#stayDesk) :is(th,td){padding:10px 12px;border-bottom:1px solid #efe4db;overflow-wrap:break-word;max-width:260px;vertical-align:middle}
+:is(#opsDesk,#stayDesk) th{background:#f8efe5;font-weight:650;white-space:nowrap;color:#65402e;position:sticky;top:0}
+:is(#opsDesk,#stayDesk) td input{min-width:72px}
+:is(#opsDesk,#stayDesk) td button{font-size:12px;min-height:34px;padding:6px 10px}
+:is(#opsDesk,#stayDesk) .op-check{break-inside:avoid}
+:is(#opsDesk,#stayDesk) .op-grid [data-op=remove]{align-self:end}
+:is(#opsDesk,#stayDesk) .op-money{text-align:right;white-space:nowrap}
+:is(#opsDesk,#stayDesk) .op-alert{color:#a43822;font-weight:700}
+#stayDesk [hidden]{display:none!important}
+#stayDesk .stay-tick{display:flex;align-items:center;gap:10px}
+#stayDesk input[type=checkbox]{width:20px;height:20px;min-height:20px;accent-color:var(--accent)}
+#stayDesk .op-panel{overflow-wrap:anywhere}
+#staffRoomsPanel .room-head-buttons{flex-wrap:wrap}
+#staffRoomsPanel [data-stay-desk]{min-height:40px;height:auto;align-self:center}
 @media(max-width:650px){
-  #opsDesk{width:100vw;max-width:100vw;border-radius:16px 16px 0 0;margin:auto 0 0;max-height:96dvh}
-  #opsDesk header{padding:12px}
-  #opsDesk h2{font-size:18px}
-  #opsContent{padding:12px 12px 22px}
-  #opsDesk .op-panel{padding:12px}
-  #opsDesk .op-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
-  #opsDesk .op-stats>div{padding:10px}
-  #opsDesk .op-stats strong{font-size:17px}
-  #opsDesk :is(input,select){font-size:16px}
-  #opsDesk nav{gap:6px}
-  #opsDesk nav button{font-size:13px;padding:7px 10px}
-  #opsDesk .op-dates label{flex:1 1 128px}
-  #opsDesk :is(th,td){padding:9px}
+  :is(#opsDesk,#stayDesk){width:100vw;max-width:100vw;border-radius:16px 16px 0 0;margin:auto 0 0;max-height:96dvh}
+  :is(#opsDesk,#stayDesk) header{padding:12px}
+  :is(#opsDesk,#stayDesk) h2{font-size:18px}
+  :is(#opsContent,#stayContent){padding:12px 12px 22px}
+  :is(#opsDesk,#stayDesk) .op-panel{padding:12px}
+  :is(#opsDesk,#stayDesk) .op-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  :is(#opsDesk,#stayDesk) .op-stats>div{padding:10px}
+  :is(#opsDesk,#stayDesk) .op-stats strong{font-size:17px}
+  :is(#opsDesk,#stayDesk) :is(input,select){font-size:16px}
+  :is(#opsDesk,#stayDesk) nav{gap:6px}
+  :is(#opsDesk,#stayDesk) nav button{font-size:13px;padding:7px 10px}
+  :is(#opsDesk,#stayDesk) .op-dates label{flex:1 1 128px}
+  :is(#opsDesk,#stayDesk) :is(th,td){padding:9px}
 }
 @media print {
-  body:has(#opsDesk[open]) > :not(#opsDesk){display:none!important}
-  body:has(#opsDesk[open]),html:has(#opsDesk[open]),#opsDesk[open],#opsDesk .op-scroll,#opsContent{
+  body:has(:is(#opsDesk,#stayDesk)[open]) > :not(:is(#opsDesk,#stayDesk)){display:none!important}
+  body:has(:is(#opsDesk,#stayDesk)[open]),html:has(:is(#opsDesk,#stayDesk)[open]),:is(#opsDesk,#stayDesk)[open],:is(#opsDesk,#stayDesk) .op-scroll,:is(#opsContent,#stayContent){
     display:block!important;position:static!important;overflow:visible!important;width:100%!important;height:auto!important;
     max-height:none!important;max-width:none!important;padding:0!important;box-shadow:none!important;border:none!important}
-  #opsDesk::backdrop,#opsDesk :is(header,button,nav,form,#opsMessage,.op-no-print){display:none!important}
-  #opsDesk .op-check + .op-check{break-before:page}
-  #opsDesk .op-panel{margin:10px 0}
-  #opsDesk th{position:static}
-  #opsDesk :is(th,td){font-size:10px;padding:6px;white-space:normal}
+  :is(#opsDesk,#stayDesk)::backdrop,:is(#opsDesk,#stayDesk) :is(header,button,nav,form,:is(#opsMessage,#stayMessage),.op-no-print){display:none!important}
+  :is(#opsDesk,#stayDesk) .op-check + .op-check{break-before:page}
+  :is(#opsDesk,#stayDesk) .op-panel{margin:10px 0}
+  :is(#opsDesk,#stayDesk) th{position:static}
+  :is(#opsDesk,#stayDesk) :is(th,td){font-size:10px;padding:6px;white-space:normal}
 }

@@ -2515,6 +2515,9 @@ function updateStaffRoleWorkspaceCopy(staffUser = STAFF_STATE.staffUser || {}) {
 
 function applyStaffRoleWorkspaceAccess(staffUser = STAFF_STATE.staffUser || {}) {
   const deskFeatures = getStaffFeatureConfig(staffUser);
+  document.querySelectorAll("[data-stay-desk]").forEach(button => {
+    button.hidden = !deskFeatures.canUseRooms || !["rooms","stays","roomPay"].every(task => staffCan(task,staffUser));
+  });
   document.querySelectorAll("[data-ops]").forEach(button => {
     const books = button.dataset.ops === "books";
     button.hidden = books ? !(isStaffOwnerSession(staffUser) && (deskFeatures.canUseFoodReports || deskFeatures.canUseRoomReports))
@@ -9407,6 +9410,7 @@ async function handleStaffRoomCheckoutSummary(button) {
   setStaffActionBusyState(button, true);
   target.hidden = false;
   target.innerHTML = '<div class="staff-status room-receipt-loading">Loading secure checkout bill…</div>';
+  const extras = window.stayDesk?.attention(bookingId);
 
   try {
     const result = await staffFetchJson(
@@ -9428,6 +9432,14 @@ async function handleStaffRoomCheckoutSummary(button) {
     if (currentTarget) {
       currentTarget.hidden = false;
       currentTarget.innerHTML = buildStaffRoomCheckoutSummaryMarkup(summary, bill);
+      if (extras) void extras.then(text => {
+        if (!text || !currentTarget.isConnected || STAFF_STATE.roomCheckoutSummaries?.[bookingId] !== summary) return;
+        const hint = document.createElement("p");
+        hint.className = "staff-hint";
+        hint.setAttribute("role", "status");
+        hint.textContent = text;
+        currentTarget.prepend(hint);
+      });
     }
   } catch (error) {
     console.error("Staff room checkout bill fetch failed:", error);
@@ -12843,6 +12855,7 @@ function setStaffOrdersLoading(message = "") {
 function showStaffLoginView(message = "") {
   window.cashierDesk?.clear();
   window.operationsDesk?.clear();
+  window.stayDesk?.clear();
   staffWorkspaceToken = "";
   pendingStaffReads.clear();
   document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());
