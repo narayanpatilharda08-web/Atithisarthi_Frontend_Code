@@ -153,7 +153,9 @@ function sourceFiles(root){
     const relative=path.join(directory,entry.name),absolute=path.join(source,relative);
     if(fs.lstatSync(absolute).isSymbolicLink())throw fail("TASK7_RELEASE_SYMLINK_DENIED");
     if(privateName(entry.name))continue;
-    if(entry.isDirectory())visit(relative);else if(entry.isFile()&&publicExtension(entry.name))files.push(relative.replaceAll("\\","/"));
+    const assetPath=relative.replaceAll("\\","/");
+    const scanner=/^vendor\/menu-scan-v1\/(?:pdf(?:\.worker)?\.min\.mjs|(?:eng|hin)\.traineddata\.gz|(?:jbig2|openjpeg|qcms_bg)\.wasm|Foxit[A-Za-z]+\.pfb)$/.test(assetPath);
+    if(entry.isDirectory())visit(relative);else if(entry.isFile()&&(publicExtension(entry.name)||scanner))files.push(assetPath);
   }}
   for(const directory of ASSET_DIRS){const absolute=path.join(source,directory);if(fs.existsSync(absolute)){noLinks(source,absolute);visit(directory);}}
   for(const relative of files){const absolute=path.join(source,relative);noLinks(source,absolute);if(!fs.statSync(absolute).isFile())throw fail("TASK7_RELEASE_ASSET_NOT_REGULAR");}

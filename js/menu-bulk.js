@@ -61,7 +61,7 @@ const MenuBulk=(()=>{
   function open({action,node,button,field,area,dialog,note,url,back,lock,valid}){
     const endpoint=url+"/bulk";
     const panel=node("div",null,"mb"),head=node("div",null,"mb-head"),body=node("div",null,"mb-body");
-    const titles={import:"Import menu",prices:"Update prices",photos:"Match photos",history:"Price history",export:"Export menu"};
+    const titles={scan:"AI menu scanner",import:"Import menu",prices:"Update prices",photos:"Match photos",history:"Price history",export:"Export menu"};
     head.append(node("h3",titles[action]),button("Back to menu",()=>back()));
     panel.append(head,body);area.replaceChildren(panel);dialog.scrollTop=0;
     const live=()=>valid()&&panel.isConnected;
@@ -296,6 +296,13 @@ const MenuBulk=(()=>{
     }
     run("Loading menu…",async()=>{
       if(action==="history")return history();
+      if(action==="scan"){
+        const [menu,tools]=await Promise.all([request(),import("/js/menu-scanner.js?v=1")]);
+        if(!live())return;
+        model=menu;
+        note("Scan up to 500 dishes. New categories need owner permission.");
+        return tools.scanner({model,body,panel,live,dialog,note,node,field,button,box,help,errors,preview,confirmButton,submit,back});
+      }
       model=await request();
       if(!live())return;
       note(model.rows.length+" dishes · "+model.categories.length+" categories");

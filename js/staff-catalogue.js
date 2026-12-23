@@ -73,7 +73,7 @@
       toolbar.append(find,submit,add);area.append(toolbar);
       if(kind==="items"&&typeof MenuBulk!=="undefined"){
         const tools=node("div",null,"mb-tools");
-        for(const [action,label] of Object.entries({import:"Import menu",photos:"Match photos",prices:"Update prices",history:"History & undo",export:"Export"})){
+        for(const [action,label] of Object.entries({scan:"Scan menu",import:"Import menu",photos:"Match photos",prices:"Update prices",history:"History & undo",export:"Export"})){
           tools.append(button(label,()=>{
             if(saving)return;
             const token=++seq;
