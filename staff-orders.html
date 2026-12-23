@@ -10731,6 +10731,7 @@ body.is-kds-display-mode .staff-kds-card:focus-within {
   <link rel="stylesheet" href="css/staff-team.css">
   <link rel="stylesheet" href="css/owner-settings.css">
   <link rel="stylesheet" href="css/staff-cashier.css">
+  <link rel="stylesheet" href="css/staff-operations.css">
   <link rel="stylesheet" href="css/staff-responsive.css">
   <link id="staffReportStyle" rel="stylesheet" href="css/staff-reports.css">
 </head>
@@ -11085,6 +11086,7 @@ Streamline operations, delight customers, and grow your business with confidence
                 <span class="staff-reference-profile-menu-label">Signed in to</span>
                 <strong id="staffWorkspaceHotelBadge">Hotel: this hotel</strong>
                 <button type="button" role="menuitem" data-desk="shift" hidden>Cashier shifts</button>
+                <button type="button" role="menuitem" data-ops="books" hidden>Stock &amp; accounts</button>
                 <button type="button" role="menuitem" data-desk="day" hidden>Daily reconciliation</button>
                 <button id="staffTeamBtn" type="button" role="menuitem" data-staff-owner-only hidden>Manage staff</button>
                 <button id="ownerSettingsBtn" type="button" role="menuitem" data-staff-owner-only hidden>Business settings</button>
@@ -11195,6 +11197,7 @@ Streamline operations, delight customers, and grow your business with confidence
             <h3>Reports</h3>
             <p id="staffReportsLastUpdated" class="staff-section-refresh-time">Reports not loaded yet</p>
           </div>
+          <button class="staff-btn secondary" type="button" data-ops="books" hidden>Stock &amp; accounts</button>
           <button class="staff-btn secondary" type="button" data-desk="day" hidden>Daily reconciliation</button>
         </div>
 
@@ -11667,6 +11670,8 @@ Streamline operations, delight customers, and grow your business with confidence
           </div>
           <div class="staff-section-meta staff-orders-command-meta">
             <button id="staffFoodBillFormatBtn" class="staff-btn secondary" type="button" data-staff-manager-only hidden>Food Bill Format</button>
+            <button class="staff-btn secondary" type="button" data-ops="floor" hidden>Move / merge</button>
+            <button class="staff-btn secondary" type="button" data-ops="checks" hidden>Split by item</button>
             <button class="staff-btn secondary" type="button" data-desk="shift" hidden>Cashier shifts</button>
 
             <p id="staffOrdersLastUpdated" class="staff-section-refresh-time">Not refreshed yet</p>
@@ -12871,6 +12876,12 @@ Streamline operations, delight customers, and grow your business with confidence
   <script src="js/staff-reports.js" defer></script>
   <script src="js/staff-orders.js" defer></script>
   <script src="js/staff-cashier.js" defer></script>
+  <dialog id="opsDesk" aria-labelledby="opsHeading">
+    <header><h2 id="opsHeading"></h2><button type="button" data-op="refresh">Refresh</button><button type="button" data-op="close" aria-label="Close">×</button></header>
+    <div id="opsMessage" role="status" aria-live="polite"></div>
+    <div id="opsContent"></div>
+  </dialog>
+  <script src="js/staff-operations.js" defer></script>
   <script src="js/staff-team.js" defer></script>
   <script src="js/staff-promotions.js" defer></script>
   <script src="js/staff-catalogue.js" defer></script>

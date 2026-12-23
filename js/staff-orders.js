@@ -2515,6 +2515,12 @@ function updateStaffRoleWorkspaceCopy(staffUser = STAFF_STATE.staffUser || {}) {
 
 function applyStaffRoleWorkspaceAccess(staffUser = STAFF_STATE.staffUser || {}) {
   const deskFeatures = getStaffFeatureConfig(staffUser);
+  document.querySelectorAll("[data-ops]").forEach(button => {
+    const books = button.dataset.ops === "books";
+    button.hidden = books ? !(isStaffOwnerSession(staffUser) && (deskFeatures.canUseFoodReports || deskFeatures.canUseRoomReports))
+      : !(deskFeatures.canUseFood && staffCan(button.dataset.ops === "floor" ? "take" : "collect",staffUser));
+    if (books) button.textContent = deskFeatures.canUseFoodReports ? "Stock & accounts" : "Accounts";
+  });
   document.querySelectorAll("[data-desk]").forEach(button => {
     if (button.dataset.desk === "shift") {
       button.hidden = !deskFeatures.canUseFood || !staffCan("collect",staffUser);
@@ -12836,6 +12842,7 @@ function setStaffOrdersLoading(message = "") {
 
 function showStaffLoginView(message = "") {
   window.cashierDesk?.clear();
+  window.operationsDesk?.clear();
   staffWorkspaceToken = "";
   pendingStaffReads.clear();
   document.querySelectorAll("dialog[open]").forEach(dialog => dialog.close());

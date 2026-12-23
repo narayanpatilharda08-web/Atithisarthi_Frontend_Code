@@ -83,15 +83,19 @@
       }
     }
   }
-  function payment(id,actionName) {
+  function payment(id,actionName,guestPlan=null) {
     const family=actionName==="mark-family-paid";
     open((family?"Table payment":"Record payment")+" · #"+id);
     run(()=>api("/cashier/quote/"+encodeURIComponent(id)+"?family="+Number(family)),q=>{
+      if (guestPlan && guestPlan.stamp!==q.stamp) {
+        message("Order or shift changed. Review the guest checks again.",true);
+        return;
+      }
       const receipt=crypto.randomUUID();
       const intro=`<section class="cd-banner"><small>Amount due</small><strong>${money(q.total)}</strong>
           <p>${q.due.map(o=>"#"+esc(o.id)+" · "+money(o.amount)).join(" &nbsp; + &nbsp; ")}</p></section>
         <p>${q.shift?"Opening cash and collections are tracked in your active shift.":"No open shift. This receipt will appear outside a shift. To start one, close this panel and open Cashier shifts."}</p>`;
-      allocationEditor(q,[{method:"cash",amount:q.total}],intro,
+      allocationEditor(q,guestPlan?.parts||[{method:"cash",amount:q.total}],intro,
         "<p>Confirm the amount received for each method. No money will be transferred. Never enter card details or PINs.</p>",
         "Record "+money(q.total),clear,items=>{
         if (!window.confirm("Confirm receipt for "+q.due.map(o=>"#"+o.id).join(", ")+"?\n"+
