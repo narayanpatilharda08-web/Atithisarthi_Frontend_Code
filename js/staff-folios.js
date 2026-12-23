@@ -95,7 +95,7 @@
     return `<div class="op-row op-no-print">${select("view","Filter folios",options,filter,true)}
       ${select("payerFilter","Separate payer copy",payers,target,true)}${btn("print","Print / PDF")}</div>`+
       panel(options.find(x=>x[0]===filter)?.[1]||"All folios",
-        `<small>${h(m.hotel)} · Master statement · Room-service food stays on the regular checkout bill. This statement is not a tax invoice.</small>`+
+        `<small>${h(m.hotel)} · ${target?"Payer copy · "+h(parts[0]?.name):"Master statement"} · Room-service food stays on the regular checkout bill. This statement is not a tax invoice.</small>`+
         partTable(parts)+`<strong>Gross ${cash(sum(parts,"amount"))} · Paid ${cash(sum(parts,"paid"))} · Due ${cash(sum(parts,"due"))}</strong>`,
         m.owner&&!target&&sum(parts,"due")?btn("receipt","Record receipt","",true):"")+
       (meals.length?panel("Room service · collected at checkout",table(["Room","Charges","Due"],meals.map(s=>

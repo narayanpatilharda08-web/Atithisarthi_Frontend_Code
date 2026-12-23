@@ -110,8 +110,11 @@
   @page {
     size:A4;
     margin:14mm 12mm 15mm;
-    @bottom-left { content:"ServeHotels   /   Management report"; font:8pt Arial,sans-serif; color:#685946; }
     @bottom-right { content:"Page " counter(page) " of " counter(pages); font:8pt Arial,sans-serif; color:#685946; }
+  }
+  body.folio-print { page:management-report; }
+  @page management-report {
+    @bottom-left { content:"ServeHotels   /   Management report"; font:8pt Arial,sans-serif; color:#685946; }
   }
   .folio-tools { display:none; }
   .folio-print, .folio-print .folio { background:white; padding:0; border:0; box-shadow:none; font-size:10pt; }

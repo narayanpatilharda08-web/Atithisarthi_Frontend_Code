@@ -67,6 +67,9 @@
   :is(#opsDesk,#stayDesk) :is(th,td){padding:9px}
 }
 @media print {
+  /* The two receipt stylesheets hide body descendants when printing. Only
+     restore the active desk. Ordinary room and food receipts keep their rules. */
+  :is(#opsDesk,#stayDesk)[open],:is(#opsDesk,#stayDesk)[open] *{visibility:visible!important}
   body:has(:is(#opsDesk,#stayDesk)[open]) > :not(:is(#opsDesk,#stayDesk)){display:none!important}
   body:has(:is(#opsDesk,#stayDesk)[open]),html:has(:is(#opsDesk,#stayDesk)[open]),:is(#opsDesk,#stayDesk)[open],:is(#opsDesk,#stayDesk) .op-scroll,:is(#opsContent,#stayContent){
     display:block!important;position:static!important;overflow:visible!important;width:100%!important;height:auto!important;
@@ -74,6 +77,10 @@
   :is(#opsDesk,#stayDesk)::backdrop,:is(#opsDesk,#stayDesk) :is(header,button,nav,form,:is(#opsMessage,#stayMessage),.op-no-print){display:none!important}
   :is(#opsDesk,#stayDesk) .op-check + .op-check{break-before:page}
   :is(#opsDesk,#stayDesk) .op-panel{margin:10px 0}
+  #stayDesk .op-panel{display:block;padding:0;border:none}
+  #stayDesk .op-scroll{margin:10px 0;border-radius:0}
+  #stayDesk tr{break-inside:avoid}
+  #stayDesk thead{display:table-header-group}
   :is(#opsDesk,#stayDesk) th{position:static}
   :is(#opsDesk,#stayDesk) :is(th,td){font-size:10px;padding:6px;white-space:normal}
 }
