@@ -285,6 +285,7 @@
           </section>
         ` : ""}
         <p class="room-receipt-status"><strong>Checkout Status:</strong> ${escapeHTML(labelStatus(bill.checkoutStatus || ""))}</p>
+        ${bill.companyCredit?`<p class="room-receipt-status"><strong>Transferred to company at checkout</strong> ${escapeHTML(formatMoney(bill.companyCredit.amount,bill.currency))} · ${escapeHTML(bill.companyCredit.accounts.map(x=>x.name+" · "+x.statement).join(", "))}</p>`:""}
         <div class="room-receipt-separator is-light"></div>
         <footer class="room-receipt-footer">
           ${messages.thankYou ? `<strong>${escapeHTML(messages.thankYou)}</strong>` : ""}

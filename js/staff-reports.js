@@ -140,7 +140,7 @@ const StaffReports = (() => {
         ["Gross stay revenue",b.grossRoomRevenue],["Less refunds",b.refunds],["Net room revenue",b.netRoomRevenue],...returned,
         ["Paid against stays",b.paidAmount],["Outstanding",b.unpaidAmount],["Advances included",b.advances],
         ["Discounts included",b.discounts],["Tax included",b.taxes],["Net collections by payment date",receipt(r)]
-      ]),method(r,"Room"),statuses("Booking status",r.bookingStatuses,true));
+      ]),method(r,"Rooms & services"),statuses("Booking status",r.bookingStatuses,true));
       add("occupancy","Occupancy, ADR and RevPAR",roomDaily(r));
       add("arrivals","Arrival list",section("Scheduled arrivals",op,r.arrivals));
       add("departures","Departure list",section("Scheduled departures",op,r.departures));
@@ -165,16 +165,18 @@ const StaffReports = (() => {
         ["Active rooms",b.totalRooms,"Rooms"],["Sellable rooms",b.availableRooms,"Rooms"],["Unavailable",b.maintenanceRooms,"Rooms"]]),
         section("Maintenance now",[room,status],r.maintenance));
     } else {
+      const services=r.payments?.services||{gross:0,tax:0,received:0,daily:[]};
       add("summary","Consolidated trading statement",statement("Hotel and restaurant",[
         ["Food sales",s.foodRevenue],["Room service included in food",s.roomServiceRevenue],
-        ["Room revenue",s.roomRevenue],["Combined net revenue",s.combinedRevenue],
+        ["Room revenue",s.roomRevenue],["Laundry, minibar & events",services.gross],["Combined net revenue",s.combinedRevenue],
         ["Food orders",s.foodOrders,"Orders"],["Room bookings",s.roomBookings,"Bookings"],
         ["Outstanding food",s.pendingFoodAmount],...verification,["Outstanding rooms",s.pendingRoomAmount],...returned,
         ["Net collections by payment date",receipt(f)+receipt(r)]
-      ]),method(f,"Food"),method(r,"Room"));
+      ]),method(f,"Food"),method(r,"Rooms & services"));
       const mix = [
         {dept:"Food",gross:a.grossRevenue,discount:a.discounts,tax:a.taxes,refund:a.refunds,net:a.netRevenue,due:a.unpaidAmount,received:receipt(f)},
-        {dept:"Rooms",gross:b.grossRoomRevenue,discount:b.discounts,tax:b.taxes,refund:b.refunds,net:b.netRoomRevenue,due:b.unpaidAmount,received:receipt(r)}
+        {dept:"Rooms",gross:b.grossRoomRevenue,discount:b.discounts,tax:b.taxes,refund:b.refunds,net:b.netRoomRevenue,due:b.unpaidAmount,received:amt(receipt(r)-services.received)},
+        {dept:"Hotel services",gross:services.gross,discount:0,tax:services.tax,refund:0,net:services.gross,received:services.received}
       ];
       add("departments","Department comparison",section("Revenue, tax and balances",[col("dept","Department"),gross,discount,tax,refund,m("net","Net"),due,m("received","Collected")],mix,taxNote));
       const combined = new Map();
@@ -189,13 +191,20 @@ const StaffReports = (() => {
           combined.set(row.date,line);
         }
       }
-      if (r.dailyRooms!==null) add("daily","Daily revenue and receipts",section("Day book",[day,m("food","Food"),m("room","Rooms"),m("net","Revenue"),m("cashFood","Food receipts"),m("cashRoom","Room receipts"),m("received","Net receipts")],
+      for(const item of services.daily||[]){
+        const line=combined.get(item.date)||{date:item.date,food:0,room:0,cashFood:0,cashRoom:0,received:0};
+        line.extras=item.gross;line.net=amt(line.food+line.room+item.gross);combined.set(item.date,line);
+      }
+      if (r.dailyRooms!==null) add("daily","Daily revenue and receipts",section("Day book",[day,m("food","Food"),m("room","Rooms"),m("extras","Services"),m("net","Revenue"),m("cashFood","Food receipts"),m("cashRoom","Hotel receipts"),m("received","Net receipts")],
         [...combined.values()].sort((x,y)=>x.date.localeCompare(y.date))));
       add("sources","Business sources",groups("Order sources",f.orderSources),groups("Booking channels",r.bookingSourceGroups,true),groups("Booking sources",r.bookingSources,true));
       add("dues","Outstanding by department",section("Food due",[day,order,bill,source,label("payment","Payment"),due],orders.filter(o=>o.due>0),dueNote),
         section("Room due",[booking,room,checkOut,due],stays.filter(x=>x.due>0)));
     }
-    add("collections","Collections and cashbook",...(hasFood?[method(f,"Food"),ledger(f,"Food")]:[]),...(hasRooms?[method(r,"Room"),ledger(r,"Rooms")]:[]));
+    if(hasRooms&&r.payments?.services?.daily?.length)add("hotelServices","Service sales & tax",
+      section("Laundry, minibar & events",[day,m("gross","Incl. tax"),m("tax","Tax"),m("net","Excl. tax"),m("received","Collected")],r.payments.services.daily,
+        "Sales follow posting, delivery or event completion. Deposits count as receipts on collection. Credit notes reduce sales on their issue date."));
+    add("collections","Collections and cashbook",...(hasFood?[method(f,"Food"),ledger(f,"Food")]:[]),...(hasRooms?[method(r,"Rooms & services"),ledger(r,"Rooms & services")]:[]));
     const property = report.hotelName && report.hotelName!==report.hotelSlug ? report.hotelName :
       String(report.hotelSlug||report.hotelName||"Property").replace(/-/g," ").replace(/\b\w/g,s=>s.toUpperCase());
     const stamp = p.generatedAt && !isNaN(+new Date(p.generatedAt)) ?
