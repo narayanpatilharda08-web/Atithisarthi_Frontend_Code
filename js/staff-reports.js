@@ -53,9 +53,11 @@ const StaffReports = (() => {
     [col("label","Method"),n("orders","Entries"),m("revenue","Net collected")],obj.payments?.byMethod,
     "Includes split tenders and posted refunds. Entries count payment movements.");
   const ledger = (obj,name) => section(name+" cashbook",
-    [day,m("receipts","Receipts"),m("refunds","Refunds"),m("cash","Cash"),m("upi","UPI"),m("card","Card"),
+    [day,m("receipts","Receipts"),m("refunds","Refunds"),
+      ...(obj.payments?.daily?.some(d=>d.corrections)?[m("corrections","Corrections")]:[]),
+      m("cash","Cash"),m("upi","UPI"),m("card","Card"),
       m("bank","Bank"),m("online","Online"),m("other","Other"),m("total","Net")],obj.payments?.daily,
-    "Method columns are net of refunds. Room food paid at checkout belongs to Food.");
+    "Method totals deduct refunds and receipt corrections. Room food paid at checkout belongs to Food.");
   const groups = (name,rows,isRooms=false) => section(name,
     [label("label","Group"),n("orders",isRooms?"Bookings":"Orders"),n("cancellations","Cancelled"),m("revenue",isRooms?"Gross":"Net sales")],rows);
   const statuses = (name,rows,isRooms=false) => section(name,[label("label","Status"),n("orders",isRooms?"Bookings":"Orders"),m("revenue",isRooms?"Gross":"Net sales")],rows);

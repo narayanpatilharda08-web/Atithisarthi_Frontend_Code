@@ -250,7 +250,8 @@
         ${action("refresh","Load day",true)}${action("csv","Export CSV")}</div>
         <p>${esc(types[d.type])} · ${d.date} · ${esc(d.timezone)} · Collection date</p>
         ${d.stale?"<p class='cd-error'>Records changed after signing. Review and sign a new revision.</p>":""}
-        ${metrics([["Received",money(r.gross)],["Refunds",money(r.refunds)],["Net receipts",money(r.total)]])}
+        ${metrics([["Received",money(r.gross)],["Refunds",money(r.refunds)],
+          ...(r.corrections?[["Receipt corrections",money(r.corrections)]]:[]),["Net receipts",money(r.total)]])}
         <section><h3>Expected by method</h3>${tenderGrid(r.net)}
           <p>Outside POS shifts ${money(r.offShift)} · Outstanding orders ${money(r.unpaid)}${r.unverified?` (includes ${money(r.unverified)} with missing payment status)`:""} · TEST net excluded ${money(r.test)}</p>
           <details><summary>Payment details · ${r.entries.length}</summary>
