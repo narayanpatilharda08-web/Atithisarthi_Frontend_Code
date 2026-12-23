@@ -37,6 +37,9 @@ module.exports=async(app,base)=>{
     const many=Array.from({length:10},(_,i)=>'<section><h2>Category '+String.fromCharCode(65+i)+'</h2>'+Array.from({length:20},(_,n)=>'<p>Recipe '+String.fromCharCode(65+i)+String.fromCharCode(65+n)+'<b>'+(100+i*20+n)+'</b></p>').join("")+'</section>');
     await card.setContent('<style>body{font:22px Arial}section{break-after:page}h2{margin:0}p{display:flex;justify-content:space-between;margin:10px 0}</style>'+many.join(""));
     const large=await card.pdf(paper);
+    await card.setContent('<style>body{font:20px Arial}section{break-after:page}</style>'+
+      Array.from({length:16},(_,i)=>'<section><h2>Snacks | नाश्ता | Timing 8 am to 10 am</h2><p>Snack '+String.fromCharCode(65+i)+' | नाश्ता | 90</p></section>').join(""));
+    const extended=await card.pdf(paper);
     await p.goto(base);
     await click("Menu & gallery");await click("Menu items");await click("Scan menu");
     const file=p.locator('[name="scanFile"]');
@@ -51,6 +54,16 @@ module.exports=async(app,base)=>{
     await p.getByText(/Scan failed/).waitFor();assert(await file.isEnabled());
     await file.setInputFiles({name:"a.jpg",mimeType:"image/jpeg",buffer:jpg});
     await click("Cancel scan");await p.getByText(/Scan cancelled/).waitFor();assert(await file.isEnabled());
+    await p.locator('[name="force"]').check();
+    await file.setInputFiles({name:"extended.pdf",mimeType:"application/pdf",buffer:extended});
+    await p.getByText(/Image mode supports up to 12 pages/).waitFor();
+    await p.locator('[name="force"]').uncheck();
+    await upload("extended.pdf",extended);
+    await p.getByText(/16 selected · 1 category/).waitFor();
+    await click("Next");
+    assert.equal(await p.locator('.scan-fields [name="price"]').first().inputValue(),"90.00");
+    assert.equal(await p.locator('.scan-fields [name="category"]').first().inputValue(),"Snacks");
+    await click("Back to menu");await click("Scan menu");
     await upload("large.pdf",large);
     await p.getByText(/200 selected · 10 categories/).waitFor();
     await click("Next");await click("Previous");await click("Review import");await button("Import 200 dishes").waitFor();

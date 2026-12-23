@@ -297,7 +297,7 @@ const MenuBulk=(()=>{
     run("Loading menu…",async()=>{
       if(action==="history")return history();
       if(action==="scan"){
-        const [menu,tools]=await Promise.all([request(),import("/js/menu-scanner.js?v=1")]);
+        const [menu,tools]=await Promise.all([request(),import("/js/menu-scanner.js?v=2")]);
         if(!live())return;
         model=menu;
         note("Scan up to 500 dishes. New categories need owner permission.");

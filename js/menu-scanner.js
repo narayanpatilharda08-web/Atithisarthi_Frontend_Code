@@ -1,6 +1,6 @@
 "use strict";
-import {scan} from "./menu-reader.js";
-import {extract,pageLines} from "./menu-parser.js";
+import {scan} from "./menu-reader.js?v=2";
+import {extract,pageLines} from "./menu-parser.js?v=2";
 
 export function scanner({model,body,panel,live,dialog,note,node,field,button,box,help,errors,preview,confirmButton,submit,back}){
   const {norm,paise}=MenuFiles;
@@ -9,7 +9,7 @@ export function scanner({model,body,panel,live,dialog,note,node,field,button,box
   intro.append(node("strong","Scan a printed menu"),help("Choose clear, upright photos or an unlocked PDF. Files are read on this device. Review each price before importing."));
   const lang=field(controls,"Language","language","eng",[["eng","English"],["hin","Hindi + English"]]);
   const layout=field(controls,"Menu layout","layout","auto",[["auto","Detect columns"],["one","Single column"],["two","Two equal columns"]]);
-  const picker=field(intro,"Photos or PDF · up to 12 pages","scanFile","","file",{multiple:true,accept:"image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"});
+  const picker=field(intro,"Up to 24 pages · max 12 photos or scans","scanFile","","file",{multiple:true,accept:"image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"});
   const force=field(controls,"Read PDF as an image","force",false,"checkbox");
   const setup=box("scan-setup");
   const heading=intro.firstElementChild,description=intro.children[1];
@@ -76,8 +76,10 @@ export function scanner({model,body,panel,live,dialog,note,node,field,button,box
     function update(){
       feedback.replaceChildren();
       const use=selected(),marked=use.filter(r=>r.check||!r.category.trim()||paise(r.price)===null).length;
-      total.textContent=use.length+" selected · "+new Set(use.map(r=>norm(r.category)).filter(Boolean)).size+" categories";
-      stats.textContent=marked?marked+" flagged for review":"Check all names and prices";
+      const count=new Set(use.map(r=>norm(r.category)).filter(Boolean)).size;
+      total.textContent=use.length+" selected · "+count+(count===1?" category":" categories");
+      const missing=use.filter(r=>!r.category.trim()).length;
+      stats.textContent=marked?marked+" flagged for review"+(missing?" · "+missing+" need a category":""):"Check all names and prices";
       review.disabled=!use.length;
     }
     function render(){
@@ -151,6 +153,9 @@ export function scanner({model,body,panel,live,dialog,note,node,field,button,box
     tools.append(add,all,none,again);
     const overview=box("scan-overview");
     overview.append(total,stats);
+    for(const warning of result.warnings){
+      const message=help(warning);message.classList.add("scan-warn");message.setAttribute("role","alert");wrap.append(message);
+    }
     wrap.append(overview,source,help("Untick unwanted dishes. Edit a category and apply it to its group. Check the source for missing dishes."),tools,
       labels,nav,entries,settings,review,feedback);
     out.replaceChildren(wrap);render();
