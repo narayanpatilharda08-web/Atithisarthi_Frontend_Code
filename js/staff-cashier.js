@@ -362,5 +362,42 @@
       displayReceipt(id,data.receipt);
     });
   });
+  function reviewHistoricalTables() {
+    open("Release older paid tables");
+    run(()=>api("/cashier/legacy-tables"),({orders})=>{
+      if (!orders.length) return show("<p>No eligible historical table orders.</p>");
+      const requestId=crypto.randomUUID();
+      show(`<form id="legacyRelease">
+        <p>Paid staff orders over 30 days old without a final billing snapshot. Release only tables that are no longer in service.</p>
+        <section>${orders.map(o=>`<label class="cd-choice"><input type="checkbox" name="order" value="${esc(o.id)}">
+          <span><strong>#${esc(o.id)} · ${esc(o.table)} · ${money(o.amount)}</strong>
+          <small>Paid ${esc(time(o.paidAt))} · Kitchen: ${esc(o.kitchen)}</small></span></label>`).join("")}</section>
+        <p>Closing is permanent. No payment, invoice or kitchen ticket will be created. Prior records stay unchanged.</p>
+        <label>Reason for release<input name="reason" required minlength="8" maxlength="300" autocomplete="off"></label>
+        <label class="cd-choice"><input name="verified" type="checkbox" required>
+          <span>I checked the selected orders and confirm service has ended.</span></label>
+        <label>Owner PIN<input name="currentPin" type="password" autocomplete="off" required inputmode="numeric"
+          maxlength="12" pattern="[0-9]{4,12}"></label>
+        <footer>${action("cancel","Cancel")}${submit("Confirm table release")}</footer>
+      </form>`,clear,form=>{
+        const selected=new FormData(form).getAll("order");
+        const items=orders.filter(o=>selected.includes(o.id)).map(({id,stamp})=>({id,stamp}));
+        const currentPin=form.elements.currentPin.value;
+        form.elements.currentPin.value="";
+        const reason=form.elements.reason.value.trim();
+        if (!items.length) throw Error("Select at least one table to release.");
+        if (reason.length<8) throw Error("Explain the reason in at least eight characters.");
+        run(()=>api("/cashier/legacy-tables",{items,requestId,currentPin,reason}),data=>{
+          if(data.closed.includes(String(STAFF_STATE.selectedTableOrderId))) closeStaffTableOrderDetail({restoreFocus:false});
+          show(`<section><h3>Tables released</h3><p>Closed ${data.closed.map(id=>"#"+esc(id)).join(", ")}.
+            No payment or invoice created.</p>${action("done","Done",true)}</section>`,clear);
+          Promise.allSettled([loadStaffTableActivity({silent:true}),loadStaffOrders({silent:true})]);
+        },true);
+      });
+    });
+  }
+  document.addEventListener("click",e=>{
+    if (e.target.closest("[data-legacy-tables]") && isStaffOwnerSession() && !busy) reviewHistoricalTables();
+  });
   window.cashierDesk={clear,payment};
 })();

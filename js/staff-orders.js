@@ -291,6 +291,8 @@ const STAFF_ORDER_STATUS_LABELS = {
   new: "Received",
   confirmed: "Confirmed",
   preparing: "Preparing",
+  ready: "Ready",
+  legacy_closed: "Closed · historical",
   completed: "Completed / Served",
   cancelled: "Cancelled",
   payment_pending: "Payment Pending",
@@ -7344,6 +7346,11 @@ const ROOM_SERVICE_NEXT_STATUS = Object.freeze({
   cancelled: []
 });
 
+function staffOperationalStage(order) {
+  const stage = order.effectiveKitchenStatus || order.kitchenStatus || order.status || "new";
+  return ({ accepted: "confirmed", served: "completed" })[stage] || stage;
+}
+
 function buildStaffOrderCard(order = {}) {
   const orderId = order.id || "";
   const paymentStatus = getStaffOrderPaymentStatus(order);
@@ -7356,7 +7363,8 @@ function buildStaffOrderCard(order = {}) {
   const orderStatus = order.status || "new";
   const isTable = String(order.orderType || order.order_type) === "dine-in";
   const pendingRound = isTable && getStaffOrderRounds(order).filter(r => !["served","cancelled"].includes(r.status)).at(-1);
-  const displayStage = privateRoomServiceStage(order) || (pendingRound && pendingRound.status) ||
+  const archived = orderStatus === "legacy_closed";
+  const displayStage = archived ? orderStatus : privateRoomServiceStage(order) || (pendingRound && pendingRound.status) ||
     (isTable && order.effectiveKitchenStatus) || orderStatus;
   const orderStatusLabel = (pendingRound ? "Round " + pendingRound.sequence + " · " : "") +
     getStaffRecordStatusLabel(displayStage, "order");
@@ -7378,7 +7386,8 @@ function buildStaffOrderCard(order = {}) {
   const itemSummary = getStaffOrderItemSummary(order);
   const elapsedLabel = formatStaffElapsedTime(order.createdAt);
   const isExpanded = STAFF_STATE.expandedOrderIds.has(String(orderId));
-  const canManageBilling = !paymentExceptionMeta.visible && canViewFinancials && (isStaffOwnerSession() || !getStaffOrderRoomServiceMeta(order).chargeToRoom);
+  const review = order.legacyBillingReview && !archived;
+  const canManageBilling = !archived && !review && !paymentExceptionMeta.visible && canViewFinancials && (isStaffOwnerSession() || !getStaffOrderRoomServiceMeta(order).chargeToRoom);
   const markBilledDisabled =
     !orderId || normalizeStatus(billingStatus) === "billed" ? "disabled" : "";
   const markPaidDisabled =
@@ -7400,7 +7409,7 @@ function buildStaffOrderCard(order = {}) {
   const markFamilyBilledLabel = markFamilyBilledDisabled ? "Full Table Billed" : "Mark Full Table Billed";
   const markFamilyPaidLabel = markFamilyPaidDisabled ? "Full Table Paid" : "Mark Full Table Paid";
   const note = order.note ? `<p class="staff-order-note"><strong>Note:</strong> ${escapeHTML(order.note)}</p>` : "";
-  const addMoreItemsButton = staffCan("take") && order.canAddItems === true
+  const addMoreItemsButton = !archived && !review && staffCan("take") && order.canAddItems === true
     ? `<button class="staff-btn staff-add-more-items-btn" type="button" data-staff-add-more-items data-order-id="${safeOrderId}" aria-controls="staffTakeOrderCreateView">Add More Items</button>`
     : "";
   const billingActionButtons = canManageBilling
@@ -7493,11 +7502,14 @@ function buildStaffOrderCard(order = {}) {
           ${buildStaffOrderRoundsMarkup(order)}
           ${familyActionHint ? `<p class="staff-order-family-hint">${escapeHTML(familyActionHint)}</p>` : ""}
 
+          ${archived ? '<p>Paid earlier. Table released without issuing a new invoice.</p>' : ""}
+          ${review ? '<p>Paid earlier. Original billing snapshot unavailable. Owner review required.</p>' : ""}
           <div class="staff-order-actions">
+            ${review && isStaffOwnerSession() ? '<button class="staff-btn secondary" type="button" data-legacy-tables>Review older paid tables</button>' : ""}
             ${addMoreItemsButton}
             ${billingActionButtons}
             ${
-              canViewFinancials && (!paymentExceptionMeta.visible || order.billNumber)
+              !archived && !review && canViewFinancials && (!paymentExceptionMeta.visible || order.billNumber)
                 ? `<button class="staff-btn secondary" type="button" data-staff-view-bill data-order-id="${safeOrderId}">View Bill</button>`
                 : ""
             }
@@ -8298,18 +8310,18 @@ function buildStaffRecordStatusOptions(statuses = [], selectedStatus = "", type 
 function buildStaffRecordStatusControls(type = "", record = {}, statuses = []) {
   const recordId = record.id || "";
   const safeRecordId = escapeHTML(recordId);
-  if (type === "order" && !isStaffOwnerSession()) {
-    if (!staffCan("cancel") || ["cancelled","completed"].includes(record.status)) return "";
-    statuses = [record.status || "new", "cancelled"];
-  }
-  const roomStage = type === "order" && isStaffOwnerSession() && privateRoomServiceStage(record);
-  const selectedStatus = roomStage || record.status || "new";
+  let selectedStatus = record.status || "new";
   let kitchenVersion = "";
-  if (roomStage) {
-    const next = ROOM_SERVICE_NEXT_STATUS[roomStage];
-    if (!next?.length) return "";
-    statuses = [roomStage, ...next];
-    kitchenVersion = 'data-room-kitchen-version="' + escapeHTML(record.version || 1) + '"';
+  if (type === "order" && !isStaffGatewayControlledOrderStatus(selectedStatus)) {
+    if (record.legacyBillingReview || ["legacy_closed","completed","cancelled"].includes(selectedStatus)) return "";
+    selectedStatus = staffOperationalStage(record);
+    const finalized = record.paymentStatus === "paid" || record.billingStatus === "billed" || !!record.billNumber;
+    const allowed = ROOM_SERVICE_NEXT_STATUS[selectedStatus] || [];
+    const next = allowed.filter(stage => stage === "cancelled"
+      ? !finalized && (isStaffOwnerSession() || staffCan("cancel")) : isStaffOwnerSession());
+    if (!next.length) return "";
+    statuses = [selectedStatus, ...next];
+    kitchenVersion = 'data-order-version="' + escapeHTML(record.version || 1) + '"';
   }
   const isGatewayControlledOrder =
     type === "order" && isStaffGatewayControlledOrderStatus(selectedStatus);
@@ -11999,7 +12011,21 @@ function getStaffSelectedTableOrderRenderSignature(order = null) {
   return order ? JSON.stringify(order) : "";
 }
 
-async function loadSelectedStaffTableOrder({ announceConflict = false, silent = false } = {}) {
+function staffConflictMessage(error) {
+  const code = error?.responseData?.code;
+  if (code === "ORDER_BILLING_SNAPSHOT_UNAVAILABLE") {
+    return "This older order lacks the original billing snapshot. No invoice was issued. Ask the owner to review it.";
+  }
+  if (code === "ORDER_STATE_FINALITY_CONFLICT") {
+    return "This change is not allowed. Check the current kitchen stage, payment and billing status.";
+  }
+  if (code === "ORDER_VERSION_CONFLICT" || code === "KDS_TICKET_CHANGED") {
+    return "The order changed since you opened it. Check the latest details before trying again.";
+  }
+  return error?.responseData?.message || error?.message || "The change could not be applied.";
+}
+
+async function loadSelectedStaffTableOrder({ conflict = null, silent = false } = {}) {
   const orderId = String(STAFF_STATE.selectedTableOrderId || "").trim();
   if (!orderId) return null;
 
@@ -12033,11 +12059,8 @@ async function loadSelectedStaffTableOrder({ announceConflict = false, silent = 
     if (!silent || nextRenderSignature !== previousRenderSignature) {
       renderStaffTableOrderDetail();
     }
-    if (announceConflict) {
-      setStaffTableOrderDetailNotice(
-        "This order was updated by another staff member. The latest order details have been loaded.",
-        "warning"
-      );
+    if (conflict) {
+      setStaffTableOrderDetailNotice(staffConflictMessage(conflict) + (nextOrder ? " Latest details loaded." : ""), "warning");
     }
     return STAFF_STATE.selectedTableOrder;
   } catch (error) {
@@ -12675,13 +12698,13 @@ async function submitStaffOrderItemAddition({ tableNumber, note, entries }) {
       "ORDER_VERSION_CONFLICT", "TABLE_CHANGED", "ORDER_CLOSED", "PAYMENT_LOCKED", "BILLING_LOCKED"
     ]);
     if (error?.status === 409 && conflictCodes.has(error.responseData?.code)) {
-      await loadSelectedStaffTableOrder({ announceConflict: true }).catch(() => {});
+      await loadSelectedStaffTableOrder({ conflict: error }).catch(() => {});
       if (STAFF_STATE.selectedTableOrder) {
         STAFF_STATE.tableOrderTarget = { ...STAFF_STATE.selectedTableOrder };
         syncStaffTableOrderMode();
       }
       setStaffTableOrderStatus(
-        `${error.message || "The order changed."} Your new-items cart is preserved for review.`,
+        `${staffConflictMessage(error)} Your new-items cart is preserved for review.`,
         "warning"
       );
       return;
@@ -12907,6 +12930,8 @@ function showStaffDashboardView(staffUser = {}) {
   const resolvedStaffUser = { ...staffUser, features: featureConfig };
   STAFF_STATE.featureConfig = featureConfig;
   STAFF_STATE.staffUser = resolvedStaffUser;
+  const legacyReview = $("#staffLegacyTables");
+  if (legacyReview) legacyReview.hidden = !isStaffOwnerSession();
   // SSE can remain idle across a plan change. Refresh the workspace on a
   // changed server projection and discard data from the previous access scope.
   window.clearInterval(staffPlanTimer);
@@ -15001,7 +15026,7 @@ function getStaffRecordStatusEndpoint(recordType = "") {
   return "";
 }
 
-async function patchStaffRecordStatus(recordType, recordId, status) {
+async function patchStaffRecordStatus(recordType, recordId, status, expectedVersion) {
   const endpoint = getStaffRecordStatusEndpoint(recordType);
 
   if (!endpoint) {
@@ -15015,7 +15040,7 @@ async function patchStaffRecordStatus(recordType, recordId, status) {
       headers: {
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({ status })
+      body: JSON.stringify(recordType === "order" && expectedVersion ? { status, expectedVersion: Number(expectedVersion) } : { status })
     }
   );
 }
@@ -15137,6 +15162,9 @@ function applyStaffOrderMutationResult(result = {}, orderId = "") {
     renderCurrentStaffOrders();
   }
   renderStaffTableActivity();
+  if (resultOrders.some(order => order.orderType === "dine-in") && STAFF_STATE.tableActivityLoaded) {
+    loadStaffTableActivity({ silent: true }).catch(() => {});
+  }
   renderStaffDashboardPrimaryKpis();
   renderStaffDashboardRecentOrders();
   return updatedOrder;
@@ -15217,7 +15245,7 @@ async function handleStaffOrderAction(button, action, actionLabel) {
     const managerAccessMessage =
       error?.status === 403
         ? "Manager access is required to update billing or payment from this staff panel."
-        : error.message || `Failed to ${actionLabel.toLowerCase()}`;
+        : error?.status === 409 ? staffConflictMessage(error) : error.message || `Failed to ${actionLabel.toLowerCase()}`;
     if (error?.status === 409 && error.responseData?.order) {
       applyStaffOrderMutationResult({ order: error.responseData.order }, orderId);
       if (String(STAFF_STATE.selectedTableOrderId) === String(orderId)) {
@@ -15229,7 +15257,7 @@ async function handleStaffOrderAction(button, action, actionLabel) {
       error?.status === 409 &&
       String(STAFF_STATE.selectedTableOrderId) === String(orderId)
     ) {
-      await loadSelectedStaffTableOrder({ announceConflict: true }).catch(() => {});
+      await loadSelectedStaffTableOrder({ conflict: error }).catch(() => {});
     } else if (String(STAFF_STATE.selectedTableOrderId) === String(orderId)) {
       setStaffTableOrderDetailNotice(managerAccessMessage, "error");
     } else {
@@ -15337,19 +15365,21 @@ async function handleStaffRecordStatusAction(button) {
     setStaffActionBusyState(button, true);
     button.textContent = "Updating...";
     let result;
-    if (recordType === "order" && select.dataset.roomKitchenVersion && ["ready", "completed"].includes(status)) {
+    if (recordType === "order" && select.dataset.orderVersion && ["ready", "completed"].includes(status)) {
       // Use the same version check and permissions as Kitchen. Its response
       // omits billing details, so retain the full order card's financial data.
-      const stage = privateRoomServiceStage(findStaffOrder(recordId) || {});
+      const current = String(STAFF_STATE.selectedTableOrderId) === String(recordId)
+        ? STAFF_STATE.selectedTableOrder : findStaffOrder(recordId);
+      const stage = staffOperationalStage(current || {});
       if (!ROOM_SERVICE_NEXT_STATUS[stage]?.includes(status)) {
-        throw Object.assign(new Error("Room service changed. Check the latest kitchen stage."), { status: 409 });
+        throw Object.assign(new Error("Order changed. Check the latest kitchen stage."), { status: 409 });
       }
       const next = status === "completed" ? "served" : "ready";
-      const ticket = await patchStaffKdsOrderKitchenStatus(recordId, next, 0, select.dataset.roomKitchenVersion);
+      const ticket = await patchStaffKdsOrderKitchenStatus(recordId, next, 0, select.dataset.orderVersion);
       const { status: orderStatus, kitchenStatus, effectiveKitchenStatus, version } = ticket.order;
-      result = { order: { ...findStaffOrder(recordId), id: recordId, status: orderStatus, kitchenStatus, effectiveKitchenStatus, version } };
+      result = { order: { ...current, id: recordId, status: orderStatus, kitchenStatus, effectiveKitchenStatus, version } };
     } else {
-      result = await patchStaffRecordStatus(recordType, recordId, status);
+      result = await patchStaffRecordStatus(recordType, recordId, status, select.dataset.orderVersion);
     }
 
     if (recordType === "reservation") {
@@ -15378,12 +15408,12 @@ async function handleStaffRecordStatusAction(button) {
     }
   } catch (error) {
     console.error(`Staff ${recordType} status update failed:`, error);
-    if (select.dataset.roomKitchenVersion && error?.status === 409) {
+    if (select.dataset.orderVersion && error?.status === 409) {
       await loadStaffOrders().catch(() => {});
     }
-    const errorMessage = error.message || "Failed to update status";
+    const errorMessage = recordType === "order" && error?.status === 409 ? staffConflictMessage(error) : error.message || "Failed to update status";
     if (recordType === "order" && error?.status === 409 && String(STAFF_STATE.selectedTableOrderId) === String(recordId)) {
-      await loadSelectedStaffTableOrder({ announceConflict: true }).catch(() => {});
+      await loadSelectedStaffTableOrder({ conflict: error }).catch(() => {});
     } else if (recordType === "order" && String(STAFF_STATE.selectedTableOrderId) === String(recordId)) {
       setStaffTableOrderDetailNotice(errorMessage, "error");
     } else {
