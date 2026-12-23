@@ -11,6 +11,35 @@ const auth = source.slice(source.indexOf("let staffRefreshPromise"), source.inde
 const requests = source.slice(source.indexOf("const pendingStaffReads ="), source.indexOf("function setStaffGatewayStatusMessage"));
 const reply = (status, body = {}) => Response.json(body, { status });
 
+test("Kitchen confirmation distinguishes original order completion from stage and add-on changes", () => {
+  const start = source.indexOf("function getStaffKdsStatusConfirmMessage(");
+  const end = source.indexOf("function hasStaffRecordStatusChanged(", start);
+  const ctx = {
+    findStaffOrder: () => ({ tableNumber: "G02" }),
+    getStaffOrderRounds: () => [],
+    findStaffKdsOrder: () => ({ tableNumber: "G02", kitchenStatus: "ready" }),
+    getStaffOrderTableLabel: order => order.tableNumber,
+    getStaffKdsOrderKitchenStatus: order => order.kitchenStatus,
+    getStaffKdsStatusLabel: status => status
+  };
+  vm.runInNewContext(source.slice(start, end), ctx);
+  const confirm = ctx.getStaffKdsStatusConfirmMessage;
+  for (const sequence of [0, 1]) {
+    assert.match(confirm("354", "served", sequence), /marks the original order as completed/);
+  }
+  const extra = confirm("354", "served", 2);
+  assert.match(extra, /Round 2/);
+  assert.match(extra, /Only this round/);
+  assert.doesNotMatch(extra, /completed/);
+  for (const stage of ["accepted", "preparing", "ready", "delayed"]) {
+    assert.doesNotMatch(confirm("354", stage), /completed/);
+  }
+  for (const message of [confirm("354", "served"), extra, confirm("354", "ready")]) {
+    assert.match(message, /G02/);
+    assert.match(message, /Billing and payment stay unchanged/);
+  }
+});
+
 function client(fetch) {
   const state = { token: "old", prompts: 0 };
   const context = {

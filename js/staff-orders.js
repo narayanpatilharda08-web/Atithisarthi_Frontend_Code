@@ -15277,7 +15277,12 @@ function getStaffKdsStatusConfirmMessage(orderId, nextKitchenStatus, roundSequen
     `Table: ${tableLabel}`,
     `Current stage: ${currentStatusLabel}`,
     "",
-    "This only updates the kitchen display stage. It does not change billing, payment, or customer order status."
+    Number(roundSequence) >= 2
+      ? "Only this round’s kitchen stage will change."
+      : nextKitchenStatus === "served"
+        ? "Serving this ticket also marks the original order as completed."
+        : "Only the kitchen stage will change.",
+    "Billing and payment stay unchanged."
   ].join("\n");
 }
 
