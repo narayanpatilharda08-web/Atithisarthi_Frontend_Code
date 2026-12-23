@@ -71,6 +71,21 @@
       const add=button("Add "+singular[kind],()=>edit(),"catalogue-primary");
       add.id="catalogueAdd";add.disabled=full;
       toolbar.append(find,submit,add);area.append(toolbar);
+      if(kind==="items"&&typeof MenuBulk!=="undefined"){
+        const tools=node("div",null,"mb-tools");
+        for(const [action,label] of Object.entries({import:"Import menu",photos:"Match photos",prices:"Update prices",history:"History & undo",export:"Export"})){
+          tools.append(button(label,()=>{
+            if(saving)return;
+            const token=++seq;
+            MenuBulk.open({action,node,button,field,area,dialog,note,url,
+              valid:()=>dialog.open&&token===seq,
+              lock:busy=>{saving=busy;get("catalogueClose").disabled=busy;tabs.inert=busy;},
+              back:message=>{page=1;search="";reload(message);}
+            });
+          }));
+        }
+        area.append(tools);
+      }
       if(!data.rows.length)area.append(node("p",search?"No matches. Clear search and try again.":"No "+names[kind].toLowerCase()+" yet.","catalogue-empty"));
       for(const row of data.rows){
         const card=node("article",null,"catalogue-row");
@@ -82,7 +97,7 @@
         title.append(node("strong",label));
         const extra=kind==="gallery"?row.layout:kind==="categories"?[row.staff&&"Staff",row.website&&"Website",row.qr&&"QR"].filter(Boolean).join(", "):
           "₹"+Number(row.price).toFixed(2)+" · "+(data.categories.find(c=>c.key===row.category)?.name||row.category);
-        title.append(node("small",[row.active?"Active":"Inactive",extra].filter(Boolean).join(" · ")));
+        title.append(node("small",[row.active?"Active":"Inactive",extra,row.importCode].filter(Boolean).join(" · ")));
         card.append(title,button("Edit",()=>edit(row)),button("Remove",()=>{
           if(window.confirm("Remove "+label+" from this business? Existing bills stay unchanged."))save("DELETE",row,{stamp:row.stamp});
         }));

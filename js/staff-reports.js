@@ -322,8 +322,12 @@ const StaffReports = (() => {
   // A single standard Open XML worksheet. Inline string cells cannot execute
   // user input as formulas. Numeric cells remain usable for reconciliation.
   function workbook(model,selected) {
-    const records=sheetData(model,selected);
-    const width=Math.max(4,...selected.sections.map(sec=>sec.columns.length));
+    return makeWorkbook(sheetData(model,selected),Math.max(4,...selected.sections.map(sec=>sec.columns.length)));
+  }
+  function tableWorkbook(table){
+    return makeWorkbook(table.map((cells,i)=>({style:i?0:3,cells})),table[0].length);
+  }
+  function makeWorkbook(records,width){
     const merges=[];
     const xml=v=>esc(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,"");
     const rows=records.map(({style,cells},i)=>{
@@ -375,6 +379,6 @@ const StaffReports = (() => {
     return new Blob([...parts,...directory,Uint8Array.of(80,75,5,6,0,0,0,0,...u16(num),...u16(num),...u32(size),...u32(start),0,0)],
       {type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
   }
-  return {book,operations,render,printDocument,csv,workbook,pageSize};
+  return {book,operations,render,printDocument,csv,workbook,tableWorkbook,pageSize};
 })();
 if (typeof module!=="undefined") module.exports=StaffReports;
