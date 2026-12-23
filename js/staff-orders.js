@@ -773,6 +773,7 @@ function setStaffToken(token) {
 }
 
 function clearStaffToken() {
+  globalThis.OfflinePOS?.forget();
   (privateOwnerTab ? sessionStorage : localStorage).removeItem(STAFF_TOKEN_KEY);
 }
 
@@ -12722,6 +12723,18 @@ async function handleStaffTableOrderSubmit(event) {
     return;
   }
   if (!getStaffTableOrderingState().staffOrderingEnabled) return markStaffOrderingPaused();
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    if (STAFF_STATE.tableOrderMode === "add" || STAFF_STATE.tableOrderIdempotencyKey) {
+      return setStaffTableOrderStatus("Reconnect to check the existing order before adding or retrying.", "warning");
+    }
+    if (customerName || customerPhone) {
+      return setStaffTableOrderStatus("Guest details require a connection. Offline orders are table-only.", "warning");
+    }
+    if (!window.OfflinePOS?.open({table:tableNumber,entries,note,clear:()=>clearStaffTableOrderForm()})) {
+      setStaffTableOrderStatus("No offline menu available. Reconnect and open Take Order.", "warning");
+    }
+    return;
+  }
   if (STAFF_STATE.tableOrderMode === "add") {
     await submitStaffOrderItemAddition({ tableNumber, note, entries });
     return;
@@ -12853,6 +12866,7 @@ function setStaffOrdersLoading(message = "") {
 }
 
 function showStaffLoginView(message = "") {
+  window.OfflinePOS?.stop();
   window.cashierDesk?.clear();
   window.operationsDesk?.clear();
   window.stayDesk?.clear();
@@ -15518,6 +15532,16 @@ function startStaffWorkspace(user, initialBoard = null) {
     return;
   }
   showStaffDashboardView(user);
+  if (globalThis.OfflinePOS && !privateOwnerTab && !isStaffKdsDisplayMode() &&
+      staffCan("take") && canStaffUseFeature("food") && canStaffAccessView("table-order")) {
+    window.OfflinePOS.start({
+      slug:user.hotelSlug, refresh:queueStaffOrderSync,
+      api:(body,probe)=>staffFetchJson(STAFF_API_BASE+"/orders/offline"+(probe?"?probe=1":""),{
+        cache:"no-store",signal:AbortSignal.timeout(20000),
+        ...(body ? {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)} : {})
+      })
+    });
+  } else globalThis.OfflinePOS?.stop();
   const session = STAFF_STATE.staffUser;
   // Start the event stream while the current view loads. Other panels do not
   // determine login success, and their own loaders display their errors.
@@ -15575,10 +15599,13 @@ async function checkExistingStaffSession() {
     updateStaffSoundVolumeControl();
     updateStaffBrowserAlertToggle();
     return true;
-  } catch {
+  } catch (error) {
     if (token === getStaffToken()) {
       // Do not discard the only session reference on a network or service error.
       showStaffLoginView("Could not check the session. Check your connection and refresh to retry.");
+      if (!privateOwnerTab && (!error?.status || error.status>=500)) {
+        globalThis.OfflinePOS?.start({check:()=>staffFetchJson(STAFF_API_BASE+"/me",{cache:"no-store",signal:AbortSignal.timeout(6000)})});
+      }
     }
     return false;
   }

@@ -181,11 +181,13 @@
         ${closed.map(s=>`<details><summary>${esc(s.cashier)} · ${time(s.closed)} · Difference ${money(s.variance)}</summary>${shiftCard(s)}</details>`).join("")||"<p>No closed shifts yet.</p>"}`,
       ()=>shiftList(),f=>{
         const s=find(f);
+        if (s?.mine && window.OfflinePOS?.pending()) throw Error("Sync this device’s offline POS tickets before closing your shift.");
         const payload=s?{action:"close",id:s.id,stamp:s.stamp,counted:read(f.elements.counted),note:f.elements.note.value.trim()}:
           {action:"open",id,opening:read(f.elements.opening)};
         if (s && (!s.mine||payload.counted!==s.expected) && !payload.note) throw Error("Enter a note for variance or another cashier’s shift.");
         if (!window.confirm(s?"Close "+s.cashier+"’s shift with "+money(payload.counted)+" counted?":"Open your shift with "+money(payload.opening)+"?")) return;
         run(()=>api("/cashier/shifts",payload),({shift})=>{
+          window.OfflinePOS?.refresh();
           show(shiftCard(shift,true)+action("back","View shifts"),()=>shiftList());
           message(s?"Shift closed. Handover saved.":"Shift opened. POS collections will be linked automatically.");
         },true);

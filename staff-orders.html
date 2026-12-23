@@ -11,6 +11,7 @@
 <meta name="app-contact-sheet-url" content="" />
   <title>Staff Orders</title>
   <link rel="preload" href="js/staff-orders.js" as="script" />
+  <link rel="stylesheet" href="css/offline-pos.css" />
   <link rel="preload" href="js/login-branding.js" as="script" />
   <link rel="stylesheet" href="css/room-operations-manager.css" />
   <link rel="stylesheet" href="css/staff-qr-corrections.css" />
@@ -11370,6 +11371,10 @@ Streamline operations, delight customers, and grow your business with confidence
           </div>
         </div>
 
+        <div id="till-bar" hidden>
+          <span id="till-banner" role="status"></span>
+          <button type="button" id="till-open" hidden>Offline POS</button>
+        </div>
         <div id="staffTakeOrderHome" class="staff-take-order-home">
           <div class="staff-take-order-action-grid">
             <article class="staff-take-order-card is-create">
@@ -12875,6 +12880,8 @@ Streamline operations, delight customers, and grow your business with confidence
     <div id="cashBody"></div>
   </dialog>
   <script src="js/staff-reports.js" defer></script>
+  <button type="button" hidden id="till-float">Offline POS</button>
+  <script src="js/offline-pos.js" defer></script>
   <script src="js/staff-orders.js" defer></script>
   <script src="js/staff-cashier.js" defer></script>
   <dialog id="opsDesk" aria-labelledby="opsHeading">
