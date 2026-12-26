@@ -587,6 +587,23 @@ test("suspension stays visible and resumption retains private client safeguards"
   assert.doesNotMatch(result.ids.content.textContent,/Approve private test simulation/);
 });
 
+test("website readiness explains staff-only dishes without changing category visibility",async()=>{
+  const tenant={...uiTenant(UI_TENANT),businessType:"restaurant",state:"approved_for_test",privateClient:true};
+  const result=await runWorkspace((url,options)=>{
+    if(url.endsWith("/command")&&JSON.parse(options.body).operation==="tenants.get")
+      return uiData({tenant,release:{website:true,food:true,orderingRequested:true}});
+    if(url.endsWith("/release-check"))return uiData({checks:{websiteMenu:false}});
+    return uiResponse(url,options);
+  });
+  await uiNavigate(result,"goLive");
+  const inspect=uiWalk(result.ids.content).find(n=>n.textContent==="Check release readiness");
+  await inspect.listeners.click();
+  assert.match(result.ids["dialog-body"].textContent,/Dishes visible to guests/);
+  assert.match(result.ids["dialog-body"].textContent,/Menu & gallery → Categories/);
+  assert.match(result.ids["dialog-body"].textContent,/turn off website orders/);
+  assert.equal(result.writes.length,0);
+});
+
 test("private client displays tax-inclusive offline renewal, no mock conversion and no publish permission",async()=>{
   const tenant={...uiTenant(UI_TENANT),state:"approved_for_test",privateClient:true};
   const plan={planVersionId:UI_OTHER,currency:"INR",interval:"month",amountMinor:10000,taxReviewed:true,taxBps:1800,name:"Monthly",capabilities:{pms:true,pos:true}};

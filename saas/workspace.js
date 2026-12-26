@@ -1728,6 +1728,7 @@
         " · DNS ownership "+(config.ownershipFresh?"checked within 24h":"pending")+" · TLS "+(selected?.tlsReady?"ready":"pending")+
         " · Website orders requested "+(config.orderingRequested?"on":"off"),"section-copy"));
       if (!enabled && !legacy) head.body.append(el("p","Before release, verify the owner and paid or complimentary term. Set up the address in Domains, select it in Release settings and review the website. Only custom domains need a TXT record. For orders, enable cash and keep online payment, manual UPI and WhatsApp ordering off.","section-copy"));
+      if(!enabled&&!legacy&&config.orderingRequested)head.body.append(el("p","New categories start on the staff menu. Use Check release readiness to verify that guests can see at least one dish.","gate-note"));
       if(legacy&&!enabled) head.body.append(el("p","Assign a website plan under Subscription. Reserve the existing hostname and verify TXT under Domains. Choose Release settings, then review the website.","section-copy"));
       if(approved&&!enabled&&config.website&&choices.length)actions.append(button("Release settings",()=>actionForm("Release settings",[
         {name:"domainId",label:"Property hostname",options:choices.map(d=>[d.domainId,d.hostname]),required:true,default:selected?.domainId||choices[0].domainId},
@@ -1750,12 +1751,15 @@
           for(const [key,title] of Object.entries({approved:"Private approval",owner:"Verified owner",subscription:"Paid or complimentary term",
             website:"Website plan and content",review:"Website review",domain:"Selected hostname",ownership:"Ownership checked in 24 hours",
             origin:"Eligible HTTPS hostname",tls:"TLS verified at release",ordering:"Ordering matches plan",
+            ...(typeof report.checks.websiteMenu==="boolean"?{websiteMenu:"Dishes visible to guests"}:{}),
             channel:"Checkout settings match release",privateRestrictionCleared:"Client enrollment",
             approvedForPublicUse:"Commercial authorization"})){
             const row=el("div");
             row.append(el("span",title),badge(report.checks[key]?"Ready":"Pending"));rows.append(row);
           }
-          summary.append(rows,el("p","Use Domains to check the address. The HTTPS certificate and website build are checked again at release. Staff-only properties remain private. No changes saved.","gate-note"),
+          summary.append(rows);
+          if(report.checks.websiteMenu===false) summary.append(el("p",C.safeError({code:"TASK8_WEBSITE_MENU_EMPTY"}),"gate-note"));
+          summary.append(el("p","Use Domains to check the address. The HTTPS certificate and website build are checked again at release. Staff-only properties remain private. No changes saved.","gate-note"),
             button("Done",()=>dialog.close()));
           openDialog("Release readiness",summary);
         }catch(error){if(current())message(C.safeError(error),true);}

@@ -65,6 +65,7 @@
       roomReports:reports && rooms,combinedReports:reports && combined};
   }
   function safeError(error) {
+    if (error?.code === "TASK8_WEBSITE_MENU_EMPTY") return "Guests cannot see any dishes. In Business permissions, allow Categories. The owner can then select Website for an active category with an available dish under Menu & gallery → Categories. Or turn off website orders in Release settings.";
     if (error?.code === "TASK8_PLATFORM_NAME") return "Choose a different subdomain. This name is reserved or invalid.";
     if (error?.code === "TASK8_DOMAIN_CONFLICT") return "This address is reserved or belongs to another property. Choose another subdomain.";
     if (error?.code === "TASK8_PLATFORM_PENDING") return "DNS, HTTPS or the website build could not be verified. No address was saved. Please retry shortly.";
