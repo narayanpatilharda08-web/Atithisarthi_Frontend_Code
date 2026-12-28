@@ -1852,6 +1852,7 @@ function resetStaffDashboardState() {
   staffRealtimePendingCards.clear();
   destroyStaffDashboardTrendChart();
   STAFF_STATE.staffUser = null;
+  window.ServeClientHandover?.reset();
   STAFF_STATE.featureConfig = normalizeStaffFeatureConfig();
   STAFF_STATE.activeView = "dashboard";
   STAFF_STATE.paymentGateway = null;
@@ -12930,6 +12931,7 @@ function showStaffDashboardView(staffUser = {}) {
   const resolvedStaffUser = { ...staffUser, features: featureConfig };
   STAFF_STATE.featureConfig = featureConfig;
   STAFF_STATE.staffUser = resolvedStaffUser;
+  window.ServeClientHandover?.start(resolvedStaffUser);
   const legacyReview = $("#staffLegacyTables");
   if (legacyReview) legacyReview.hidden = !isStaffOwnerSession();
   // SSE can remain idle across a plan change. Refresh the workspace on a

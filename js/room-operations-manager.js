@@ -68,6 +68,10 @@ async function updateOwnerRoomCapacity() {
   const meta=await staffFetchJson(STAFF_API_BASE+"/catalogue").catch(()=>null);
   if(ticket!==roomCapacityRead || session!==STAFF_STATE.staffUser || !isStaffOwnerSession())return;
   const room=meta?.resources?.rooms;
+  for(const id of ["roomSheetOpen","roomSheetConfig"]){
+    const entry=document.getElementById(id);
+    if(entry)entry.hidden=room?.allowed!==true;
+  }
   const blocked=room && (!room.allowed || room.used>=room.effective);
   for(const button of controls)button.disabled=!!blocked;
   const status=!room?"":!room.allowed?"Room creation is disabled for this business.":

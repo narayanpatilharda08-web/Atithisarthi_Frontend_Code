@@ -108,9 +108,12 @@ const MenuFiles=(()=>{
     if(!/^\d+(\.\d{1,2})?$/.test(v)||Number(v)>10000000)return null;
     return Math.round(Number(v)*100);
   };
-  async function read(file,forPrices=false){
+  async function sheet(file){
     if(!file||file.size>5*MB||!/\.(csv|xlsx)$/i.test(file.name))fail("Choose a .xlsx or UTF-8 .csv file up to 5 MB.");
-    const rows=/\.csv$/i.test(file.name)?csv(utf.decode(await file.arrayBuffer())):await excel(file);
+    return /\.csv$/i.test(file.name)?csv(utf.decode(await file.arrayBuffer())):await excel(file);
+  }
+  async function read(file,forPrices=false){
+    const rows=await sheet(file);
     const cols=Array.from(rows.shift()||[],norm);
     if(new Set(cols).size!==cols.length||cols.some(x=>!header.map(norm).includes(x))||
       !(forPrices?["item code","price"]:["item code","category","name","price"]).every(k=>cols.includes(k)))
@@ -125,8 +128,8 @@ const MenuFiles=(()=>{
     if(!records.length||records.length>500)fail("Choose 1–500 menu rows per import.");
     return records;
   }
-  function download(rows,format,name){
-    const table=[header,...rows];
+  function download(rows,format,name,columns=header){
+    const table=[columns,...rows];
     const value=v=>'"'+String(v).replace(/^[\s]*[=+\-@\t\r]/,s=>"'"+s).replaceAll('"','""')+'"';
     const blob=format==="csv"?new Blob(["\ufeff"+table.map(r=>r.map(value).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}):
       StaffReports.tableWorkbook(table);
@@ -147,6 +150,6 @@ const MenuFiles=(()=>{
     if(!result.length||result.length>500)fail("Choose 1–500 photos.");
     return result;
   }
-  return {read,download,pictures,norm,paise,csv};
+  return {read,download,pictures,norm,paise,csv,sheet};
 })();
 if(typeof module!=="undefined")module.exports=MenuFiles;

@@ -417,6 +417,77 @@
     render();
     return section;
   }
+  function clientPortfolio(){
+    const toggle=button("View all clients",open);
+    const section=panel("Renewals & handover","Monthly receipts, access dates and setup checks across managed properties.",toggle);
+    section.node.className+=" client-portfolio";
+    const list=section.body, generation=state.navigationGeneration;
+    list.hidden=true;
+    toggle.setAttribute("aria-expanded","false");
+    async function open(){
+      if(!list.hidden){
+        list.hidden=true;list.replaceChildren();toggle.textContent="View all clients";
+        toggle.setAttribute("aria-expanded","false");return;
+      }
+      list.hidden=false;toggle.disabled=true;toggle.textContent="Hide";
+      toggle.setAttribute("aria-expanded","true");
+      list.textContent="Checking subscriptions and database…";
+      const current=()=>generation===state.navigationGeneration&&list.isConnected;
+      try{
+        const data=await request("/portfolio",undefined,true,current);
+        if(!current())return;
+        const stamp=Date.parse(data.asOf);
+        const fmt=new Intl.DateTimeFormat("en-IN",{timeZone:"Asia/Kolkata",day:"numeric",month:"short",year:"numeric"});
+        const clients=data.clients.map(row=>{
+          const days=row.end?Math.ceil((Date.parse(row.end)-stamp)/86400000):null;
+          const due=["paid_active","trialing","complimentary"].includes(row.status)&&days!==null&&days>=0&&days<=7;
+          const progress=C.progressFor(row.model,row.steps.map(step=>({step})),{ownerAssigned:row.ownerReady,configurationReady:row.privateClient},row.state);
+          const next=C.stepsFor(row.model).find(s=>!progress.completedIds.includes(s.id));
+          const setup=row.legacy?"Legacy enrollment":row.state==="suspended"?"Suspended":row.privateClient?"Private client":
+            row.state==="approved_for_test"?(row.ownerReady?"Review private client":"Set owner PIN"):
+            progress.done+"/"+progress.total+" · "+(next?.name||"Review");
+          return {...row,days,due,setup};
+        });
+        const stats=el("div",null,"portfolio-stats");
+        const stat=(label,value)=>{const item=el("div");item.append(el("span",label),el("strong",value));stats.append(item);};
+        stat("Receipts this month",C.currency(clients.reduce((n,x)=>n+x.received,0)));
+        stat("Ends within 7 days",clients.filter(x=>x.due).length);
+        stat("Payment pending",clients.filter(x=>x.status==="pending_payment").length);
+        stat("Grace / expired",clients.filter(x=>["grace","expired"].includes(x.status)).length);
+        const search=el("input"); search.type="search";search.placeholder="Filter businesses";search.setAttribute("aria-label",search.placeholder);
+        const filter=el("select");filter.setAttribute("aria-label","Subscription filter");
+        for(const [k,label] of [["all","All clients"],["soon","Due within 7 days"],["pending_payment","Payment pending"],
+          ["expired","Expired"],["grace","In grace"],["paid_active","Paid"],["trialing","Trials"],["unassigned","Unassigned"],
+          ["setup","Setup incomplete"],["received","Receipts this month"]])filter.add(new Option(label,k));
+        const controls=el("div",null,"controls"),result=el("div");
+        controls.append(search,filter);
+        function render(){
+          const query=search.value.trim().toLowerCase();
+          const matches=clients.filter(x=>(x.name+" "+x.slug).toLowerCase().includes(query)&&
+            (filter.value==="all"||x.status===filter.value||filter.value==="soon"&&x.due||
+             filter.value==="received"&&x.receipts>0||filter.value==="setup"&&!x.legacy&&!x.privateClient));
+          result.replaceChildren(table(["Business","Setup","Subscription","Term end (IST)","Received","Review"],matches,row=>{
+            const actions=el("div",null,"portfolio-actions");
+            actions.append(button("Billing",()=>visit("subscriptions",row.tenantId),"secondary small"),
+              button("Setup",()=>visit("onboarding",row.tenantId),"secondary small"));
+            const end=row.end?fmt.format(new Date(row.end)):"—";
+            const term=row.due?end+" · "+row.days+"d":row.status==="grace"&&row.grace?"Grace to "+fmt.format(new Date(row.grace)):end;
+            const access=row.published?" · Commercial ON":row.reviewed?" · Reviewed":"";
+            return [nameCell(row.name,row.slug),row.setup+access,badge(row.status),el("span",term,row.due?"warning":""),C.currency(row.received),actions];
+          }));
+        }
+        search.oninput=render;filter.onchange=render;
+        const mb=Math.round(data.dbBytes/10000)/100,rss=Math.ceil(data.memoryBytes/1048576);
+        const health=el("p","API and database reachable · Query "+data.queryMs+" ms · Database "+mb+" MB · API memory "+rss+" MiB · "+new Date(data.asOf).toLocaleString(),"section-copy");
+        list.replaceChildren(stats,el("p","Gross INR subscription receipts recorded this month (IST), including tax. Excludes guest bills and simulations. Open Billing for invoice history.","section-copy"),health);
+        if(mb>=400||rss>=400)list.append(el("p","Review capacity before adding clients. "+(mb>=400?"Database has reached 400 MB. ":"")+(rss>=400?"API memory has reached 400 MiB. ":"")+"Check your current plan and remaining usage.","warning"));
+        list.append(el("p","Early warnings at 400 MB database size or 400 MiB process memory. Check file storage, egress and remaining credits in the provider dashboards.","section-copy"),controls,result);
+        render();
+      }catch(e){if(current())list.textContent=e.status===403?"Platform-wide reporting access is required.":"Summary unavailable. Close and retry.";}
+      finally{toggle.disabled=false;}
+    }
+    return section.node;
+  }
   async function overview() {
     setHeading("A clear view of every business.", "Onboarding, commercial access and readiness, brought together.");
     const data = await request("/overview");
@@ -427,7 +498,7 @@
     const split = el("div", null, "grid-two"), safety = panel("Activation stays controlled", "Review configuration before private testing."), getting = panel("A considered path to launch", "One saved step at a time.");
     safety.body.append(el("p", "Manage public access for each business under Business Go Live. Payment collection, DNS and notifications are separate.", "gate-note"));
     getting.body.append(el("p", "Create a business draft, assign its existing owner identity, select reviewed commercial terms and work through the relevant configuration steps.", "section-copy"), button("Continue onboarding →", () => navigate("onboarding")));
-    split.append(safety.node, getting.node); content.replaceChildren(cards, businesses.node, split);
+    split.append(safety.node, getting.node); content.replaceChildren(cards, businesses.node, clientPortfolio(), split);
   }
   function loginAnchor(url, name) {
     const link = el("a", "Staff Login", "button secondary small staff-link");
@@ -980,7 +1051,7 @@
   async function subscriptions() {
     setHeading("Subscriptions, with every decision preserved.", "Review accepted terms, trial boundaries and independent SaaS invoices."); await loadScope({plans:true});
     const tenant = state.selected?.tenant, section = panel("Subscription contract", "SaaS company billing is separate from hotel guest payments.");
-    content.replaceChildren(scopeSelector(() => navigate("subscriptions")), section.node);
+    content.replaceChildren(clientPortfolio(),scopeSelector(() => navigate("subscriptions")), section.node);
     if (!tenant) { section.body.append(empty("Choose a business", "Select a business to review its commercial contract.")); return; }
     if (tenant.managed === false) { preservedBusiness(); return; }
     const subscription = state.selected.subscription;
@@ -1199,7 +1270,11 @@
     const section = panel("Resource usage", "These counts support reviewed resource limits; historical records remain intact.");
     if (state.selected?.tenant) { const data = usageData; const resources = Array.isArray(data.resources) ? data.resources : ["properties", "rooms", "outlets", "staff"].filter(key => data[key] !== undefined).map(key => ({ resource: key, used: typeof data[key] === "object" ? data[key].used : data[key], limit: data[key]?.limit })); section.body.replaceWith(table(["Resource", "Used", "Contract limit"], resources, item => [C.label(item.resource || item.name), item.used ?? item.count, item.limit ?? "Not assigned"])); }
     else section.body.append(empty("Choose a business", "Select a business to see its resource counts."));
-    content.replaceChildren(scopeSelector(() => navigate("usage")), section.node);
+    const records=Array.isArray(usageData?.resources)?usageData.resources:
+      Object.entries(usageData||{}).map(([resource,item])=>({resource,used:item?.used,limit:item?.limit}));
+    const high=records.filter(r=>Number(r.limit)>0&&Number(r.used??r.count)>=Number(r.limit)*0.8);
+    if(high.length)section.node.append(el("p","At least 80% used · "+high.map(r=>C.label(r.resource||r.name)).join(", ")+". Review capacity before adding more.","gate-note"));
+    content.replaceChildren(clientPortfolio(),scopeSelector(() => navigate("usage")), section.node);
   }
   async function support() {
     setHeading("Support access with clear boundaries.", "Explicit scope, an expiry and an accountable reason for every grant."); await loadScope(); const tenant = state.selected?.tenant;

@@ -1,3 +1,13 @@
+.portfolio-stats{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));margin-block:8px 16px}
+.portfolio-stats div{display:grid;gap:6px;padding:14px;border:1px solid #dae7e0;border-radius:12px;background:#f7faf8;color:#1a5849;overflow-wrap:anywhere}
+.portfolio-stats div strong{font-size:clamp(18px,2vw,24px);font-variant-numeric:tabular-nums}
+.client-portfolio .controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-block:16px}
+.client-portfolio .controls :is(select,input){min-width:0;max-width:100%;padding:10px;border:1px solid #cddfd6;border-radius:9px;background:white;font:inherit;color:inherit}
+.client-portfolio .table-wrap{max-height:60vh;overflow:auto}
+.client-portfolio .table-wrap th{position:sticky;top:0;background:#f7faf8;z-index:1}
+.client-portfolio .warning{background:#fff1da;color:#76460c;padding:10px;border-radius:8px}
+.client-portfolio .portfolio-actions{display:flex;gap:6px;flex-wrap:wrap}
+.client-portfolio [hidden]{display:none!important}
 @font-face {
   font-family:Inter;
   font-style:normal;
