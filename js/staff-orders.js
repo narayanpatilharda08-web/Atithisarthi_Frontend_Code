@@ -13699,6 +13699,35 @@ function bindPaymentReview() {
   const status = $("#staffReviewStatus");
   const load = $("#staffReviewLoad");
   const amount = minor => "₹" + (minor / 100).toFixed(2);
+  const type = $("#staffRefundType"), field = $("#staffRefundAmount"), live = $("#staffRefundLive");
+  function refundMinor() {
+    const parts=/^(\d{1,8})(?:\.(\d{1,2}))?$/.exec(field.value);
+    return parts ? Number(parts[1])*100+Number((parts[2]||"").padEnd(2,"0")) : 0;
+  }
+  function preview(changeType=false) {
+    const p=panel.reviewState?.selected;
+    if(!p)return;
+    const available=p.amountMinor-p.refundedMinor;
+    const full=type.value==="full";
+    if(changeType){
+      field.readOnly=full;
+      field.max=(available/100).toFixed(2);
+      field.value=full?field.max:"";
+    }
+    const minor=refundMinor(),left=available-minor;
+    const valid=minor>=100 && (full?left===0:left>=100);
+    const hint="Enter ₹1.00 to "+amount(available-100)+" or select full remaining balance.";
+    field.setCustomValidity(valid?"":hint);
+    $("#staffRefundPreview").textContent=valid?
+      "Refund "+amount(minor)+" · Balance after processing "+amount(left):hint;
+    live.checked=false;
+    live.disabled=!valid || panel.reviewState.mode!=="LIVE";
+    $("#staffRefundWarning").textContent=valid?
+      "I approve returning "+amount(minor)+" in real funds for order #"+p.order+".":"Check the amount before approving a LIVE refund.";
+  }
+  type.addEventListener("change",()=>preview(true));
+  field.addEventListener("input",()=>preview());
+  $("#staffRefundReason").addEventListener("change",()=>{live.checked=false;});
   function text(tag,value,css) {
     const node = document.createElement(tag);
     if (css) node.className = css;
@@ -13717,7 +13746,7 @@ function bindPaymentReview() {
     return b;
   }
   function render(data,state) {
-    const mode=data.mode==="LIVE"?"LIVE":"TEST";
+    const mode=data.mode;
     state.mode=mode;
     const checks = $("#staffReviewChecks");
     checks.replaceChildren();
@@ -13726,6 +13755,8 @@ function bindPaymentReview() {
       ["Property credentials", data.saved ? data.mode : "Missing"],
       ["Secure Online Payment",data.checkoutOff ? "Off · safe to review" : "Turn off before switching keys"],
       ["Property routing",data.routed ? "Active" : "Check routing"],
+      ["Refunds",mode==="LIVE" ? (data.liveRefundAllowed ? "LIVE · real funds" : "LIVE locked") :
+        mode==="TEST" ? "TEST · simulated funds" : "Unavailable"],
       ["Webhook secret",data.webhook ? "Saved" : "Missing"],
       ["Last confirmed capture webhook",data.lastCapture ? new Date(data.lastCapture).toLocaleString() : "No evidence for these keys"],
       ["Last processed refund webhook",data.lastRefund ? new Date(data.lastRefund).toLocaleString() : "No matched refund.processed event"],
@@ -13764,7 +13795,13 @@ function bindPaymentReview() {
       if (p.closedAt) card.append(text("p","Closed in ServeHotels on "+new Date(p.closedAt).toLocaleString()+
         ". Original checkout remains unpaid. No payment or refund was made."));
       if (p.needsReview) card.append(text("p","Review required"));
-      for (const r of p.refunds) card.append(text("p",amount(r.amountMinor) + " · " + r.status + " · " + r.reason.replaceAll("_"," ")));
+      for (const r of p.refunds) card.append(text("p",amount(r.amountMinor) + " · " + r.status + " · " +
+        r.reason.replaceAll("_"," ")+" · "+new Date(r.at).toLocaleString()));
+      if(p.refunds.some(r=>["pending","unknown"].includes(r.status)))
+        card.append(text("p","Refund awaiting confirmation. Use Check status. Do not submit again."));
+      else if(p.refundedMinor>0 && p.amountMinor===p.refundedMinor)
+        card.append(text("strong","Fully refunded · ₹0.00 remaining"));
+      else if(p.canRefund)card.append(text("strong","Refundable "+amount(p.amountMinor-p.refundedMinor)));
       const actions = text("div","","staff-actions");
       if (p.canCheck && p.status!=="PAID") actions.append(button("Inspect payment",() => {
         void run(state.offset,"inspect",{intentId:p.intentId});
@@ -13831,15 +13868,23 @@ function bindPaymentReview() {
         actions.append(button("Check "+mode+" payout",()=>{closeRefund();compare.hidden=false;day.focus();}));
         card.append(compare);
       }
-      if (p.canRefund && (mode==="TEST" || data.liveAllowed===true)) actions.append(button(mode+" refund",() => {
+      if (p.canRefund && (mode==="TEST" || (mode==="LIVE" && data.liveRefundAllowed===true))) actions.append(button(mode+" refund",() => {
+        if(panel.reviewState!==state || load.disabled)return;
         closeRefund();
         state.selected = p;
         const max = p.amountMinor - p.refundedMinor;
-        $("#staffRefundHeading").textContent = mode+" refund · #" + p.order + " · Up to " + amount(max);
+        form.dataset.mode=mode;
+        $("#staffRefundHeading").textContent = mode+" refund · #" + p.order + " · "+amount(max)+" available";
+        $("#staffRefundBalance").textContent="Paid "+amount(p.amountMinor)+" · Already refunded "+amount(p.refundedMinor);
         form.querySelector('button[type="submit"]').textContent="Confirm "+mode+" refund";
-        $("#staffRefundAmount").max = (max / 100).toFixed(2);
+        type.options[0].disabled=max<200;
+        type.value=max<200?"full":"partial";
+        $("#staffRefundApproval").hidden=mode!=="LIVE";
+        live.required=mode==="LIVE";
+        preview(true);
         form.hidden = false;
-        $("#staffRefundAmount").focus();
+        form.scrollIntoView({block:"center"});
+        type.focus({preventScroll:true});
       }));
       card.append(actions);
       list.append(card);
@@ -13872,9 +13917,11 @@ function bindPaymentReview() {
       render(data,state);
       status.textContent = message || "Payment review updated.";
     } catch(error) {
-      if (active()) status.textContent = [message,error.message || "Unable to load payments.","Refresh the review before retrying."].filter(Boolean).join(" ");
+      if (active()) status.textContent = [message,error.message || "Unable to load payments.",
+        operation==="refund"?"Reload payments and check status before another refund.":"Refresh the review before retrying."].filter(Boolean).join(" ");
     } finally {
       if (panel.reviewState === state) load.disabled = false;
+      if (operation==="refund" && active())status.scrollIntoView({block:"center"});
     }
   }
   load.addEventListener("click",() => void run(0));
@@ -13885,11 +13932,15 @@ function bindPaymentReview() {
     event.preventDefault();
     const state = panel.reviewState;
     const p = state?.selected;
-    const amountMinor = Math.round(Number($("#staffRefundAmount").value) * 100);
+    const amountMinor = refundMinor();
+    if(form.hidden || load.disabled)return;
     if (!p || state.session !== STAFF_STATE.staffUser || !getStaffToken()) return resetPaymentReview();
-    if (!window.confirm("Submit a "+state.mode+" refund of " + amount(amountMinor) + " for order #" + p.order + "?"+
-      (state.mode==="LIVE"?" This will return real funds to the customer.":""))) return closeRefund();
-    void run(state.offset,"refund",{intentId:p.intentId,requestId:window.crypto.randomUUID(),amountMinor,
+    const left=p.amountMinor-p.refundedMinor-amountMinor;
+    if(!["TEST","LIVE"].includes(state.mode) || (state.mode==="LIVE" && !live.checked) ||
+       amountMinor<100 || (type.value==="full"?left!==0:left<100) || !form.reportValidity())return;
+    if (!window.confirm("Submit a "+state.mode+" "+type.value+" refund of " + amount(amountMinor) + " for order #" + p.order + "? "+
+      (state.mode==="LIVE"?"This returns real funds and cannot be undone.":"TEST only. No real funds move."))) return closeRefund();
+    void run(state.offset,"refund",{intentId:p.intentId,orderId:String(p.order),refundType:type.value,requestId:window.crypto.randomUUID(),amountMinor,
       refundedMinor:p.refundedMinor,reason:$("#staffRefundReason").value,currentPin:$("#staffRefundPin").value,
       ...(state.mode==="LIVE"?{confirmLive:true}:{confirmTest:true})});
   });

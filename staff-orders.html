@@ -10691,6 +10691,14 @@ body.is-kds-display-mode .staff-kds-card:focus-within {
 #staffPaymentReview .staff-actions { flex-wrap: wrap; }
 #staffPaymentReview .staff-btn { white-space: normal; max-width: 100%; }
 #staffPaymentReview .staff-input { width: 100%; min-width: 0; }
+#staffPaymentReview [hidden] { display: none !important; }
+#staffRefundForm { grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); }
+#staffRefundForm > :is(h4,p,.staff-actions,#staffRefundApproval) { grid-column: 1 / -1; }
+#staffRefundForm[data-mode="LIVE"] { border-color: #b04932; }
+#staffRefundApproval { display: flex; align-items: center; gap: 10px; color: #922b1a; font-weight: 600; }
+#staffRefundApproval input { flex: 0 0 20px; width: 20px; height: 20px; }
+#staffRefundAmount:read-only { background: #f6f1eb; }
+#staffReviewList article { align-content: start; }
 .staff-gateway-status-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -11333,9 +11341,16 @@ Streamline operations, delight customers, and grow your business with confidence
           <div id="staffReviewChecks" class="staff-gateway-status-grid"></div>
           <p id="staffReviewWarnings" class="staff-hint"></p>
           <form id="staffRefundForm" class="staff-form staff-gateway-form" autocomplete="off" hidden>
-            <h4 id="staffRefundHeading">TEST refund</h4>
+            <h4 id="staffRefundHeading">Refund</h4>
+            <p id="staffRefundBalance"></p>
+            <label class="staff-field"><span class="staff-label">Refund type</span>
+              <select id="staffRefundType" class="staff-input" required>
+                <option value="partial">Partial amount</option>
+                <option value="full">Full remaining balance</option>
+              </select>
+            </label>
             <label class="staff-field"><span class="staff-label">Amount in ₹</span>
-              <input id="staffRefundAmount" class="staff-input" type="number" min="1" step="0.01" inputmode="decimal" required />
+              <input id="staffRefundAmount" class="staff-input" type="number" min="1" step="0.01" inputmode="decimal" aria-describedby="staffRefundPreview" required />
             </label>
             <label class="staff-field"><span class="staff-label">Reason</span>
               <select id="staffRefundReason" class="staff-input" required>
@@ -11345,6 +11360,11 @@ Streamline operations, delight customers, and grow your business with confidence
             </label>
             <label class="staff-field"><span class="staff-label">Current owner PIN</span>
               <input id="staffRefundPin" class="staff-input" type="password" inputmode="numeric" pattern="[0-9]{4,12}" maxlength="12" autocomplete="off" required />
+            </label>
+            <p id="staffRefundPreview" role="status"></p>
+            <label id="staffRefundApproval" hidden>
+              <input id="staffRefundLive" type="checkbox" />
+              <span id="staffRefundWarning"></span>
             </label>
             <p class="staff-hint">Only processed refunds reduce net sales. The original invoice stays unchanged.</p>
             <div class="staff-actions">
