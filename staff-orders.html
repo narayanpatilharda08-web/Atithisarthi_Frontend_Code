@@ -10698,6 +10698,10 @@ body.is-kds-display-mode .staff-kds-card:focus-within {
 #staffRefundApproval { display: flex; align-items: center; gap: 10px; color: #922b1a; font-weight: 600; }
 #staffRefundApproval input { flex: 0 0 20px; width: 20px; height: 20px; }
 #staffRefundAmount:read-only { background: #f6f1eb; }
+#staffRefundFunds { grid-column: 1 / -1; display: grid; gap: 8px; padding: 12px; min-width: 0; background: #faf6ee; border-radius: 12px; }
+#staffRefundFunds .staff-field { max-width: 340px; }
+#staffRefundFunds[data-short="true"] { background: #fff1ed; }
+#staffRefundFunds[data-short="true"] #staffRefundFundsResult { color: #922b1a; font-weight: 600; }
 #staffReviewList article { align-content: start; }
 .staff-gateway-status-grid {
   display: grid;
@@ -11362,6 +11366,15 @@ Streamline operations, delight customers, and grow your business with confidence
               <input id="staffRefundPin" class="staff-input" type="password" inputmode="numeric" pattern="[0-9]{4,12}" maxlength="12" autocomplete="off" required />
             </label>
             <p id="staffRefundPreview" role="status"></p>
+            <div id="staffRefundFunds">
+              <strong id="staffRefundFee"></strong>
+              <label class="staff-field"><span id="staffRefundFundsLabel" class="staff-label">Razorpay Online available balance (₹)</span>
+                <input id="staffRefundAvailable" class="staff-input" type="text" inputmode="decimal" autocomplete="off"
+                  maxlength="15" aria-describedby="staffRefundFundsHint staffRefundFundsResult" />
+              </label>
+              <p id="staffRefundFundsHint" class="staff-hint"></p>
+              <p id="staffRefundFundsResult" role="status"></p>
+            </div>
             <label id="staffRefundApproval" hidden>
               <input id="staffRefundLive" type="checkbox" />
               <span id="staffRefundWarning"></span>

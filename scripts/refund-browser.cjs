@@ -24,7 +24,7 @@ async function check(browser,mode,width) {
     window.isStaffOwnerSession=()=>true;
     window.requests=[];
     const payment={intentId:crypto.randomUUID(),order:42,amountMinor:3150,refundedMinor:300,status:"PAID",
-      canRefund:true,createdAt:new Date().toISOString(),refunds:[]};
+      feeMinor:75,canRefund:true,createdAt:new Date().toISOString(),refunds:[]};
     window.fixture={mode,liveAllowed:true,liveRefundAllowed:mode==="LIVE",conflicts:[],payments:[payment]};
     window.staffFetchJson=async (url,options)=>{
       if(url.endsWith("/reconcile"))return {message:"Original TEST request",resumeTest:window.original};
@@ -55,7 +55,11 @@ async function check(browser,mode,width) {
   const dialogs=[];
   page.on("dialog",async d=>{dialogs.push(d.message());await d.accept();});
   for(const [type,value] of [["partial","1.00"],["full","27.50"]]){
-    if(type==="full")await start.click();
+    if(type==="full"){
+      await page.evaluate(()=>{fixture.payments[0].needsFundsCheck=true;});
+      await page.click("#staffReviewLoad");
+      await start.click();
+    }
     await page.selectOption("#staffRefundType",type);
     await page.fill("#staffRefundPin","385621");
     await page.selectOption("#staffRefundReason","customer_request");
@@ -64,9 +68,20 @@ async function check(browser,mode,width) {
         await page.fill("#staffRefundAmount",bad);assert.equal(await valid(),false);
       }
       await page.fill("#staffRefundAmount",value);
+      assert.match(await page.textContent("#staffRefundFee"),/₹0.75.*₹30.75/);
+      await page.fill("#staffRefundAvailable","0.25");
+      assert.match(await page.textContent("#staffRefundFundsResult"),/Short by ₹0.75/);
+      assert(!await valid());
+      await page.fill("#staffRefundAvailable","");
     } else {
       assert.equal(await page.inputValue("#staffRefundAmount"),value);
       assert(await page.locator("#staffRefundAmount").evaluate(el=>el.readOnly));
+      assert(!await valid());
+      for(const input of ["26.75","1e3","-5","27.501"]){
+        await page.fill("#staffRefundAvailable",input);
+        assert(!await valid());
+      }
+      await page.fill("#staffRefundAvailable","60.50");
     }
     if(mode==="LIVE"){
       assert.equal(await valid(),false);
@@ -77,9 +92,13 @@ async function check(browser,mode,width) {
     await submit.click();
     assert(await form.isHidden());
     assert.equal(await page.inputValue("#staffRefundPin"),"");
+    assert.equal(await page.inputValue("#staffRefundAvailable"),"");
     assert(dialogs.at(-1).includes(mode+" "+type+" refund of ₹"+value+" for order #42?"));
   }
   const calls=await page.evaluate(()=>requests);
+  assert.equal(calls[0].fundsChecked,undefined);
+  assert.equal(calls[1].fundsChecked,true);
+  assert.doesNotMatch(JSON.stringify(calls),/60\.50|6050|[Bb]alance|[Aa]vailable/);
   assert.deepEqual(calls.map(r=>[r.orderId,r.refundType,r.refundedMinor,r.amountMinor]),[["42","partial",300,100],["42","full",400,2750]]);
   for(const r of calls){
     assert.equal(r[mode==="LIVE"?"confirmLive":"confirmTest"],true);
@@ -94,7 +113,7 @@ async function check(browser,mode,width) {
   if(mode==="TEST"){
     const key=await page.evaluate(()=>{
       const p=fixture.payments[0];
-      fixture.mode="TEST";
+      fixture.mode="TEST";p.needsFundsCheck=false;
       Object.assign(p,{refundedMinor:300,canCheck:true,canRefund:false,refunds:[{amountMinor:100,status:"unknown",reason:"customer_request",at:new Date().toISOString()}]});
       window.original={requestId:crypto.randomUUID(),intentId:p.intentId,amountMinor:100,reason:"customer_request"};
       return original.requestId;

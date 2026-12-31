@@ -13700,6 +13700,25 @@ function bindPaymentReview() {
   const load = $("#staffReviewLoad");
   const amount = minor => "₹" + (minor / 100).toFixed(2);
   const type = $("#staffRefundType"), field = $("#staffRefundAmount"), live = $("#staffRefundLive");
+  const wallet = $("#staffRefundAvailable");
+  function fundsOK(minor,valid) {
+    const state=panel.reviewState,p=state.selected;
+    const raw=wallet.value.trim();
+    const parts=/^(\d{1,12})(?:\.(\d{1,2}))?$/.exec(raw);
+    const balance=parts?Number(parts[1])*100+Number((parts[2]||"").padEnd(2,"0")):null;
+    const fee=Number.isSafeInteger(p.feeMinor)&&p.feeMinor>=0&&p.feeMinor<=p.amountMinor?p.feeMinor:null;
+    const extra=fee===null?0:Math.max(0,minor-Math.max(0,p.amountMinor-fee-p.refundedMinor));
+    const message=balance===null ? (raw?"Enter a rupee amount with up to two decimal places.":
+      wallet.required?"Check the current "+state.mode+" balance before retrying.":""):
+      valid && balance<minor?"Short by "+amount(minor-balance)+". Wait for available funds or choose a smaller valid partial refund.":"";
+    wallet.setCustomValidity(message);
+    $("#staffRefundFunds").dataset.short=String(!!message);
+    $("#staffRefundFundsResult").textContent=message || (!valid?"":balance!==null?
+      "Entered balance covers "+amount(minor)+". Razorpay confirms the final result.":
+      extra>0?"This refund needs "+amount(extra)+" beyond this payment’s net credit. Check that "+amount(minor)+" is available in Razorpay.":
+      "Check that "+amount(minor)+" is available in Razorpay before submitting.");
+    return !message;
+  }
   function refundMinor() {
     const parts=/^(\d{1,8})(?:\.(\d{1,2}))?$/.exec(field.value);
     return parts ? Number(parts[1])*100+Number((parts[2]||"").padEnd(2,"0")) : 0;
@@ -13719,14 +13738,16 @@ function bindPaymentReview() {
     const hint="Enter ₹1.00 to "+amount(available-100)+" or select full remaining balance.";
     field.setCustomValidity(valid?"":hint);
     $("#staffRefundPreview").textContent=valid?
-      "Refund "+amount(minor)+" · Balance after processing "+amount(left):hint;
+      "Refund "+amount(minor)+" · Order balance after refund "+amount(left):hint;
+    const covered=fundsOK(minor,valid);
     live.checked=false;
-    live.disabled=!valid || panel.reviewState.mode!=="LIVE";
+    live.disabled=!valid || !covered || panel.reviewState.mode!=="LIVE";
     $("#staffRefundWarning").textContent=valid?
       "I approve returning "+amount(minor)+" in real funds for order #"+p.order+".":"Check the amount before approving a LIVE refund.";
   }
   type.addEventListener("change",()=>preview(true));
   field.addEventListener("input",()=>preview());
+  wallet.addEventListener("input",()=>preview());
   $("#staffRefundReason").addEventListener("change",()=>{live.checked=false;});
   function text(tag,value,css) {
     const node = document.createElement(tag);
@@ -13801,7 +13822,7 @@ function bindPaymentReview() {
         card.append(text("p","Refund awaiting confirmation. Use Check status. Do not submit again."));
       else if(p.refundedMinor>0 && p.amountMinor===p.refundedMinor)
         card.append(text("strong","Fully refunded · ₹0.00 remaining"));
-      else if(p.canRefund)card.append(text("strong","Refundable "+amount(p.amountMinor-p.refundedMinor)));
+      else if(p.canRefund)card.append(text("strong","Order refund limit "+amount(p.amountMinor-p.refundedMinor)));
       const actions = text("div","","staff-actions");
       if (p.canCheck && p.status!=="PAID") actions.append(button("Inspect payment",() => {
         void run(state.offset,"inspect",{intentId:p.intentId});
@@ -13877,8 +13898,13 @@ function bindPaymentReview() {
         state.resume=resume;
         const max = p.amountMinor - p.refundedMinor;
         form.dataset.mode=mode;
-        $("#staffRefundHeading").textContent = mode+" refund · #" + p.order + " · "+amount(max)+" available";
+        $("#staffRefundHeading").textContent = mode+" refund · #" + p.order + " · "+amount(max)+" remaining";
         $("#staffRefundBalance").textContent="Paid "+amount(p.amountMinor)+" · Already refunded "+amount(p.refundedMinor);
+        wallet.required=p.needsFundsCheck===true;
+        $("#staffRefundFee").textContent=Number.isSafeInteger(p.feeMinor)?
+          "Razorpay fee "+amount(p.feeMinor)+" · Original net credit "+amount(p.amountMinor-p.feeMinor):"Check merchant funds";
+        $("#staffRefundFundsLabel").textContent=mode+" Online available balance (₹)"+(wallet.required?" · Required after decline":" · Optional");
+        $("#staffRefundFundsHint").textContent="Razorpay "+mode+" → Account & Settings → Settlement details. Enter the current Online balance. This amount stays in your browser.";
         form.querySelector('button[type="submit"]').textContent="Confirm "+mode+" refund";
         type.options[0].disabled=max<200;
         type.value=max<200?"full":"partial";
@@ -13950,10 +13976,13 @@ function bindPaymentReview() {
     if (!p || state.session !== STAFF_STATE.staffUser || !getStaffToken()) return resetPaymentReview();
     const left=p.amountMinor-p.refundedMinor-amountMinor;
     if(!["TEST","LIVE"].includes(state.mode) || (state.mode==="LIVE" && !live.checked) ||
-       amountMinor<100 || (type.value==="full"?left!==0:left<100) || !form.reportValidity())return;
+       amountMinor<100 || (type.value==="full"?left!==0:left<100))return;
+    fundsOK(amountMinor,true);
+    if(!form.reportValidity())return;
     if (!window.confirm((state.resume?"Resume the original ":"Submit a ")+state.mode+" "+type.value+" refund of " + amount(amountMinor) + " for order #" + p.order + "? "+
       (state.mode==="LIVE"?"This returns real funds and cannot be undone.":"TEST only. No real funds move."))) return closeRefund();
     void run(state.offset,"refund",{intentId:p.intentId,orderId:String(p.order),refundType:type.value,
+      ...(p.needsFundsCheck?{fundsChecked:true}:{}),
       ...(state.resume?{resumeTest:true,requestId:state.resume.requestId}:{requestId:window.crypto.randomUUID()}),amountMinor,
       refundedMinor:p.refundedMinor,reason:$("#staffRefundReason").value,currentPin:$("#staffRefundPin").value,
       ...(state.mode==="LIVE"?{confirmLive:true}:{confirmTest:true})});
