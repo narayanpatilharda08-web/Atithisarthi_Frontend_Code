@@ -13868,10 +13868,13 @@ function bindPaymentReview() {
         actions.append(button("Check "+mode+" payout",()=>{closeRefund();compare.hidden=false;day.focus();}));
         card.append(compare);
       }
-      if (p.canRefund && (mode==="TEST" || (mode==="LIVE" && data.liveRefundAllowed===true))) actions.append(button(mode+" refund",() => {
+      const resume=mode==="TEST" && state.resumeTest?.intentId===p.intentId && p.refunds.some(r=>r.status==="unknown") ?
+        state.resumeTest : null;
+      if (resume || (p.canRefund && (mode==="TEST" || (mode==="LIVE" && data.liveRefundAllowed===true)))) actions.append(button(resume?"Resume TEST refund":mode+" refund",() => {
         if(panel.reviewState!==state || load.disabled)return;
         closeRefund();
         state.selected = p;
+        state.resume=resume;
         const max = p.amountMinor - p.refundedMinor;
         form.dataset.mode=mode;
         $("#staffRefundHeading").textContent = mode+" refund · #" + p.order + " · "+amount(max)+" available";
@@ -13879,12 +13882,21 @@ function bindPaymentReview() {
         form.querySelector('button[type="submit"]').textContent="Confirm "+mode+" refund";
         type.options[0].disabled=max<200;
         type.value=max<200?"full":"partial";
+        type.disabled=$("#staffRefundReason").disabled=!!resume;
         $("#staffRefundApproval").hidden=mode!=="LIVE";
         live.required=mode==="LIVE";
         preview(true);
+        if(resume){
+          type.value=resume.amountMinor===max?"full":"partial";
+          $("#staffRefundReason").value=resume.reason;
+          $("#staffRefundBalance").textContent="Resume the original TEST request using the same receipt. No new request will be created.";
+          field.readOnly=true;
+          field.value=(resume.amountMinor/100).toFixed(2);
+          preview();
+        }
         form.hidden = false;
         form.scrollIntoView({block:"center"});
-        type.focus({preventScroll:true});
+        (resume?$("#staffRefundPin"):type).focus({preventScroll:true});
       }));
       card.append(actions);
       list.append(card);
@@ -13910,6 +13922,7 @@ function bindPaymentReview() {
           headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),signal:AbortSignal.timeout(35000)});
         if (!active()) return;
         message = response.message;
+        if(operation==="reconcile")state.resumeTest=response.resumeTest;
         status.textContent = message;
       }
       const data = await staffFetchJson(base + "review?offset=" + offset,{signal:AbortSignal.timeout(20000)});
@@ -13938,9 +13951,10 @@ function bindPaymentReview() {
     const left=p.amountMinor-p.refundedMinor-amountMinor;
     if(!["TEST","LIVE"].includes(state.mode) || (state.mode==="LIVE" && !live.checked) ||
        amountMinor<100 || (type.value==="full"?left!==0:left<100) || !form.reportValidity())return;
-    if (!window.confirm("Submit a "+state.mode+" "+type.value+" refund of " + amount(amountMinor) + " for order #" + p.order + "? "+
+    if (!window.confirm((state.resume?"Resume the original ":"Submit a ")+state.mode+" "+type.value+" refund of " + amount(amountMinor) + " for order #" + p.order + "? "+
       (state.mode==="LIVE"?"This returns real funds and cannot be undone.":"TEST only. No real funds move."))) return closeRefund();
-    void run(state.offset,"refund",{intentId:p.intentId,orderId:String(p.order),refundType:type.value,requestId:window.crypto.randomUUID(),amountMinor,
+    void run(state.offset,"refund",{intentId:p.intentId,orderId:String(p.order),refundType:type.value,
+      ...(state.resume?{resumeTest:true,requestId:state.resume.requestId}:{requestId:window.crypto.randomUUID()}),amountMinor,
       refundedMinor:p.refundedMinor,reason:$("#staffRefundReason").value,currentPin:$("#staffRefundPin").value,
       ...(state.mode==="LIVE"?{confirmLive:true}:{confirmTest:true})});
   });

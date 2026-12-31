@@ -27,6 +27,7 @@ async function check(browser,mode,width) {
       canRefund:true,createdAt:new Date().toISOString(),refunds:[]};
     window.fixture={mode,liveAllowed:true,liveRefundAllowed:mode==="LIVE",conflicts:[],payments:[payment]};
     window.staffFetchJson=async (url,options)=>{
+      if(url.endsWith("/reconcile"))return {message:"Original TEST request",resumeTest:window.original};
       if(url.endsWith("/refund")){
         const body=JSON.parse(options.body);
         delete body.currentPin;
@@ -90,6 +91,27 @@ async function check(browser,mode,width) {
   await page.evaluate(()=>{fixture.mode="LIVE";fixture.liveRefundAllowed=false;fixture.payments[0].canRefund=true;});
   await page.click("#staffReviewLoad");
   assert.equal(await page.getByRole("button",{name:"LIVE refund",exact:true}).count(),0);
+  if(mode==="TEST"){
+    const key=await page.evaluate(()=>{
+      const p=fixture.payments[0];
+      fixture.mode="TEST";
+      Object.assign(p,{refundedMinor:300,canCheck:true,canRefund:false,refunds:[{amountMinor:100,status:"unknown",reason:"customer_request",at:new Date().toISOString()}]});
+      window.original={requestId:crypto.randomUUID(),intentId:p.intentId,amountMinor:100,reason:"customer_request"};
+      return original.requestId;
+    });
+    await page.click("#staffReviewLoad");
+    await page.getByRole("button",{name:"Check status",exact:true}).click();
+    await page.getByRole("button",{name:"Resume TEST refund",exact:true}).click();
+    assert.equal(await page.inputValue("#staffRefundAmount"),"1.00");
+    assert(await page.isDisabled("#staffRefundReason"));
+    assert(await page.isDisabled("#staffRefundType"));
+    await page.fill("#staffRefundPin","385621");
+    await submit.click();
+    const last=await page.evaluate(()=>requests.at(-1));
+    assert.equal(last.resumeTest,true);assert.equal(last.requestId,key);
+    assert.equal(last.amountMinor,100);assert.equal(last.confirmTest,true);
+    assert.match(dialogs.at(-1),/Resume the original TEST/);
+  }
   assert.deepEqual(errors,[]);
   await page.close();
   console.log("Refund UI OK",mode,width);
