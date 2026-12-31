@@ -1,7 +1,5 @@
 "use strict";
 
-// const API_BASE = "http://localhost:5000/api/admin";
-
 function getDefaultAdminApiBaseUrl() {
   const hostname = window.location.hostname;
   const isLocalHost =

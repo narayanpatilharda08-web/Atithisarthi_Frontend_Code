@@ -25,10 +25,6 @@ window.APP_STATE = {
   }
 };
 
-// const API_BASE = "http://localhost:5000/api";
-// const TENANT_API_BASE = `${API_BASE}/tenant`;
-// const PUBLIC_API_BASE = `${API_BASE}/public`;
-
 const HOTEL_SLUG_STORAGE_KEY = "hotel_platform_last_hotel_slug";
 
 function normalizeHotelSlug(value) {

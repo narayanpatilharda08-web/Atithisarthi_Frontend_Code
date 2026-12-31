@@ -134,7 +134,24 @@ function stamp(source,page,config,root,files){
   });
   return inlineStartup(result,page,root,files);
 }
-const privateName=name=>name.startsWith(".")||/^(?:node_modules|scripts|tests|dist|coverage|credentials.*|package(?:-lock)?\.json|Thumbs\.db)$/i.test(name)||/\.(?:map|log|key|pem|pfx|p12|dump|backup|bak)$/i.test(name);
+// Apply these exclusions inside every public asset directory, including data/.
+function privateName(name) {
+  return name.startsWith(".") ||
+    /^(?:node_modules|scripts|tests|dist|coverage|credentials.*|service[-_]?account.*|package(?:-lock)?\.json|Thumbs\.db)$/i.test(name) ||
+    /(?:^|\.)(?:env|dev\.vars|map|log|key|pem|pfx|p12|pwd|dump|backup|bak)(?:\.|$)/i.test(name);
+}
+
+// A public filename alone is insufficient. Reject server settings copied into
+// a public JS/JSON file or a rendered page. Never print the matched value.
+function assertPublicContent(name, bytes) {
+  if (name !== "_headers" && !/\.(?:html|css|m?js|json|svg|md)$/i.test(name)) return;
+  const text = bytes.toString("utf8");
+  const serverSetting = /\b(?:SUPABASE_SERVICE_ROLE_KEY|JWT_SECRET|ACCESS_TOKEN_SECRET|REFRESH_TOKEN_HMAC_SECRET|QR_CONTEXT_SIGNING_SECRET|RAZORPAY_KEY_SECRET|RAZORPAY_WEBHOOK_SECRET|CLOUDFLARE_API_TOKEN|RAILWAY_TOKEN|DATABASE_URL|TENANT_DATABASE_URL|(?:NOTIFICATION_)?SMTP_PASS)\b/i;
+  if (serverSetting.test(text) ||
+      /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|postgres(?:ql)?:\/\/|\bsb_secret_[\w-]{20,}/i.test(text)) {
+    throw fail("TASK7_RELEASE_PRIVATE_CONTENT");
+  }
+}
 const publicExtension=name=>/\.(?:css|js|json|png|jpg|jpeg|jfif|webp|svg|gif|ico|avif|woff2?|ttf|eot|mp4|webm|pdf)$/i.test(name)||/\.LICENSE\.md$/i.test(name);
 function sourceRoot(root){return fs.existsSync(path.join(root,"frontend"))?path.join(root,"frontend"):root;}
 function sourceFiles(root){
@@ -154,6 +171,7 @@ function sourceFiles(root){
     if(fs.lstatSync(absolute).isSymbolicLink())throw fail("TASK7_RELEASE_SYMLINK_DENIED");
     if(privateName(entry.name))continue;
     const assetPath=relative.replaceAll("\\","/");
+    if (/^saas\/staging-signin\.(?:js|css)$/i.test(assetPath)) continue;
     const scanner=/^vendor\/menu-scan-v1\/(?:pdf(?:\.worker)?\.min\.mjs|(?:eng|hin)\.traineddata\.gz|(?:jbig2|openjpeg|qcms_bg)\.wasm|Foxit[A-Za-z]+\.pfb)$/.test(assetPath);
     const station=assetPath==="vendor/ServeHotels-Print-Station.zip";
     if(entry.isDirectory())visit(relative);else if(entry.isFile()&&(publicExtension(entry.name)||scanner||station))files.push(assetPath);
@@ -187,6 +205,7 @@ function buildRelease({configPath,outputPath},{projectRoot=PROJECT_ROOT}={}){
     staging=fs.mkdtempSync(path.join(allowed,".stage-"));const entries=[];
     for(const relative of files){const original=fs.readFileSync(path.join(source,relative));
       const output=(PAGES.includes(relative)||relative==="saas/index.html")?Buffer.from(stamp(original.toString("utf8"),relative,config,source,files)):original;
+      assertPublicContent(relative,output);
       const destination=path.join(staging,relative);fs.mkdirSync(path.dirname(destination),{recursive:true});fs.writeFileSync(destination,output,{flag:"wx"});
       entries.push({path:relative,sourceBytes:original.length,sourceSha256:hash(original),outputBytes:output.length,outputSha256:hash(output)});
     }
@@ -194,7 +213,9 @@ function buildRelease({configPath,outputPath},{projectRoot=PROJECT_ROOT}={}){
     // represented by a mixture of old and new source bytes.
     for(const entry of entries)if(hash(fs.readFileSync(path.join(source,entry.path)))!==entry.sourceSha256)throw fail("TASK7_RELEASE_SOURCE_CHANGED_DURING_BUILD");
     const manifest={schema:"TASK7_FRONTEND_RELEASE_MANIFEST_V1",scope:"LOCAL_ARTIFACT_ONLY_NO_DEPLOYMENT",builderNode:process.versions.node,builderSha256:hash(fs.readFileSync(__filename)),inputConfigSha256:hash(inputBytes),config,configSha256:hash(JSON.stringify(config)),artifactSha256:artifactDigest(entries),files:entries};
-    fs.writeFileSync(path.join(staging,MANIFEST),JSON.stringify(manifest,null,2)+"\n",{flag:"wx"});
+    const manifestBytes=Buffer.from(JSON.stringify(manifest,null,2)+"\n");
+    assertPublicContent(MANIFEST,manifestBytes);
+    fs.writeFileSync(path.join(staging,MANIFEST),manifestBytes,{flag:"wx"});
     if(fs.existsSync(target))throw fail("TASK7_RELEASE_OUTPUT_ALREADY_EXISTS");fs.renameSync(staging,target);staging=undefined;
     return verifyRelease(outputPath,{projectRoot:root});
   }finally{
@@ -204,13 +225,16 @@ function buildRelease({configPath,outputPath},{projectRoot=PROJECT_ROOT}={}){
 }
 function verifyRelease(outputPath,{projectRoot=PROJECT_ROOT}={}){
   const root=fs.realpathSync(projectRoot),{target}=outputLocation(root,outputPath);noLinks(target,path.join(target,MANIFEST));
-  const manifest=JSON.parse(fs.readFileSync(path.join(target,MANIFEST),"utf8"));
+  const manifestBytes=fs.readFileSync(path.join(target,MANIFEST));
+  assertPublicContent(MANIFEST,manifestBytes);
+  const manifest=JSON.parse(manifestBytes.toString("utf8"));
   if(!exactKeys(manifest,["schema","scope","builderNode","builderSha256","inputConfigSha256","config","configSha256","artifactSha256","files"])||manifest.schema!=="TASK7_FRONTEND_RELEASE_MANIFEST_V1"||manifest.scope!=="LOCAL_ARTIFACT_ONLY_NO_DEPLOYMENT"||!Array.isArray(manifest.files)||manifest.builderSha256!==hash(fs.readFileSync(__filename))||!/^\d+\.\d+\.\d+$/.test(manifest.builderNode)||!/^[a-f0-9]{64}$/.test(manifest.inputConfigSha256))throw fail("TASK7_RELEASE_MANIFEST_INVALID");
   const config=validateConfig(manifest.config),expected=sourceFiles(root),names=manifest.files.map(file=>file.path);
   if(names.join("\0")!==expected.join("\0")||walkOutput(target).join("\0")!==[...expected,MANIFEST].sort().join("\0")||manifest.configSha256!==hash(JSON.stringify(config)))throw fail("TASK7_RELEASE_MANIFEST_SCOPE_INVALID");
   for(const entry of manifest.files){
     if(!exactKeys(entry,["path","sourceBytes","sourceSha256","outputBytes","outputSha256"]))throw fail("TASK7_RELEASE_MANIFEST_INVALID");
     const original=fs.readFileSync(path.join(sourceRoot(root),entry.path)),output=fs.readFileSync(path.join(target,entry.path));
+    assertPublicContent(entry.path,output);
     const expectedOutput=(PAGES.includes(entry.path)||entry.path==="saas/index.html")?Buffer.from(stamp(original.toString("utf8"),entry.path,config,sourceRoot(root),expected)):original;
     if(entry.sourceBytes!==original.length||entry.sourceSha256!==hash(original)||entry.outputBytes!==output.length||entry.outputSha256!==hash(output)||!output.equals(expectedOutput))throw fail("TASK7_RELEASE_BYTES_MISMATCH");
   }

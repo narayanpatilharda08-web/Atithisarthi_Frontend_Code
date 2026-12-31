@@ -22,3 +22,12 @@ Thumbs.db
 *.p12
 coverage/
 credentials*.json
+service-account*.json
+service_account*.json
+*.env
+*.env.local
+*.env.production
+*.pwd
+*.dump
+*.backup
+*.sql.gz
