@@ -69,6 +69,68 @@ test("transport unwrap accepts direct and API-enveloped projections without inve
   assert.deepEqual(C.unwrap({ data: { configurationReady: false } }), { configurationReady: false });
 });
 
+
+test("rupee entry round trips integer prices exactly, including Indian grouping and small amounts", () => {
+  const spec = {label:"Price (₹)", unit:"₹", min:0, max:1000000000000};
+  for (const [value, expected] of [["1999",199900],["₹1,999.05",199905],["25.5",2550],["0.29",29],
+    ["0.01",1],[".25",25],["₹ 12,34,567.89",123456789],["1,234,567.89",123456789],["0",0]]) {
+    assert.equal(C.hundredths(value, spec), expected);
+  }
+  for (const amount of [0,1,9,10,29,2550,199900,235882,9999999999,1000000000000]) {
+    assert.equal(C.hundredths(C.decimalText(amount),spec),amount);
+    assert.equal(C.hundredths(C.currency(amount),spec),amount);
+  }
+  assert.equal(C.decimalText(12305),"123.05");
+  assert.equal(C.decimalText(undefined),"");
+  for (const invalid of ["", "₹", "1e2", "-5", "5.001", "1,00", "₹12,34.50", "10%", "1 .5", "10000000000.01", "1".repeat(150)])
+    assert.throws(()=>C.hundredths(invalid,spec));
+  assert.throws(()=>C.hundredths("0",{...spec,min:1}));
+  const tax={unit:"%",label:"GST rate (%)",max:10000};
+  assert.equal(C.hundredths("18",tax),1800);
+  assert.equal(C.hundredths("5.25%",tax),525);
+  assert.equal(C.hundredths("0",tax),0);
+  assert.throws(()=>C.hundredths("1800",tax));
+  assert.throws(()=>C.hundredths("100.01",tax));
+  assert.throws(()=>C.hundredths("₹10",tax));
+});
+
+test("plan copy and credit forms display rupees and pass converted amounts to administrator confirmation", async () => {
+  const result=await runWorkspace((url,options)=>{
+    if(url.endsWith("/command") && JSON.parse(options.body).operation==="plans.list")
+      return uiData({plans:[{planVersionId:UI_OTHER,name:"Test plan",code:"qa",currency:"INR",amountMinor:199905,
+        interval:"month",taxBps:1800,capabilities:{pos:true},limits:{staff:5,rooms:0,outlets:1,properties:1}}]});
+    return uiResponse(url,options);
+  });
+  async function open(view,caption){
+    await uiNavigate(result,view);
+    uiWalk(result.ids.content).find(n=>n.tagName==="button"&&n.textContent===caption).listeners.click();
+    const form=result.ids["dialog-body"].children[0];
+    form.elements={namedItem:name=>uiWalk(form).find(n=>n.name===name)};
+    return form;
+  }
+  const copy=await open("plans","Copy to new version");
+  const price=copy.elements.namedItem("priceRupees"), rate=copy.elements.namedItem("gstPercent");
+  assert.equal(price.value,"1999.05");
+  assert.equal(rate.value,"18.00");
+  assert.equal(price.inputMode,"decimal");
+  assert.doesNotMatch(copy.textContent,/paise|basis points/i);
+  price.value="100.25"; rate.value="12.50";
+  const pending=copy.listeners.submit({preventDefault(){}});
+  await uiFlush();
+  assert.match(result.ids["dialog-body"].textContent,/₹100\.25 \+ 12\.5% GST/);
+  uiWalk(result.ids["dialog-body"]).find(n=>n.textContent==="Cancel").listeners.click();
+  await pending;
+  const credit=await open("subscriptions","Record invoice credit");
+  const field=credit.elements.namedItem("creditRupees");
+  assert.equal(field.value,"");
+  field.value="0.01";
+  const review=credit.listeners.submit({preventDefault(){}});
+  await uiFlush();
+  assert.match(result.ids["dialog-body"].textContent,/Record invoice credit · ₹0\.01/);
+  uiWalk(result.ids["dialog-body"]).find(n=>n.textContent==="Cancel").listeners.click();
+  await review;
+});
+
 class Element {
   constructor(tag = "div") { this.tagName = tag; this.children = []; this.attributes = {}; this.listeners = {}; this.dataset = {}; this.style = {}; this._text = ""; this.isConnected = true; }
   set textContent(value) { this._text = String(value); this.children = []; }
@@ -426,6 +488,34 @@ test("blocked clipboard gives a selected read-only URL and never announces succe
   const field=uiWalk(result.ids["dialog-body"]).find(n=>n.tagName==="input");
   assert(field.readOnly&&field.selected);
   assert.equal(field.value,C.staffLoginUrl("garden"));
+});
+
+test("saved room and menu prices reopen in rupees, then save exact integer amounts",async()=>{
+  const rooms=[{roomNumber:"101",title:"Lake view",roomTypeName:"Standard",capacity:3,basePriceMinor:150025}];
+  const items=[{itemId:"tea",name:"Masala tea",category:"drinks",priceMinor:2550}];
+  const saved=[];
+  const result=await runWorkspace((url,options)=>{
+    if(url.endsWith("/command")){
+      const {operation,payload}=JSON.parse(options.body);
+      if(operation==="tenants.get")return uiData({tenant:{...uiTenant(UI_TENANT),businessType:"hotel_restaurant",revision:2},
+        steps:[{step:"rooms",values:{rooms}},{step:"menu",values:{items,reviewed:true}}]});
+      if(operation==="onboarding.save"){saved.push(payload);return uiData({});}
+    }
+    return uiResponse(url,options);
+  });
+  await uiNavigate(result,"onboarding");
+  for(const [step,key,initial,updated] of [["Rooms & capacity","basePriceRupees","1500.25","1,599.75"],["Menu setup","priceRupees","25.50","25.05"]]){
+    uiWalk(result.ids.content).find(n=>n.tagName==="button"&&n.textContent.endsWith(step)).listeners.click();
+    const form=uiWalk(result.ids.content).find(n=>n.tagName==="form"&&n.textContent.includes("Save resources"));
+    const entry=uiWalk(form).find(n=>n.name?.startsWith(key+"-"));
+    assert.equal(entry.value,initial);
+    assert.equal(entry.inputMode,"decimal");
+    entry.value=updated;
+    await form.listeners.submit({preventDefault(){}});
+  }
+  assert.equal(saved.length,2);
+  assert.deepEqual(saved[0].values.rooms,[{...rooms[0],basePriceMinor:159975}]);
+  assert.deepEqual(saved[1].values.items,[{...items[0],priceMinor:2505}]);
 });
 
 test("fresh onboarding selects the only business model and country but leaves plan selection explicit", async () => {

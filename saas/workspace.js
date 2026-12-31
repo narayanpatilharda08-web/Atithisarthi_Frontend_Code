@@ -171,7 +171,13 @@
     else { input = el("input"); input.type = spec.type || "text"; }
     input.name = spec.name; input.required = !!spec.required; input.id = `field-${crypto.randomUUID()}`;
     title.id = `${input.id}-label`; input.setAttribute("aria-labelledby", title.id); wrap.htmlFor = input.id;
-    if (spec.type === "checkbox") input.checked = value === true || spec.default === true; else input.value = value ?? spec.default ?? "";
+    if (spec.unit) {
+      input.inputMode = "decimal";
+      input.autocomplete = "off";
+      input.value = C.decimalText(value ?? spec.default);
+      input.placeholder = "0.00";
+    } else if (spec.type === "checkbox") input.checked = value === true || spec.default === true;
+    else input.value = value ?? spec.default ?? "";
     if (spec.type === "number") { input.min = String(spec.min ?? 0); input.max = String(spec.max ?? 100000000); input.step = "1"; }
     if (spec.type !== "checkbox" && spec.type !== "number") input.maxLength = spec.maxLength || 500;
     if (spec.placeholder) input.placeholder = spec.placeholder;
@@ -183,7 +189,8 @@
     const result = {};
     for (const spec of fields) {
       const input = form.elements.namedItem(spec.name);
-      if (spec.type === "checkbox") result[spec.name] = input.checked;
+      if (spec.unit) result[spec.storeAs] = C.hundredths(input.value, spec);
+      else if (spec.type === "checkbox") result[spec.name] = input.checked;
       else if (spec.type === "number") result[spec.name] = C.integer(input.value, spec.label, spec.min ?? 0, spec.max ?? 100000000);
       else { const value = String(input.value).trim(); if (value || spec.required) result[spec.name] = value; }
     }
@@ -191,7 +198,7 @@
   }
   function actionForm(title, fields, onSubmit, options = {}) {
     const form = el("form"), grid = el("div", null, "form-grid");
-    for (const spec of fields) field(grid, spec, options.values?.[spec.name]); form.append(grid);
+    for (const spec of fields) field(grid, spec, options.values?.[spec.storeAs ?? spec.name]); form.append(grid);
     if (options.note) form.append(el("p", options.note, "gate-note"));
     const actions = el("div", null, "button-row"), submit = el("button", options.submit || "Save configuration", "button"); submit.type = "submit"; actions.append(submit); form.append(actions);
     form.addEventListener("submit", async event => {
@@ -834,12 +841,12 @@
   }
   function resourceEditor(kind, existing, tenant, afterSave) {
     const form = el("form"), list = el("div"), entries = [], records = kind === "rooms" ? existing.rooms : existing.items;
-    const specs = kind === "rooms" ? [{ name: "roomNumber", label: "Room number", required: true, maxLength: 40 }, { name: "title", label: "Room name", required: true, maxLength: 120 }, { name: "roomTypeName", label: "Room type", required: true, maxLength: 80, placeholder: "Standard" }, { name: "capacity", label: "Guest capacity", type: "number", min: 1, max: 100, required: true }, { name: "basePriceMinor", label: "Base price in paise", type: "number", max: 9999999999, required: true }] : [{ name: "itemId", label: "Menu item identifier", required: true, maxLength: 60, placeholder: "masala-tea" }, { name: "name", label: "Item name", required: true, maxLength: 120 }, { name: "category", label: "Category identifier", required: true, maxLength: 60, placeholder: "beverages" }, { name: "priceMinor", label: "Item price in paise", type: "number", max: 9999999999, required: true }];
+    const specs = kind === "rooms" ? [{ name: "roomNumber", label: "Room number", required: true, maxLength: 40 }, { name: "title", label: "Room name", required: true, maxLength: 120 }, { name: "roomTypeName", label: "Room type", required: true, maxLength: 80, placeholder: "Standard" }, { name: "capacity", label: "Guest capacity", type: "number", min: 1, max: 100, required: true }, { name: "basePriceRupees", storeAs: "basePriceMinor", label: "Base price (₹)", unit: "₹", max: 9999999999, required: true }] : [{ name: "itemId", label: "Menu item identifier", required: true, maxLength: 60, placeholder: "masala-tea" }, { name: "name", label: "Item name", required: true, maxLength: 120 }, { name: "category", label: "Category identifier", required: true, maxLength: 60, placeholder: "beverages" }, { name: "priceRupees", storeAs: "priceMinor", label: "Item price (₹)", unit: "₹", max: 9999999999, required: true }];
     form.append(el("p", "Enter each real resource explicitly. Saving creates these property-scoped records atomically while public access remains off. Existing realized records can be replayed unchanged; later operational changes use the existing hotel tools.", "gate-note"));
     function add(values = {}) {
       if (entries.length >= 100) { errorBox(form, "A setup step supports at most one hundred explicit records."); return; }
       const row = el("section", null, "resource-row"), grid = el("div", null, "form-grid"), inputs = {};
-      for (const spec of specs) inputs[spec.name] = field(grid, { ...spec, name: `${spec.name}-${crypto.randomUUID()}` }, values[spec.name]);
+      for (const spec of specs) inputs[spec.name] = field(grid, { ...spec, name: `${spec.name}-${crypto.randomUUID()}` }, values[spec.storeAs ?? spec.name]);
       const entry = { row, inputs }; entries.push(entry);
       row.append(el("h3", kind === "rooms" ? "Room details" : "Menu item details"), grid, button("Remove record", () => { if (entries.length === 1) { errorBox(form, "Keep at least one actual resource record."); return; } entries.splice(entries.indexOf(entry), 1); row.remove(); }, "secondary small")); list.append(row);
     }
@@ -852,7 +859,10 @@
       event.preventDefault(); if (!form.reportValidity()) return; submit.disabled = true;
       try {
         if (reviewed && !reviewed.checked) throw new Error("Review the actual menu records before saving.");
-        const values = C.resourceValues(kind, entries.map(entry => Object.fromEntries(specs.map(spec => [spec.name, entry.inputs[spec.name].value]))));
+        const values = C.resourceValues(kind, entries.map(entry => Object.fromEntries(specs.map(spec => {
+          const value = entry.inputs[spec.name].value;
+          return spec.unit ? [spec.storeAs, C.hundredths(value, spec)] : [spec.name, value];
+        }))));
         await command("onboarding.save", { tenantId: tenant.tenantId, step: kind, revision: tenant.revision, values }); message("Property resources saved atomically. Public access remains off."); await afterSave();
       } catch (error) { errorBox(form, error.status ? C.safeError(error) : error.message); } finally { if (submit.isConnected) submit.disabled = false; }
     });
@@ -976,10 +986,10 @@
     section.body.replaceWith(table(["Plan", "Price", "GST", "Trial", "State", "Version", ""], state.plans, plan => [nameCell(plan.name || plan.code, plan.planVersionId), `${C.currency(plan.amountMinor, plan.currency)} / ${C.label(plan.interval || "month")}`, plan.taxReviewed?plan.taxBps/100+"%":"Unreviewed", `${plan.trialDays || 0} days`, badge(plan.retiredAt ? "retired" : "available"), button("Copy to new version",()=>createPlan(plan),"secondary small"), button("Retire", () => actionForm("Retire plan", [reason], async values => { const result = await mutation("plans.retire", { planVersionId: plan.planVersionId, reason: values.reason }, "Retire plan version"); if (result) await navigate("plans"); }), "secondary small")])); content.replaceChildren(section.node);
   }
   function createPlan(source) {
-    const fields = [{ name: "code", label: "Stable plan code", required: true }, { name: "name", label: "Plan name", required: true }, { name: "amountMinor", label: "Price in paise", type: "number", max: 1000000000000, required: true, hint: "100 paise = ₹1. Commercial prices need separate approval." }, { name: "interval", label: "Billing interval", options: [["month", "Monthly"], ["year", "Annual"]] }, { name: "trialDays", label: "Trial days", type: "number", default: 0, max: 366 }, { name: "graceDays", label: "Grace days", type: "number", default: 0, max: 90 }, { name: "taxBps", label: "GST rate in basis points", type: "number", default: 0, max: 10000, hint: "100 basis points = 1%. Match the verified supplier rate in Billing & GST." }, { name: "taxReviewed", label: "SaaS tax policy reviewed", type: "checkbox" }, ...["pms", "pos", "qr_ordering", "reporting", "website"].map(name => ({ name, label: C.label(name), type: "checkbox" })), ...["properties", "rooms", "outlets", "staff"].map(name => ({ name, label: `${C.label(name)} limit`, type: "number", min: ["properties", "staff"].includes(name) ? 1 : 0, default: ["properties", "staff"].includes(name) ? 1 : 0, max: name === "outlets" ? 1 : 100000 }))];
+    const fields = [{ name: "code", label: "Stable plan code", required: true }, { name: "name", label: "Plan name", required: true }, { name: "priceRupees", storeAs: "amountMinor", label: "Plan price (₹)", unit: "₹", max: 1000000000000, required: true, hint: "Before GST. Enter 1999 for ₹1,999." }, { name: "interval", label: "Billing interval", options: [["month", "Monthly"], ["year", "Annual"]] }, { name: "trialDays", label: "Trial days", type: "number", default: 0, max: 366 }, { name: "graceDays", label: "Grace days", type: "number", default: 0, max: 90 }, { name: "gstPercent", storeAs: "taxBps", label: "GST rate (%)", unit: "%", default: 0, max: 10000, required: true, hint: "Enter 18 for 18%. Match Billing & GST." }, { name: "taxReviewed", label: "SaaS tax policy reviewed", type: "checkbox" }, ...["pms", "pos", "qr_ordering", "reporting", "website"].map(name => ({ name, label: C.label(name), type: "checkbox" })), ...["properties", "rooms", "outlets", "staff"].map(name => ({ name, label: `${C.label(name)} limit`, type: "number", min: ["properties", "staff"].includes(name) ? 1 : 0, default: ["properties", "staff"].includes(name) ? 1 : 0, max: name === "outlets" ? 1 : 100000 }))];
     actionForm("Create immutable plan version", fields, async values => {
       const capabilities = {}, limits = {}; for (const key of ["pms", "pos", "qr_ordering", "reporting", "website"]) { capabilities[key] = values[key]; delete values[key]; } for (const key of ["properties", "rooms", "outlets", "staff"]) { limits[key] = values[key]; delete values[key]; }
-      const result = await mutation("plans.create", { ...values, currency: "INR", capabilities, limits }, "Create plan version"); if (result) { message("Plan version saved. Collection remains disabled."); await navigate("plans"); }
+      const result = await mutation("plans.create", { ...values, currency: "INR", capabilities, limits }, "Create plan version · " + C.currency(values.amountMinor) + " + " + values.taxBps / 100 + "% GST"); if (result) { message("Plan version saved. Collection remains disabled."); await navigate("plans"); }
     }, { values:source?.planVersionId?{...source,...source.capabilities,...source.limits,taxReviewed:false}:undefined,submit: "Review plan version", note: "The plan records commercial access for supported product features. It does not enable billing collection, engineering rollouts or operational modules." });
   }
   function gstRehearsal(tenant,subscription){
@@ -1082,11 +1092,11 @@
        options:[["","Choose a plan"],...choices]},
       {name:"method",label:"Received by",required:true,options:[["","Choose"],"bank","cash","upi","cheque"]},
       {name:"reference",label:"Unique receipt reference",required:true,maxLength:64,hint:"6–64 characters. No account or card details."},
-      {name:"amount",label:"Received amount (₹)",required:true,placeholder:"0.00"},reason,
+      {name:"amount",storeAs:"amount",label:"Received amount (₹)",unit:"₹",min:1,max:2000000000000,required:true},reason,
       {name:"confirmed",type:"checkbox",label:"I verified the exact payment in our records.",required:true,wide:true}
     ],async (values,form)=>{
       const plan=eligible.find(p=>p.planVersionId===values.planVersionId);
-      if(!plan||!/^\d{1,11}(\.\d{1,2})?$/.test(values.amount)||Math.round(Number(values.amount)*100)!==total(plan))
+      if(!plan||values.amount!==total(plan))
         throw Error("Enter the exact tax-inclusive amount received.");
       if(!/^[A-Za-z0-9][A-Za-z0-9._/-]{5,63}$/.test(values.reference)||values.reason.length<8)
         throw Error("Check the receipt reference and provide a reason of at least 8 characters.");
@@ -1139,7 +1149,7 @@
     if(client&&subscription)privateRenewal(tenant,subscription,section,actions);
     if(!client)actions.append(button(subscription ? "Change plan" : "Assign plan", () => {
       actionForm("Review subscription terms", [{ name: "planVersionId", label: "Plan version", required: true, options: [["", "Choose a plan"], ...state.plans.filter(plan => !plan.retiredAt).map(plan => [plan.planVersionId, `${plan.name || plan.code} · ${C.currency(plan.amountMinor, plan.currency)}`])] }, { name: "mode", label: "Access mode", options: ["trial", "paid", "complimentary"] }, reason], async values => { const result = await mutation(subscription ? "subscriptions.change" : "subscriptions.assign", { tenantId: tenant.tenantId, ...values }, "Confirm subscription terms"); if (result) await navigate("subscriptions"); });
-    }, ""), button("Extend trial", () => actionForm("Audited trial extension", [{ name: "until", label: "New trial end (UTC)", required: true, placeholder: "2026-12-03T00:00:00Z", hint: "Must extend the current trial; server time and configured limits apply." }, reason], async values => { const result = await mutation("trials.extend", { tenantId: tenant.tenantId, ...values }, "Extend trial"); if (result) await navigate("subscriptions"); })), button("Create SaaS invoice", () => actionForm("Create SaaS invoice", [], async () => { await command("invoices.create", { tenantId: tenant.tenantId, periodKey: "initial" }); dialog.close(); message("Independent SaaS invoice recorded. No payment was charged."); await navigate("subscriptions"); }, { note: "The server invoices the accepted contract's immutable initial period. Repeated requests reuse the same invoice; no client amount or arbitrary invoice period is accepted." })), button("Record invoice credit", () => actionForm("Credit finalized SaaS invoice", [{ name: "invoiceId", label: "SaaS invoice identity", required: true }, { name: "amountMinor", label: "Credit amount in paise", type: "number", min: 1, required: true }, reason], async values => { const result = await mutation("invoices.credit", { tenantId: tenant.tenantId, ...values }, "Record invoice credit"); if (result) { message("Credit recorded without rewriting the original invoice."); await navigate("subscriptions"); } })));
+    }, ""), button("Extend trial", () => actionForm("Audited trial extension", [{ name: "until", label: "New trial end (UTC)", required: true, placeholder: "2026-12-03T00:00:00Z", hint: "Must extend the current trial; server time and configured limits apply." }, reason], async values => { const result = await mutation("trials.extend", { tenantId: tenant.tenantId, ...values }, "Extend trial"); if (result) await navigate("subscriptions"); })), button("Create SaaS invoice", () => actionForm("Create SaaS invoice", [], async () => { await command("invoices.create", { tenantId: tenant.tenantId, periodKey: "initial" }); dialog.close(); message("Independent SaaS invoice recorded. No payment was charged."); await navigate("subscriptions"); }, { note: "The server invoices the accepted contract's immutable initial period. Repeated requests reuse the same invoice; no client amount or arbitrary invoice period is accepted." })), button("Record invoice credit", () => actionForm("Credit finalized SaaS invoice", [{ name: "invoiceId", label: "SaaS invoice identity", required: true }, { name: "creditRupees", storeAs: "amountMinor", label: "Credit amount (₹)", unit: "₹", min: 1, max: 100000000, required: true }, reason], async values => { const result = await mutation("invoices.credit", { tenantId: tenant.tenantId, ...values }, "Record invoice credit · " + C.currency(values.amountMinor)); if (result) { message("Credit recorded without rewriting the original invoice."); await navigate("subscriptions"); } })));
     if (!tenant.legacyEnrolled && subscription && subscription.recordedStatus!=="cancelled" && !PROVIDER_BILLING_ENABLED) actions.append(button("Cancel renewal", () => actionForm("Cancel subscription renewal", [reason], async values => { const result = await mutation("subscriptions.cancel", { tenantId: tenant.tenantId, ...values }, "Cancel renewal"); if (result) await navigate("subscriptions"); }, { note: "Cancellation preserves accepted financial records and ongoing hotel completion obligations." })));
     if (PROVIDER_BILLING_ENABLED && typeof window.ServeSaasProviderBilling?.mount === "function") actions.append(button("TEST provider billing", () => openProviderBilling(tenant, subscription?.contractId, state.navigationGeneration)));
     section.body.append(actions, el("p", tenant.legacyEnrolled?"Commercial access requires an eligible plan, domain verification and separate approval.":client?"Only confirmed receipts extend private access. Automatic charging is off.":"SaaS payment simulations are separate from guest orders. This workspace never initiates a charge.", "gate-note"));

@@ -110,6 +110,29 @@
     if (!/^[1-9]\d*$/.test(id)) throw new Error("Choose an existing property or owner identity.");
     return id; // BIGINT stays a string; never round large database identities.
   }
+  // Only the form uses decimal text. Persist the same exact integers as before.
+  function decimalText(value) {
+    if (value == null || value === "") return "";
+    const digits = String(value);
+    if (!/^\d+$/.test(digits) || !Number.isSafeInteger(Number(digits))) throw Error("Refresh to check the saved value.");
+    const padded = digits.padStart(3, "0");
+    return padded.slice(0, -2) + "." + padded.slice(-2);
+  }
+  function hundredths(value, {label, unit, min = 0, max}) {
+    let text = String(value ?? "").trim();
+    if (unit === "₹") text = text.replace(/^₹\s*/, "");
+    if (unit === "%") text = text.replace(/\s*%$/, "");
+    // Permit pasted Indian and international thousands separators, never a decimal comma.
+    if (unit === "₹" && /^(?:\d{1,2}(?:,\d{2})+|\d{1,3}(?:,\d{3})*),\d{3}(?:\.\d{1,2})?$/.test(text))
+      text = text.replace(/,/g, "");
+    if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(text))
+      throw Error(label + " requires a non-negative number with up to two decimal places.");
+    const [whole, fraction = ""] = text.split(".");
+    const result = Number(whole + fraction.padEnd(2, "0"));
+    if (!Number.isSafeInteger(result) || result < min || result > max)
+      throw Error(label + " must be between " + decimalText(min) + " and " + decimalText(max) + ".");
+    return result;
+  }
   function resourceValues(kind, entered) {
     if (!["rooms", "menu"].includes(kind) || !Array.isArray(entered) || entered.length < 1 || entered.length > 100) throw new Error("Enter between one and one hundred resource records.");
     const keys = new Set(), entries = entered.map(row => {
@@ -125,7 +148,7 @@
   }
   function currency(amountMinor, currencyCode = "INR") {
     if (!Number.isSafeInteger(Number(amountMinor))) return "Amount unavailable";
-    try { return new Intl.NumberFormat("en-IN", { style: "currency", currency: currencyCode }).format(Number(amountMinor) / 100); } catch { return `${amountMinor} minor units`; }
+    try { return new Intl.NumberFormat("en-IN", { style: "currency", currency: currencyCode }).format(Number(amountMinor) / 100); } catch { return "Amount unavailable"; }
   }
   function releaseNotice(tenant, result, title, action) {
     const saved = action === "website" ? "Website saved" : action === "restore" ? "Previous website restored" : title + " saved";
@@ -134,7 +157,7 @@
       tenant.legacyEnrolled ? "Commercial access is off. The existing website remains available." : "Public access is off.";
     return saved + " for " + tenant.displayName + ". " + status;
   }
-  const api = Object.freeze({ NAV, SENSITIVE, STEPS, privateDefaults, stepsFor, progressFor, unwrap, rows, statusTone, label, matches, staffLoginUrl, safeError, normalizedHost, integer, identity, currency, resourceValues, releaseNotice });
+  const api = Object.freeze({ NAV, SENSITIVE, STEPS, privateDefaults, stepsFor, progressFor, unwrap, rows, statusTone, label, matches, staffLoginUrl, safeError, normalizedHost, integer, identity, decimalText, hundredths, currency, resourceValues, releaseNotice });
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.ServeSaas = api;
 }(typeof window !== "undefined" ? window : globalThis));
