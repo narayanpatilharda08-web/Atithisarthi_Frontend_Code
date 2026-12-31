@@ -5,7 +5,7 @@
   const fields = form.elements;
   const departments = {general:"General",front_desk:"Front desk",restaurant:"Restaurant",kitchen:"Kitchen",housekeeping:"Housekeeping"};
   const roles = {receptionist:"Receptionist",cashier:"Cashier",waiter:"Waiter",kitchen:"Kitchen",manager:"Manager"};
-  let presets, tasks;
+  let presets, tasks, policy={};
   const selected = () => Array.from(el("teamRights").querySelectorAll("input:checked"), input=>input.value);
   const isDefault = (job,rights) => presets[job].length === rights.length && presets[job].every(key=>rights.includes(key));
   function describe() {
@@ -19,6 +19,14 @@
     const root=el("teamRights");
     root.replaceChildren();
     const boxes=new Map();
+    const roleRules=policy.roles?.[fields.job.value]||{};
+    const member=policy.staff?.[current?.id];
+    function adminRule(key){
+      const parent=tasks[key][1];
+      if(roleRules[key]===false||member?.rules[key]===false||(parent&&adminRule(parent)===false))return false;
+      if(roleRules[key]===true||(member?.job===fields.job.value&&member.rules[key]===true))return true;
+      return null;
+    }
     el("teamDeskHint").hidden=fields.job.value!=="receptionist" || !tasks.roomCheckout;
     for(const [key,[title,,job]] of Object.entries(tasks)){
       if(job && job!==fields.job.value) continue;
@@ -27,7 +35,8 @@
       box.value=key;
       box.checked=rights.includes(key);
       boxes.set(key,box);
-      label.append(box,document.createTextNode(title));
+      const rule=adminRule(key);
+      label.append(box,document.createTextNode(title+(rule===null?"":" · Admin "+(rule?"ON if prerequisites met":"OFF"))));
       root.append(label);
       box.onchange=()=>{
         // Parent rights are prerequisites. Removing one removes dependent actions too.
@@ -74,6 +83,7 @@
       name.textContent = displayName + " · " + state;
       const detail = document.createElement("small");
       detail.textContent = role === "owner" ? "Owner" : departments[department] + " · " + roles[access.job] + (isDefault(access.job,access.rights) ? "" : " · Custom");
+      if(access&&(policy.roles?.[access.job]||policy.staff?.[member.id]))detail.textContent+=" · Admin rules apply";
       const seen = document.createElement("small");
       seen.textContent = lastLogin ? "Last login " + new Date(lastLogin).toLocaleString() : "No sign-in yet";
       info.append(name,detail,seen);
@@ -105,6 +115,7 @@
       if (!data.presets || !data.tasks) throw new Error("Access settings unavailable. Refresh this page.");
       presets=data.presets;
       tasks=data.tasks;
+      policy=data.policy||{};
       members = data.members;
       const active=members.filter(m=>m.active).length, rule=permissions?.resources?.staff;
       const capacity=rule?.effective??data.limit;
@@ -133,6 +144,7 @@
     }
     el("teamNotice").textContent = issue ? "A new PIN replaces any previous PIN. Existing sessions will end."
       : edit ? "Changing access signs this employee out. Their PIN stays the same." : "Revoke access immediately? Past orders and bookings will stay on record.";
+    if(edit&&(Object.keys(policy.roles||{}).length||policy.staff?.[member?.id]))el("teamNotice").textContent+=" Check marks store owner assignments. Admin rules take priority.";
     form.querySelector("button[type=submit]").textContent = key === "edit" ? "Save" : labels[key];
     (edit ? fields.displayName : issue ? fields.ownerPin : el("teamCancel")).focus();
   }

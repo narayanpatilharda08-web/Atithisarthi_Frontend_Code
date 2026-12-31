@@ -8,6 +8,18 @@
 .client-portfolio .warning{background:#fff1da;color:#76460c;padding:10px;border-radius:8px}
 .client-portfolio .portfolio-actions{display:flex;gap:6px;flex-wrap:wrap}
 .client-portfolio [hidden]{display:none!important}
+.staff-rule-editor{display:grid;gap:14px;min-width:0}
+.staff-rule-editor:empty,.staff-rule-editor [hidden]{display:none!important}
+.staff-rule-tools,.staff-rule-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr))}
+.staff-rule-tools :is(input,select),.staff-rule-row select{min-width:0;width:100%;font:inherit;font-size:14px;padding:9px 10px;min-height:42px;border:1px solid #c8d8d1;border-radius:9px;color:#173c35;background:#fff}
+.staff-rule-row{display:grid;grid-template-columns:minmax(0,1fr) 106px;align-items:center;gap:10px;border:1px solid #dfe8e3;padding:12px 14px;border-radius:12px;font-size:14px;overflow-wrap:anywhere}
+.staff-rule-row span{display:grid;gap:4px}
+.staff-rule-row small{font-size:12px;color:#53675f;line-height:1.4}
+.staff-rule-row[data-mode=on] select{background:#e7f7ed;color:#145844;border-color:#9bc8b5;font-weight:650}
+.staff-rule-row[data-mode=off] select{background:#fff1ec;color:#8b321f;border-color:#e4b6a8;font-weight:650}
+.staff-rule-editor :is(select,input):focus-visible{outline:3px solid #297961;outline-offset:2px}
+.staff-rule-editor .section-copy{margin:0}
+@media(max-width:480px){.staff-rule-row{padding:10px;grid-template-columns:minmax(0,1fr) 98px}.staff-rule-tools{grid-template-columns:minmax(0,1fr)}.staff-rule-editor .button{width:100%;white-space:normal}}
 @font-face {
   font-family:Inter;
   font-style:normal;

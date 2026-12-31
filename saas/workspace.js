@@ -148,7 +148,7 @@
           const result = await command(operation, payload, proof.token || proof.stepupToken); resolve(result); dialog.close();
         } catch (error) {
           secret = "";
-          const reviewDenied = operation === "lifecycle.transition" && confirmed && error.status === 403;
+          const reviewDenied = operation === "lifecycle.transition" && !payload.staffAccess && confirmed && error.status === 403;
           errorBox(form, reviewDenied
             ? "Password confirmed. The review action was declined. Cancel, refresh this business and check its review state, readiness and administrator access."
             : C.safeError(error));
@@ -1291,7 +1291,20 @@
     if (state.selected?.tenant?.managed === false) { preservedBusiness(); return; }
     const section = panel("Audit history", "Audit records preserve actor, scope, operation and timestamp without secrets.");
     const data = auditData || await command("audit.list", {}), rows = Array.isArray(data.events) ? data.events : data.audit || [];
-    section.body.replaceWith(table(["When", "Operation", "Actor", "Scope", "Outcome"], rows, event => [event.createdAt || event.timestamp, C.label(event.operation), event.actorId || event.actor || "Recorded actor", event.tenantId || "Platform", badge(event.outcome || "recorded")])); content.replaceChildren(scopeSelector(() => navigate("audit")), section.node);
+    function operation(event){
+      const a=event.after;
+      if(a?.action!=="staffPermissions")return C.label(event.operation);
+      const detail=el("details"),changes=el("div",null,"section-copy");
+      const before=event.before?.rules||{},after=a.current||{};
+      const from=a.staffId?before.rules||{}:before,to=a.staffId?after.rules||{}:after;
+      const mode=x=>x===undefined?"Default":x?"ON":"OFF";
+      for(const key of new Set([...Object.keys(from),...Object.keys(to)])){
+        if(from[key]!==to[key])changes.append(el("div",C.label(key)+" · "+mode(from[key])+" → "+mode(to[key])));
+      }
+      detail.append(el("summary","Staff permissions · "+C.label(a.job)+(a.staffId?" #"+a.staffId:"")),changes);
+      return detail;
+    }
+    section.body.replaceWith(table(["When", "Operation", "Actor", "Scope", "Outcome"], rows, event => [event.createdAt || event.timestamp, operation(event), event.actorId || event.actor || "Recorded actor", event.tenantId || "Platform", badge(event.outcome || "recorded")])); content.replaceChildren(scopeSelector(() => navigate("audit")), section.node);
   }
   function showLogin() {
     document.body.classList.add("founder-login");
@@ -1630,8 +1643,153 @@
     },{submit:"Issue recovery code",note:tenant.displayName+" · "+tenant.propertySlug+
       ". This signs out the owner and blocks PIN login until setup is complete. If a code expires, issue a replacement. Never use recently edited business contact details to verify ownership."});
   }
+  function staffControls(tenant){
+    let openHandler=()=>load();
+    const open=button("Manage staff access",()=>openHandler());
+    const panelView=panel("Staff & manager permissions","Set limits for a job or change one employee’s access at this property.",open);
+    const host=panelView.body;
+    const current=()=>host.isConnected && tenant===state.selected?.tenant;
+    const scope={tenantId:tenant.tenantId,propertyId:String(tenant.propertyId)};
+    let sequence=0;
+    async function load(target="role:manager",saved=false){
+      const ticket=++sequence;
+      open.disabled=true;
+      host.textContent="Loading staff permissions…";
+      try{
+        const data=await request("/staff-access",scope,true,current);
+        if(!current()||ticket!==sequence)return;
+        if(data.tenantId!==scope.tenantId||data.propertyId!==scope.propertyId)throw Error("Scope changed");
+        const {tasks,presets,members,etag}=data, {roles={},staff={}}=data.rules;
+        const choices=el("select"),bar=el("div",null,"staff-rule-tools"),summary=el("div",null,"section-copy");
+        const roleList=el("optgroup"),staffList=el("optgroup");
+        roleList.label="Job rules";staffList.label="Individual employee";
+        const grid=el("div",null,"staff-rule-grid"),feedback=el("p",null,"section-copy");
+        const actions=el("div",null,"button-row");
+        const review=button("Review staff changes",approve,"");
+        const reset=button("Discard changes",()=>select(chosen));
+        const search=el("input");search.type="search";search.placeholder="Find a permission";
+        choices.setAttribute("aria-label","Job or employee");
+        search.setAttribute("aria-label","Find a permission");
+        feedback.setAttribute("role","status");
+        for(const job of Object.keys(presets)){
+          const n=members.filter(x=>x.job===job&&x.active).length;
+          roleList.append(new Option(C.label(job)+" · "+n+" active","role:"+job));
+        }
+        for(const x of members)staffList.append(new Option(x.name+" · "+C.label(x.job)+" #"+x.id+(x.active?"":" · Inactive"),"staff:"+x.id));
+        choices.append(roleList,staffList);
+        bar.append(choices,search);
+        actions.append(review,reset);
+        host.replaceChildren(bar,summary,grid,feedback,actions);
+        host.classList.add("staff-rule-editor");
+        open.textContent="Close";
+        let chosen,member,job,original,values,labels,changed,group;
+        const boxes=new Map();
+        const describe=k=>values[k]===undefined?"Default":values[k]?"ON":"OFF";
+        function select(key){
+          choices.value=key;
+          if(!choices.value)choices.value=roleList.firstChild.value;
+          chosen=choices.value;
+          member=members.find(x=>"staff:"+x.id===chosen);
+          job=member?.job||chosen.slice(5);
+          group=member?[member]:members.filter(x=>x.job===job&&x.active);
+          const prior=member?staff[member.id]:null;
+          original=member?prior?.rules||{}:roles[job]||{};
+          values={...original};
+          // A former job cannot carry personal grants over to the new job.
+          if(member&&prior&&prior.job!==job)values=Object.fromEntries(Object.entries(values).filter(([,v])=>v===false));
+          labels=Object.keys(tasks).filter(k=>!tasks[k][2]||tasks[k][2]===job);
+          search.value="";grid.replaceChildren();boxes.clear();
+          summary.textContent=(member?"Default follows the job and owner assignment. Job OFF cannot be overridden. ":
+            "Job rules apply to current and future staff. Default follows the owner’s assignment. Individual OFF still applies. ")+
+            "Plan and business restrictions always apply. Owner-only actions stay protected.";
+          for(const k of labels){
+            const row=el("label",null,"staff-rule-row"),copy=el("span"),status=el("small"),control=el("select");
+            control.setAttribute("aria-label",tasks[k][0]);
+            const parent=tasks[k][1];
+            copy.append(el("strong",tasks[k][0]),status);
+            if(parent)copy.append(el("small","Requires "+tasks[parent][0].toLowerCase()));
+            control.add(new Option("Default",""));
+            control.add(new Option("ON","on"));control.add(new Option("OFF","off"));
+            control.value=values[k]===true?"on":values[k]===false?"off":"";
+            control.onchange=()=>{
+              if(control.value==="")delete values[k];else values[k]=control.value==="on";
+              if(values[k]===true){
+                for(let p=tasks[k][1];p;p=tasks[p][1]){
+                  if(member&&roles[job]?.[p]===true&&values[p]!==false)continue;
+                  values[p]=true;boxes.get(p).control.value="on";
+                }
+              }
+              if(values[k]===false)for(const child of labels){
+                for(let p=tasks[child][1];p;p=tasks[p][1]){
+                  if(p===k&&values[child]===true){delete values[child];boxes.get(child).control.value="";}
+                }
+              }
+              update();
+            };
+            row.append(copy,control);grid.append(row);boxes.set(k,{row,status,control});
+          }
+          update();
+        }
+        function update(){
+          changed=Object.keys(tasks).filter(k=>values[k]!==original[k]);
+          const rule=member?roles[job]||{}:values;
+          function locked(k){return rule[k]===false||!!(tasks[k][1]&&locked(tasks[k][1]));}
+          function enabled(x,k){
+            const local=member?values:staff[x.id]?.rules||{};
+            const parent=tasks[k][1];
+            if(locked(k)||local[k]===false||(parent&&!enabled(x,parent)))return false;
+            return rule[k]===true || x.assigned.includes(k) ||
+              (local[k]===true&&(!!member||staff[x.id]?.job===job));
+          }
+          for(const [k,{row,status,control}] of boxes){
+            const blocked=member&&locked(k);
+            control.options[1].disabled=!!blocked;
+            row.dataset.mode=control.value;
+            row.hidden=!tasks[k][0].toLowerCase().includes(search.value.toLowerCase().trim());
+            const count=group.filter(x=>enabled(x,k)).length;
+            status.textContent=blocked?"Blocked by job rule":member?"Staff permission · "+(count?"ON":"OFF"):
+              group.length?count+" of "+group.length+" active staff allowed":"No active staff in this job";
+          }
+          review.disabled=reset.disabled=changed.length===0;
+          const none=[...boxes.values()].every(item=>item.row.hidden);
+          feedback.textContent=none?"No matching permission. Clear the search to see all tasks.":changed.length?changed.length+" changed · Review before saving.":saved?"Staff permissions saved and reloaded.":"No unsaved changes.";
+        }
+        async function approve(){
+          if(!current()||!changed.length)return;
+          const name=choices.selectedOptions[0].textContent;
+          const change={propertyId:scope.propertyId,etag,job,...(member?{staffId:member.id}:{}),rules:{...values}};
+          const list=changed.map(k=>tasks[k][0]+" → "+describe(k)).join(" · ");
+          actionForm("Review staff permissions",[reason],async input=>{
+            if(input.reason.length<8)throw Error("Give a reason of at least 8 characters.");
+            if(!current())throw Error("Refresh this business and try again.");
+            const result=await mutation("lifecycle.transition",{tenantId:scope.tenantId,staffAccess:change,reason:input.reason},
+              "Save staff permissions · "+tenant.displayName+" / "+tenant.propertySlug+" · "+name);
+            if(!result||!current())return;
+            if(result.revision===Number(tenant.revision)+1)tenant.revision=result.revision;
+            message("Staff permissions saved for "+name+".");
+            await load(chosen,true);
+          },{note:tenant.displayName+" · "+name+" · "+list+". "+group.filter(x=>x.active).length+
+            " active staff in scope will need to sign in again. Check pending offline tickets first.",submit:"Continue to confirmation"});
+        }
+        choices.onchange=()=>{
+          if(changed.length&&!confirm("Discard unsaved staff changes?")){choices.value=chosen;return;}
+          saved=false;select(choices.value);
+        };
+        search.oninput=update;
+        select(target);
+        openHandler=()=>{
+          if(changed.length&&!confirm("Discard unsaved staff changes?"))return;
+          host.replaceChildren();open.textContent="Manage staff access";openHandler=()=>load();
+        };
+      }catch(error){
+        if(current())host.textContent="Staff access unavailable. Refresh the business and check administrator permissions.";
+        open.textContent="Retry";openHandler=()=>load();
+      }finally{if(current()&&ticket===sequence)open.disabled=false;}
+    }
+    return panelView.node;
+  }
   async function permissions() {
-    setHeading("Business permissions","Set owner access and creation limits for one business. Plan restrictions still apply.");
+    setHeading("Business permissions","Manage owner access, staff permissions and creation limits for one business.");
     await loadScope();
     const detail=state.selected, tenant=detail?.tenant, resources=detail?.resources;
     if (tenant?.managed===false) return preservedBusiness();
@@ -1647,10 +1805,11 @@
     const shortcuts=el("div",null,"button-row");
     if(approved&&!legacy)shortcuts.append(button("Recover owner PIN",()=>recoverOwner(tenant),"secondary"));
     if(!legacy)shortcuts.append(button("Operations & reports",()=>{state.step=approved?"operations":"activation";navigate("onboarding");}));
-    else info.body.append(el("p","Website permissions apply only to the verified owner. Staff roles, sessions, tax access and commercial settings stay unchanged.","gate-note"));
+    else info.body.append(el("p","Website permissions apply to the verified owner. Manage staff separately below. Neither action changes commercial activation.","gate-note"));
     shortcuts.append(button("Website & promotions",()=>navigate("website")),button("Business Go Live",()=>navigate("goLive")));
     info.body.append(shortcuts);
     content.append(info.node);
+    if(approved)content.append(staffControls(tenant));
     const box=panel("Owner self-service","Turning off a catalogue section blocks editing. Existing products, photos, bookings and staff remain intact.");
     content.append(box.node);
     const form=el("form"), inputs={};
