@@ -13796,7 +13796,7 @@ function bindPaymentReview() {
         ". Original checkout remains unpaid. No payment or refund was made."));
       if (p.needsReview) card.append(text("p","Review required"));
       for (const r of p.refunds) card.append(text("p",amount(r.amountMinor) + " · " + r.status + " · " +
-        r.reason.replaceAll("_"," ")+" · "+new Date(r.at).toLocaleString()));
+        r.reason.replaceAll("_"," ")+" · "+new Date(r.at).toLocaleString()+(r.notice?" · "+r.notice:"")));
       if(p.refunds.some(r=>["pending","unknown"].includes(r.status)))
         card.append(text("p","Refund awaiting confirmation. Use Check status. Do not submit again."));
       else if(p.refundedMinor>0 && p.amountMinor===p.refundedMinor)
