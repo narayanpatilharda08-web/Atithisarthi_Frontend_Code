@@ -982,6 +982,43 @@
       const result = await mutation("plans.create", { ...values, currency: "INR", capabilities, limits }, "Create plan version"); if (result) { message("Plan version saved. Collection remains disabled."); await navigate("plans"); }
     }, { values:source?.planVersionId?{...source,...source.capabilities,...source.limits,taxReviewed:false}:undefined,submit: "Review plan version", note: "The plan records commercial access for supported product features. It does not enable billing collection, engineering rollouts or operational modules." });
   }
+  function gstRehearsal(tenant,subscription){
+    const net=subscription.contract.amountMinor;
+    const amount=Number((BigInt(net)*1800n+5000n)/10000n);
+    actionForm("Test GST invoices · "+tenant.displayName,[
+      {name:"password",label:"Administrator password",type:"password",required:true,wide:true}
+    ],async (values,form)=>{
+      const current=()=>state.selectedId===tenant.tenantId&&state.view==="subscriptions"&&dialog.open&&form.isConnected;
+      const password=form.elements.password.value;
+      form.elements.password.value="";values.password="";
+      const data=await request("/preview-terms",{tenantId:tenant.tenantId,contractId:subscription.contractId,
+        includeGst:true,password},false,current);
+      if(!current())return;
+      if(!data.rolledBack||!data.duplicateBlocked||data.customerCharged!==false||data.samples?.length!==2)
+        throw Error("The test could not be verified. Refresh the subscription.");
+      const urls=[],box=el("div",null,"founder-action");
+      box.append(el("p","Test rolled back · No payment, subscription change or invoice number retained.","gate-note"));
+      for(const [i,row] of data.samples.entries()){
+        const group=el("div",null,"founder-actions");
+        const lines=Object.entries(row.taxes).map(([name,value])=>name.toUpperCase()+" "+C.currency(value));
+        box.append(el("strong",(i?"Renewal · Maharashtra":"First term · Madhya Pradesh")+" · "+row.serial),
+          el("p",C.currency(row.net)+" + "+lines.join(" + ")+" = "+C.currency(row.total),"section-copy"));
+        for(const type of ["original","supplier"]){
+          const blob=new Blob([Uint8Array.from(atob(row[type]),c=>c.charCodeAt(0))],{type:"application/pdf"});
+          const link=el("a",type==="original"?"Recipient PDF":"Supplier PDF","button secondary small");
+          link.href=URL.createObjectURL(blob);urls.push(link.href);
+          link.download="ServeHotels-VOID-"+(i?"IGST":"CGST-SGST")+"-"+type+".pdf";
+          group.append(link);
+        }
+        box.append(group);
+      }
+      box.append(el("p","Duplicate receipt rejected. Original tax split preserved after changing the client state.","section-copy"),
+        button("Done",()=>dialog.close()));
+      openDialog("GST test complete · "+tenant.displayName,box);
+      dialog.addEventListener("close",()=>urls.forEach(url=>URL.revokeObjectURL(url)),{once:true});
+    },{note:"Private QA only. Test two monthly terms of "+C.currency(net)+" plus 18% GST ("+C.currency(net+amount)+" each) using fictional profiles. Both terms and all billing changes roll back. Commercial access stays off.",
+      submit:"Run GST test"});
+  }
   function privateRenewal(tenant,subscription,section,actions) {
     const end=new Date(subscription.periodEndsAt);
     const days=Math.ceil((end.getTime()-Date.now())/86400000);
@@ -996,6 +1033,13 @@
       (tenant.businessType==="restaurant"||p.capabilities?.pms===true)&&
       (tenant.businessType==="hotel"||p.capabilities?.pos===true)&&
       (days<=0||p.planVersionId===subscription.contract.planVersionId));
+    if(tenant.privateClient===true && !tenant.legacyEnrolled && tenant.commercialActivation===false &&
+      tenant.isPubliclyActive===false && tenant.state==="suspended" && /^qa-/.test(tenant.propertySlug) &&
+      /\bQA\b/i.test(tenant.displayName) && subscription.status==="expired" && subscription.recordedStatus==="trialing" &&
+      subscription.contract?.interval==="month" && subscription.contract.amountMinor>=100 &&
+      subscription.contract.amountMinor<=10000000 && subscription.contract.taxReviewed===true &&
+      !state.selected.invoices?.length && !state.selected.release?.releaseDomain)
+      actions.append(button("Test GST invoices",()=>gstRehearsal(tenant,subscription)));
     if(!eligible.length){
       section.body.append(el("p","No eligible priced plan. Check reviewed plans and the current term end.","section-copy"));
       return;

@@ -66,6 +66,7 @@
   }
   function safeError(error) {
     const billing={
+      TASK8_GST_REHEARSAL:"Use an expired, suspended private QA trial with empty billing profiles, no issued invoices and commercial access off.",
       TASK8_GST_NUMBER:"Check the GSTIN, including its state and final check character.",
       TASK8_GST_CONFLICT:"Someone changed this profile. Close the form, refresh and review it again.",
       TASK8_GST_SUPPLIER:"Set up the registered supplier in Billing & GST before recording a taxed subscription.",
