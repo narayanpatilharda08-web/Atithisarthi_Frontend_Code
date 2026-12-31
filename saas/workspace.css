@@ -506,3 +506,27 @@ body:has(dialog[open]){overflow:hidden}
 }
 dialog .scope-strip{overflow-wrap:anywhere}
 @media(max-width:660px){.permission-row{grid-template-columns:1fr 1.25fr;gap:12px}.permission-access{grid-column:1/-1}.permission-row>div{min-width:0}}
+
+/* Founder account, subscription reporting and PDF actions */
+.founder-action{display:grid;gap:16px;min-width:0}
+.founder-action p{margin:0}
+.founder-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.founder-actions a.button{text-decoration:none}
+.founder-preview{width:100%;height:clamp(260px,49vh,640px);border:1px solid var(--line);border-radius:12px;background:#f6f8f6}
+.factor-qr{width:min(100%,224px);margin:auto;border:1px solid var(--line);border-radius:14px}
+.factor-key,.factor-codes code{display:block;padding:11px;background:#f0f6f3;color:#144f40;border-radius:8px;overflow-wrap:anywhere;font-size:.84rem}
+.factor-codes{display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(min(100%,246px),1fr))}
+.founder-action summary,.founder-pending summary,.founder-form summary{cursor:pointer;color:var(--green);font-weight:600;margin-block:6px}
+.founder-pending{margin-top:16px}
+.founder-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.founder-metrics>div{display:grid;padding:16px;border-radius:12px;background:#f5f8f6;gap:9px;min-width:0;align-content:start;overflow-wrap:anywhere}
+.founder-metrics>div:first-child{background:#e5f4ec;color:var(--green)}
+.founder-metrics strong{font-size:clamp(1.2rem,1.7vw,1.7rem);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.founder-metrics span{font-size:.88rem;font-weight:600}
+.founder-metrics small,.founder-trend small{font-size:.76rem;color:var(--muted)}
+.founder-trend{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px;margin:24px 0 30px;background:repeating-linear-gradient(to top,#dae5de 0 1px,transparent 1px 38px)}
+.founder-trend>div{position:relative;display:flex;align-items:end;justify-content:center;height:152px}
+.founder-trend span{background:#138262;width:min(66%,42px);border-radius:6px 6px 0 0}
+.founder-trend small{position:absolute;top:100%;padding-top:7px}
+@media(max-width:1150px){.founder-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.founder-metrics{gap:8px}.founder-metrics>div{padding:11px}.founder-metrics strong{font-size:1rem}.founder-trend small{font-size:.6rem}.founder-trend{gap:2px}.founder-actions>.button{flex-grow:1}}

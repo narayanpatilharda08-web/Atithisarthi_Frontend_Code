@@ -21,6 +21,8 @@
     node.type = "button"; node.addEventListener("click", action); return node;
   }
   const paths = {
+    revenue:"M3 3v18h18M7 16l4-5 3 2 6-8m-5 0h5v5",
+    security:"M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5L12 2zm-4 9 3 3 5-5",
     overview:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
     tenants:"M2 21h20M5 21V3h10v18m0-13h5v13M8 7h.6M12 7h.1M8 11h.6M12 11h.1M9 21v-5h2v5",
     onboarding:"M14 4h6v6m0-6-9 9M10 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4",
@@ -309,7 +311,7 @@
     content.replaceChildren(scopeSelector(()=>navigate(state.view)),section.node);
   }
   function enrolledBusiness(tenant) {
-    const section=panel(tenant.displayName,tenant.propertySlug+" · Managed enrollment");
+    const section=panel(tenant.displayName,tenant.propertySlug+" · Managed enrollment",pdfButton(tenant));
     section.body.append(el("p","Existing staff permissions and operating settings are preserved. Use Business Go Live to manage commercial access for this website.","gate-note"),
       button("Business Go Live",()=>navigate("goLive"),""),button("Website & promotions",()=>navigate("website")),button("Business permissions",()=>navigate("permissions")));
     content.replaceChildren(scopeSelector(()=>navigate(state.view)),section.node);
@@ -792,6 +794,7 @@
     if (tenant.state === "approved_for_test") steps.push({id:"operations", name:"Private operations"});
     if (!steps.some(item => item.id === state.step)) state.step = steps[0]?.id || "owner";
     const active = steps.find(item => item.id === state.step), section = panel(tenant.displayName, `${C.label(tenant.businessType)} · ${tenant.propertySlug || "Property draft"} · Revision ${tenant.revision}`, badge(detail.operations?.privateClient && tenant.state==="approved_for_test" ? "private_client" : tenant.state));
+    if(tenant.propertySlug) section.body.append(pdfButton(tenant));
     const navigation = el("div", null, "step-list");
     const completion = C.progressFor(tenant.businessType, saved, detail.readiness, tenant.state);
     for (const [index, step] of steps.entries()) { const done = completion.completedIds.includes(step.id); const item = el("button", `${done ? "✓" : index + 1} ${step.name}`, `step-button${done ? " completed" : ""}`); item.type = "button"; if (step.id === state.step) item.setAttribute("aria-current", "step"); item.addEventListener("click", () => { state.step = step.id; renderOnboardingStep(); }); navigation.append(item); }
@@ -1050,7 +1053,7 @@
   }
   async function subscriptions() {
     setHeading("Subscriptions, with every decision preserved.", "Review accepted terms, trial boundaries and independent SaaS invoices."); await loadScope({plans:true});
-    const tenant = state.selected?.tenant, section = panel("Subscription contract", "SaaS company billing is separate from hotel guest payments.");
+    const tenant = state.selected?.tenant, section = panel("Subscription contract", "SaaS company billing is separate from hotel guest payments.",tenant && tenant.managed!==false?pdfButton(tenant):null);
     content.replaceChildren(clientPortfolio(),scopeSelector(() => navigate("subscriptions")), section.node);
     if (!tenant) { section.body.append(empty("Choose a business", "Select a business to review its commercial contract.")); return; }
     if (tenant.managed === false) { preservedBusiness(); return; }
@@ -1085,7 +1088,7 @@
     if (!tenant.legacyEnrolled && subscription && subscription.recordedStatus!=="cancelled" && !PROVIDER_BILLING_ENABLED) actions.append(button("Cancel renewal", () => actionForm("Cancel subscription renewal", [reason], async values => { const result = await mutation("subscriptions.cancel", { tenantId: tenant.tenantId, ...values }, "Cancel renewal"); if (result) await navigate("subscriptions"); }, { note: "Cancellation preserves accepted financial records and ongoing hotel completion obligations." })));
     if (PROVIDER_BILLING_ENABLED && typeof window.ServeSaasProviderBilling?.mount === "function") actions.append(button("TEST provider billing", () => openProviderBilling(tenant, subscription?.contractId, state.navigationGeneration)));
     section.body.append(actions, el("p", tenant.legacyEnrolled?"Commercial access requires an eligible plan, domain verification and separate approval.":client?"Only confirmed receipts extend private access. Automatic charging is off.":"SaaS payment simulations are separate from guest orders. This workspace never initiates a charge.", "gate-note"));
-    const invoices = panel("SaaS invoice history", "Each receipt keeps its original tax, amount and service period."); invoices.body.replaceWith(table(["Invoice", "Created", "Net", "Tax", "Total","Receipt","Paid period"], state.selected.invoices || [], invoice => [nameCell(invoice.number, invoice.invoiceId), invoice.createdAt, C.currency(invoice.amountMinor, invoice.currency), C.currency(invoice.taxMinor, invoice.currency), C.currency(invoice.totalMinor, invoice.currency),invoice.documentMode==="private_offline"?C.label(invoice.method)+" · …"+invoice.referenceEnd:"Test",invoice.periodEnd?new Date(invoice.periodStart).toLocaleDateString()+" – "+new Date(invoice.periodEnd).toLocaleDateString():"—"])); content.append(invoices.node);
+    const invoices = panel("SaaS invoice history", "Each receipt keeps its original tax, amount and service period."); invoices.body.replaceWith(table(["Invoice", "Created", "Net", "Tax", "Total","Receipt","Paid period","PDF"], state.selected.invoices || [], invoice => [nameCell(invoice.number, invoice.invoiceId), invoice.createdAt, C.currency(invoice.amountMinor, invoice.currency), C.currency(invoice.taxMinor, invoice.currency), C.currency(invoice.totalMinor, invoice.currency),invoice.documentMode==="private_offline"?C.label(invoice.method)+" · …"+invoice.referenceEnd:"Test",invoice.periodEnd?new Date(invoice.periodStart).toLocaleDateString()+" – "+new Date(invoice.periodEnd).toLocaleDateString():"—",pdfButton(tenant,invoice)])); content.append(invoices.node);
     if (subscription?.paymentHistory?.length) {
       const history = panel("SaaS payment history", "Test evidence only. No money moved.");
       history.body.replaceWith(table(["Invoice", "Recorded", "Amount", "Status"], subscription.paymentHistory,
@@ -1306,6 +1309,188 @@
     }
     section.body.replaceWith(table(["When", "Operation", "Actor", "Scope", "Outcome"], rows, event => [event.createdAt || event.timestamp, operation(event), event.actorId || event.actor || "Recorded actor", event.tenantId || "Platform", badge(event.outcome || "recorded")])); content.replaceChildren(scopeSelector(() => navigate("audit")), section.node);
   }
+  function securityAction(action, enabled, ref, setup) {
+    const meta={
+      stage:["Set up two-step login","Continue","Confirm your password to create a new setup QR code."],
+      activate:["Scan with your authenticator","Verify & turn on","Use Google Authenticator or another TOTP app. Confirm within ten minutes. Other sign-ins will end."],
+      password:["Change password","Update & sign out","Use at least 12 characters and a new, unique password. All founder sessions for your account will end."],
+      codes:["Replace recovery codes","Replace codes","Old recovery codes will stop working and your other sessions will end."],
+      disable:["Turn off two-step login","Confirm turn off","Your authenticator and recovery codes will stop working. Your other sessions will end."],
+      others:["Sign out other devices","Sign out others","Only this founder session will stay signed in."],
+      revoke:["Sign out this device","Confirm sign-out","The selected device will need to sign in again."]
+    }[action];
+    const form=el("form",null,"founder-action");
+    form.append(el("p",meta[2],"section-copy"));
+    if(setup){
+      const image=el("img"); image.src=setup.qr;image.alt="Authenticator setup QR";image.className="factor-qr";
+      const detail=el("details");detail.append(el("summary","Enter a setup key instead"),el("code",setup.setup,"factor-key"));
+      form.append(image,detail);
+    }
+    const current=field(form,{name:"password",type:"password",label:"Current password",required:true});
+    current.autocomplete="current-password";
+    let next,again,factor;
+    if(action==="password"){
+      next=field(form,{name:"newPassword",type:"password",label:"New password",required:true,maxLength:72});
+      again=field(form,{name:"repeat",type:"password",label:"Repeat new password",required:true,maxLength:72});
+      next.autocomplete=again.autocomplete="new-password";next.minLength=12;
+    }
+    if(enabled || setup){
+      factor=field(form,{name:"code",type:"text",label:setup?"Six-digit authenticator code":"Authenticator or recovery code",
+        maxLength:40,required:true,hint:setup?"Keep the setup key private.":"Use a fresh code. Each code works once."});
+      factor.autocomplete="one-time-code";factor.spellcheck=false;
+      if(setup)factor.inputMode="numeric";
+    }
+    const submit=el("button",meta[1],"button");submit.type="submit";
+    form.append(submit);
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      if(submit.disabled)return;
+      if(next&&next.value!==again.value){errorBox(form,"The new passwords do not match.");return;}
+      submit.disabled=true;
+      const active=()=>dialog.open && form.isConnected;
+      try{
+        const data=await request("/security",{action,password:current.value,code:factor?.value.trim(),newPassword:next?.value,ref},true,active);
+        if(action==="stage"){securityAction("activate",false,undefined,data);return;}
+        if(action==="password"){
+          localStorage.removeItem(TOKEN_KEY);dialog.close();location.replace("./");return;
+        }
+        if(data.codes){
+          const box=el("div",null,"founder-action"),codes=el("div",null,"factor-codes");
+          for(const c of data.codes)codes.append(el("code",c));
+          const save=button("Download codes",()=>{
+            const url=URL.createObjectURL(new Blob(["ServeHotels founder recovery codes\nStore offline. Each code works once.\n\n"+data.codes.join("\n")],{type:"text/plain"}));
+            const a=el("a");a.href=url;a.download="ServeHotels-recovery-codes.txt";a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+          },"secondary");
+          box.append(el("p","Two-step login is on. Store these single-use codes safely offline. They will not be shown again.","gate-note"),
+            codes,save,button("I saved my codes",()=>dialog.close(),""));
+          openDialog("Save your recovery codes",box);
+          dialog.addEventListener("close",()=>navigate("security"),{once:true});
+        }else{dialog.close();await navigate("security");message(action==="disable"?"Two-step login is off.":"Updated your active sessions.");}
+      }catch(error){
+        if(active())errorBox(form,({
+          TASK8_FACTOR_REJECTED:"Code invalid or already used. Wait for the next code or use a recovery code.",
+          TASK8_FACTOR_CHANGED:"Setup expired or changed. Close this form and start again.",
+          TASK8_PASSWORD_WEAK:"Choose a different, stronger password of 12 or more characters (maximum 72 bytes).",
+          TASK8_FACTOR_THROTTLED:"Too many incorrect codes. Wait ten minutes before trying again."
+        })[error.code] || C.safeError(error));
+      }finally{
+        for(const input of form.querySelectorAll("input"))input.value="";
+        submit.disabled=false;
+      }
+    };
+    openDialog(meta[0],form);
+  }
+  async function security(){
+    setHeading("Account security","Manage your founder login and signed-in devices.");
+    content.replaceChildren(el("p","Checking your security settings…","section-copy"));
+    const data=await request("/security");
+    const on=data.enabled===true;
+    const factor=panel("Two-step login",on?"Enter a fresh authenticator code after your password.":"Protect this account with a code from your authenticator app.",
+      el("span",on?"Enabled":"Not enabled","badge "+(on?"green":"amber")));
+    const controls=el("div",null,"founder-actions");
+    if(on){
+      factor.body.append(el("p",data.remaining+" single-use recovery codes left.",data.remaining<=2?"warning":"section-copy"));
+      controls.append(button("Replace recovery codes",()=>securityAction("codes",true),""),
+        button("Turn off two-step login",()=>securityAction("disable",true)));
+    }else controls.append(button("Set up authenticator",()=>securityAction("stage",false),""));
+    controls.append(button("Change password",()=>securityAction("password",on)));
+    factor.body.append(controls);
+    const devices=panel("Active sessions","Only your founder sessions are listed. Times are in India.",
+      data.sessions.length>1?button("Sign out other devices",()=>securityAction("others",on)):null);
+    const date=d=>new Date(d).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"medium",timeZone:"Asia/Kolkata"});
+    devices.body.replaceWith(table(["Device","Signed in","Last active","Access"],data.sessions,s=>[
+      s.current?"This device":s.device||"Other device",date(s.started),date(s.lastSeen),
+      s.current?el("span","Current","badge green"):button("Sign out",()=>securityAction("revoke",on,s.ref),"secondary small")
+    ]));
+    content.replaceChildren(factor.node,devices.node);
+  }
+  function pdfButton(tenant,invoice){
+    const caption=invoice?"Invoice PDF":"Handover PDF";
+    const trigger=button(caption,async()=>{
+      if(trigger.disabled)return;
+      const generation=state.navigationGeneration;
+      const current=()=>generation===state.navigationGeneration&&trigger.isConnected;
+      trigger.disabled=true;trigger.textContent="Preparing…";
+      try{
+        const payload={tenantId:tenant.tenantId,kind:invoice?"invoice":"handover"};
+        if(invoice)payload.invoiceId=invoice.invoiceId;
+        const data=await request("/document",payload,true,current);
+        const file=new File([Uint8Array.from(atob(data.pdf),c=>c.charCodeAt(0))],
+          ("ServeHotels-"+payload.kind+"-"+(invoice?.number||tenant.propertySlug||"client")).replace(/[^a-z0-9_-]/gi,"-")+".pdf",
+          {type:"application/pdf"});
+        const url=URL.createObjectURL(file);
+        const box=el("div",null,"founder-action"),links=el("div",null,"founder-actions");
+        const download=el("a","Download PDF","button");
+        download.href=url;download.download=file.name;
+        const open=el("a","Open / print","button secondary");open.href=url;open.target="_blank";open.rel="noopener";
+        links.append(download,open);
+        if(navigator.canShare?.({files:[file]}))links.append(button("Share PDF",async()=>{
+          try{await navigator.share({files:[file],title:caption});}
+          catch(e){if(e.name!=="AbortError")errorBox(box,"Sharing unavailable. Download the file instead.");}
+        }));
+        box.append(el("strong",tenant.displayName),el("p",invoice?invoice.number:"Check business details before sharing this owner copy.","section-copy"),links);
+        if(navigator.pdfViewerEnabled){
+          const preview=el("iframe");preview.title=caption;preview.src=url;preview.className="founder-preview";box.append(preview);
+        }
+        openDialog(caption,box);
+        dialog.addEventListener("close",()=>URL.revokeObjectURL(url),{once:true});
+      }catch(error){if(current())message(error.status===403?"This document is not available for the selected business.":"Could not prepare the PDF. Refresh and try again.",true);}
+      finally{trigger.disabled=false;trigger.textContent=caption;}
+    },"secondary small");
+    return trigger;
+  }
+  async function revenue(){
+    setHeading("Subscription revenue","ServeHotels billing in INR. Guest orders and simulations are excluded.");
+    const current=Number(new Intl.DateTimeFormat("en",{year:"numeric",timeZone:"Asia/Kolkata"}).format(new Date()));
+    const year=state.revenueYear||current, filter=el("select");
+    filter.setAttribute("aria-label","Reporting year");
+    for(let y=current;y>=Math.min(current-2,2026);y--)filter.add(new Option(String(y),String(y)));
+    filter.value=String(year);
+    filter.onchange=()=>{state.revenueYear=Number(filter.value);navigate("revenue");};
+    content.replaceChildren(el("p","Loading revenue…","section-copy"));
+    const data=await request("/revenue?year="+year);
+    const months=data.months, monthName=i=>new Date(Date.UTC(2024,i-1,1)).toLocaleDateString("en-IN",{month:"short",timeZone:"UTC"});
+    const sum=k=>months.reduce((a,v)=>a+v[k],0);
+    const money=C.currency;
+    const box=panel("Collections · "+year,"Receipt and credit dates use India Standard Time.",filter);
+    function metrics(items){
+      const grid=el("div",null,"founder-metrics");
+      for(const [title,value,note] of items){
+        const card=el("div");card.append(el("span",title),el("strong",value),el("small",note));grid.append(card);
+      }
+      return grid;
+    }
+    const now=panel("Current subscriptions","As of "+new Date(data.asOf).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})+" · independent of the selected year");
+    now.body.append(metrics([
+      ["Monthly recurring",money(data.mrr),"Active paid terms before tax"],
+      ["Annual run rate",money(data.arr),"Annualised plan value"],
+      ["Paying clients",data.active,"Active paid coverage"],
+      ["Payment pending",money(data.pending.reduce((a,x)=>a+x.amount,0)),data.pending.length+" pending plans · estimated with tax"]
+    ]));
+    if(data.pending.length){
+      const details=el("details",null,"founder-pending");
+      details.append(el("summary","Review pending plan amounts"),table(["Business","Expected"],data.pending,row=>[row.business,money(row.amount)]));now.body.append(details);
+    }
+    const gross=sum("gross"),credit=sum("credits");
+    box.body.append(metrics([
+      ["Gross receipts",money(gross),sum("receipts")+" recorded payments"],
+      ["Tax collected",money(sum("tax")),"Included in gross receipts"],
+      ["After credits",money(gross-credit),money(credit)+" in credits · includes tax"],
+      ["New paying clients",sum("newPaid"),"First recorded payment"]
+    ]));
+    const trend=el("div",null,"founder-trend"),max=Math.max(1,...months.map(m=>m.gross));
+    trend.setAttribute("aria-hidden","true");
+    for(const m of months){
+      const col=el("div"),bar=el("span");
+      bar.style.height=(m.gross*100/max)+"%";col.title=monthName(m.month)+" · "+money(m.gross);
+      col.append(bar,el("small",monthName(m.month)));trend.append(col);
+    }
+    box.body.append(gross?trend:el("p","No paid subscription receipts in "+year+".","gate-note"));
+    const detail=panel("Monthly collections","Recorded subscription receipts and credits. Trial and complimentary plans do not count as paid clients.");
+    detail.body.replaceWith(table(["Month","Gross","Tax","Credits","After credits","New clients"],months,m=>[
+      monthName(m.month),money(m.gross),money(m.tax),money(m.credits),money(m.gross-m.credits),m.newPaid]));
+    content.replaceChildren(now.node,box.node,detail.node);
+  }
   function showLogin() {
     document.body.classList.add("founder-login");
     setHeading("Sign in to ServeHotels", "One administrator account for all your businesses.");
@@ -1318,7 +1503,11 @@
     password.autocomplete = "current-password";
     const submit = el("button","Sign in","button");
     submit.type = "submit";
-    form.append(submit);
+    const extra=el("details");
+    extra.append(el("summary","Use two-step login"));
+    const factor=field(extra,{name:"code",label:"Authenticator or recovery code",maxLength:40});
+    factor.autocomplete="one-time-code";factor.spellcheck=false;
+    form.append(extra,submit);
     form.onsubmit = async event => {
       event.preventDefault();
       submit.disabled = true;
@@ -1326,10 +1515,15 @@
         const response = await (window.serveFetch || fetch)(API+"/auth/login",{
           method:"POST", credentials:"include", cache:"no-store",
           headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({email:email.value.trim(),password:password.value})
+          body:JSON.stringify({email:email.value.trim(),password:password.value,code:factor.value.trim()||undefined})
         });
-        password.value = "";
         const data = await response.json();
+        if(data.code==="FACTOR_REQUIRED"||data.code==="FACTOR_INVALID"){
+          extra.open=true;factor.required=true;
+          errorBox(form,data.code==="FACTOR_REQUIRED"?"Enter the code from your authenticator or a recovery code.":"Code incorrect or already used. Try a fresh code.");
+          factor.value="";factor.focus();return;
+        }
+        password.value = "";
         if (!response.ok || !data.token) {
           errorBox(form,response.status === 429 ? "Too many attempts. Please try again later." : "Sign-in failed. Check your administrator email and password.");
           return;
@@ -1338,7 +1532,7 @@
         document.body.classList.remove("founder-login");
         await navigate("overview");
       } catch { errorBox(form,"Unable to connect. Check your connection and try again."); }
-      finally { submit.disabled = false; password.value = ""; }
+      finally { submit.disabled = false; factor.value="";if(!factor.required||!form.isConnected)password.value=""; }
     };
     content.replaceChildren(form);
     email.focus();
@@ -2145,7 +2339,7 @@
     for (const item of document.querySelectorAll(".nav-item")) { item.disabled = true; if (item.dataset.view === view) item.setAttribute("aria-current", "page"); else item.removeAttribute("aria-current"); }
     document.getElementById("refresh").disabled = true;
     try {
-      await ({ overview, tenants, onboarding, goLive, website, permissions, plans, subscriptions, domains, usage, support, audit }[view] || overview)(detailOnly);
+      await ({ overview, tenants, onboarding, goLive, website, permissions, plans, subscriptions, domains, revenue, usage, support, audit, security }[view] || overview)(detailOnly);
       if (notice.textContent === "Loading platform workspace…" || notice.hidden) message("Public access is managed per business.");
       const alerts = document.getElementById("workspace-alerts");
       if (alerts) {

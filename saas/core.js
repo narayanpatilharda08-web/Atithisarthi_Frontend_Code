@@ -4,7 +4,7 @@
     ["overview", "Overview", "◈"], ["tenants", "Businesses", "▦"], ["onboarding", "Onboarding", "↗"],
     ["permissions", "Business permissions", "⊞"], ["goLive", "Business Go Live", "◉"], ["website", "Website & promotions", "◫"],
     ["plans", "Plans & pricing", "▤"], ["subscriptions", "Subscriptions", "◷"], ["domains", "Domains", "◎"],
-    ["usage", "Usage", "▥"], ["support", "Support access", "◇"], ["audit", "Audit history", "≡"]
+    ["revenue", "Revenue", "↗"], ["usage", "Usage", "▥"], ["support", "Support access", "◇"], ["audit", "Audit history", "≡"], ["security", "Account security", "◇"]
   ]);
   const SENSITIVE = new Set(["lifecycle.transition", "owner.assign", "plans.create", "plans.retire", "subscriptions.assign", "subscriptions.change", "subscriptions.cancel", "trials.extend", "invoices.credit", "payments.record", "domains.verify", "support.grant", "support.revoke"]);
   const STEPS = Object.freeze([
