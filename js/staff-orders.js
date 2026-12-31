@@ -1852,6 +1852,7 @@ function resetStaffDashboardState() {
   staffRealtimePendingCards.clear();
   destroyStaffDashboardTrendChart();
   STAFF_STATE.staffUser = null;
+  window.ServeThermal?.reset();
   window.ServeClientHandover?.reset();
   STAFF_STATE.featureConfig = normalizeStaffFeatureConfig();
   STAFF_STATE.activeView = "dashboard";
@@ -7318,6 +7319,7 @@ function buildStaffOrderRoundsMarkup(order = {}) {
           </header>
           <p>${escapeHTML(formatOrderDate(round.createdAt))}${round.sequence > 1 ? " · New items only" : " · Original order"}</p>
           ${buildStaffOrderRoundItemsMarkup(round.items, canViewFinancials)}
+          ${round.sequence>1 ? window.ServeThermal?.button(order,round.sequence) || "" : ""}
           ${round.sequence > 1 && round.status === "ready" && isStaffManagerSession() ?
             `<button type="button" class="staff-btn secondary" data-staff-kds-update-status data-order-id="${escapeHTML(order.id)}"
                data-round-sequence="${escapeHTML(round.sequence)}" data-round-version="${escapeHTML(round.version)}"
@@ -7506,6 +7508,7 @@ function buildStaffOrderCard(order = {}) {
           ${archived ? '<p>Paid earlier. Table released without issuing a new invoice.</p>' : ""}
           ${review ? '<p>Paid earlier. Original billing snapshot unavailable. Owner review required.</p>' : ""}
           <div class="staff-order-actions">
+            ${!review && !archived ? window.ServeThermal?.button(order,1) || "" : ""}
             ${review && isStaffOwnerSession() ? '<button class="staff-btn secondary" type="button" data-legacy-tables>Review older paid tables</button>' : ""}
             ${addMoreItemsButton}
             ${billingActionButtons}
@@ -7707,12 +7710,13 @@ function buildStaffKdsActionButtons(order = {}) {
   const roundVersion = Math.max(1, Number(order.roundVersion || 1));
   const orderVersion = Math.max(1, Number(order.version || 1));
 
-  if (!orderId || !actions.length) {
+  if (!orderId) {
     return "";
   }
 
   return `
     <div class="staff-order-actions staff-kds-actions">
+      ${window.ServeThermal?.button(order,roundSequence || 1,"board") || ""}
       ${actions
         .map(
           (action) => `
@@ -12931,6 +12935,7 @@ function showStaffDashboardView(staffUser = {}) {
   const resolvedStaffUser = { ...staffUser, features: featureConfig };
   STAFF_STATE.featureConfig = featureConfig;
   STAFF_STATE.staffUser = resolvedStaffUser;
+  window.ServeThermal?.start(resolvedStaffUser);
   window.ServeClientHandover?.start(resolvedStaffUser);
   const legacyReview = $("#staffLegacyTables");
   if (legacyReview) legacyReview.hidden = !isStaffOwnerSession();

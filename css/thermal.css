@@ -1,0 +1,29 @@
+#thermal-panel {
+  width:min(720px,calc(100vw - 24px));max-width:100%;max-height:88dvh;
+  margin:auto;padding:clamp(14px,3vw,24px);overflow:auto;overscroll-behavior:contain;
+  border:1px solid #ead7c5;border-radius:18px;color:#30231c;background:#fffcf8;
+  box-shadow:0 20px 65px #37241d33;font:inherit;font-size:14px;
+}
+#thermal-panel::backdrop {background:#23171178}
+#thermal-panel :is(header,.tp-tools,.tp-line,li,fieldset) {display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+#thermal-panel :is(header,.tp-line) {justify-content:space-between;margin-bottom:12px}
+#thermal-panel h2 {margin:0;font-size:1.35rem}
+#thermal-panel h3 {font-size:1rem;margin:10px 0}
+#thermal-panel p {margin:10px 0;line-height:1.5;color:#705446}
+#thermal-panel a {color:#98452e;font-weight:700}
+#thermal-panel .tp-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(274px,100%),1fr));gap:12px}
+#thermal-panel :is(section,fieldset,pre) {min-width:0;border:1px solid #ead7c5;border-radius:12px;margin:14px 0 0;padding:12px;background:white}
+#thermal-panel section h3 {margin-top:0}
+#thermal-panel .tp-row {display:grid;grid-template-columns:minmax(0,1fr) 94px;gap:8px;margin-bottom:10px}
+#thermal-panel :is(label,legend){font-size:13px;font-weight:650;min-width:0}
+#thermal-panel :is(select,textarea) {font:inherit;display:block;box-sizing:border-box;border:1px solid #d7c2ad;padding:8px;border-radius:8px;max-width:100%;min-height:41px;background:white;color:inherit;margin-top:5px}
+#thermal-panel label select,#thermal-panel textarea{width:100%}
+#thermal-panel [type=checkbox] {width:18px;height:18px;vertical-align:middle;accent-color:#aa4f32}
+#thermal-panel .staff-btn,[data-thermal-kot] {min-height:40px;height:auto;width:auto;padding:8px 12px;line-height:1.25}
+#thermal-panel ul {padding:0;list-style:none}
+#thermal-panel li {padding:10px 0;border-bottom:1px solid #ead7c5}
+#thermal-panel li div {flex:1 1 190px;overflow-wrap:anywhere}
+#thermal-panel small {display:block;font-size:12px;margin-top:5px}
+#thermal-panel pre {font:700 16px/1.5 monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:14px}
+#thermal-panel #tp-message:not([hidden]),[data-thermal-health]:not([hidden]) {padding:10px 12px;border-radius:10px;background:#fff1d5;color:#804010;font-size:14px}
+#thermal-panel button[aria-busy=true] {opacity:.6;cursor:progress}

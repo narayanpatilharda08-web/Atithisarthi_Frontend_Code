@@ -354,6 +354,7 @@
           <div class="food-receipt-preview-canvas">${buildReceiptMarkup(bill)}</div>
           <aside class="food-receipt-actions" aria-label="Food bill actions">
             <button class="staff-btn" type="button" data-food-bill-print data-order-id="${escapeHTML(orderId)}">Print</button>
+            ${bill.immutable && window.ServeThermal?.counter() ? `<button class="staff-btn secondary" type="button" data-thermal-counter="${escapeHTML(orderId)}">Counter copy</button>` : ""}
             <button class="staff-btn secondary" type="button" data-food-bill-download data-order-id="${escapeHTML(orderId)}">Download PDF</button>
             ${bill.immutable ? `<button class="staff-btn secondary" type="button" data-food-bill-reprint data-order-id="${escapeHTML(orderId)}">Reprint Original</button>` : ""}
             <button class="staff-btn secondary" type="button" data-food-bill-close>Back to Order</button>

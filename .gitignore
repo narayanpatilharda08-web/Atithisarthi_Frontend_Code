@@ -14,6 +14,7 @@ Thumbs.db
 .cache/
 *.log
 *.zip
+!vendor/ServeHotels-Print-Station.zip
 *.bak
 *.pem
 *.key

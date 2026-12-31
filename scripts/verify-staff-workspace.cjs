@@ -16,7 +16,7 @@ const staff = (job, rights) => ({ role: "staff", access: { job, rights },
   kdsRole: rights.includes("prepare") ? "kitchen" : "general" });
 
 async function workspace(t, role, { display = false, failPolicy = false, desk, paidDemo = false, reportFor, fixture } = {}) {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(process.env.STAFF_CHROME==="1"?{channel:"chrome"}:{});
   t.after(() => browser.close());
   const page = await browser.newPage({ serviceWorkers: "block", viewport: { width: 1393, height: 850 } });
   page.setDefaultTimeout(6000);
@@ -94,6 +94,62 @@ function sendFrame(page, eventType, eventId, cardKey = "staff-orders", hotelScop
 
 const dish = { id:"dish", name:"Paneer tikka", price:180, category:"mains", active:true };
 const menu = items => ({json:{success:true, items, categories:[{key:"mains", name:"Mains"}]}});
+
+test("thermal routing, pairing, retry and KOT previews stay scoped and responsive",async t=>{
+  const sent=[];
+  let paired=false;
+  const {page}=await workspace(t,owner,{fixture(path,req){
+    if(path==="/printing/settings"){
+      const v=req.postDataJSON();sent.push(v);
+      if(v.action==="pair"){paired=true;return {json:{success:true,code:"test-pairing-code"}};}
+      return {json:{success:true}};
+    }
+    if(path==="/printing/orders"){
+      if(req.method()==="POST"){
+        const v=req.postDataJSON();sent.push(v);
+        return {json:{success:true,width:58,lines:["KOT-81-01","<img src=x> Tea"],mapped:true,state:"waiting"}};
+      }
+      return {json:{success:true,version:paired?2:0,paired,online:true,mapped:true,ready:true,
+        settings:{kitchen:"K",counter:"C",kitchenWidth:58,counterWidth:80,sources:["website","qr"]},
+        printers:[{name:"K",ready:true},{name:"C",ready:true}],
+        jobs:[{kind:"KOT",ticket:"KOT-81-01",state:"uncertain",attempts:1,id:"abc",route:"kitchen",created_at:new Date().toISOString()}]}};
+    }
+    if(path==="/orders")return {json:{success:true,orders:[{id:81,orderSource:"qr",orderType:"dine-in",tableNumber:"T2",
+      paymentStatus:"unpaid",createdAt:new Date().toISOString(),status:"new",items:[{...dish,qty:1}]}]}};
+  }});
+  page.on("dialog",d=>d.accept());
+  await page.click('.staff-view-tab[data-staff-view="orders"]');
+  await page.click("[data-thermal-setup]");
+  await page.click('[data-tp="pair"]');
+  assert.equal(await page.inputValue("#thermal-panel textarea"),"test-pairing-code");
+  await page.click('[data-tp="refresh"]');
+  await page.waitForSelector("#tp-kitchen");
+  for(const w of [320,390,768,1393]){
+    await page.setViewportSize({width:w,height:w>1000?415:710});
+    assert(await page.locator("#thermal-panel").evaluate(d=>d.scrollWidth<=d.clientWidth+1 && d.offsetWidth<=innerWidth));
+  }
+  await page.check('#thermal-panel input[value="staff"]');
+  await page.click('[data-tp="save"]');
+  await page.waitForSelector("#tp-message:not([hidden])");
+  assert.equal(sent[1].settings.kitchenWidth,58);
+  assert.equal(sent[1].settings.counterWidth,80);
+  assert.deepEqual(sent[1].settings.sources,["staff","qr","website"]);
+  await page.click('[data-tp="test"][data-route="kitchen"]');
+  await page.waitForFunction(()=>document.querySelector("#tp-message")?.innerText.includes("Test queued"));
+  await page.click('[data-tp="retry"]');
+  await page.waitForFunction(()=>document.querySelector("#tp-message")?.innerText.includes("updated"));
+  assert(sent[3].checked);
+  await page.click('[data-tp="close"]');
+  await page.click('[data-staff-order-source-card="qr"]');
+  await page.click("[data-staff-order-details] summary");
+  await page.click('#staffOrdersContent [data-thermal-kot="81"]');
+  assert.equal(await page.locator("#thermal-panel img").count(),0);
+  await page.click('[data-tp="send"]');
+  await page.waitForSelector("#tp-message:not([hidden])");
+  assert.equal(sent.at(-1).preview,false);
+  assert.match(await page.innerText("#tp-message"),/Waiting/);
+  await page.click('[data-tp="close"]');
+});
 
 test("mobile order keeps kitchen notes and quantities, requires a table and handles a conflict once", async t => {
   const sent = [];
@@ -791,7 +847,8 @@ test("Report layout respects module visibility and restores the date controls",a
 });
 
 test("Kitchen keeps stage selection, clear, refresh and ticket actions accessible",async t => {
-  const {page} = await workspace(t,staff("kitchen",["prepare"]),{display:true,fixture(path){
+  const {page} = await workspace(t,staff("kitchen",["prepare"]),{display:true,fixture(path,req){
+    if(path==="/printing/board" && req.method()==="POST")return {json:{success:true,width:80,lines:["KOT-21-01","1 x Water"]}};
     if (path === "/kds/orders") return {json:{success:true,
       orders:[{id:21,tableNumber:2,orderType:"dine-in",orderSource:"qr",kitchenStatus:"new",
         status:"new",createdAt:new Date().toISOString(),items:[{name:"Water",qty:1}]}],
@@ -806,6 +863,11 @@ test("Kitchen keeps stage selection, clear, refresh and ticket actions accessibl
   assert.equal(await page.inputValue("#staffKdsStatusInput"),"all");
   await page.click("#staffRefreshKdsBtn");
   await page.waitForSelector("#staffKdsContent .staff-kds-card .staff-kds-action-btn");
+  assert(await page.isHidden("[data-thermal-setup]"));
+  await page.click('#staffKdsContent [data-thermal-kot="21"]');
+  assert.equal(await page.inputValue("#tp-roll"),"80");
+  assert.match(await page.innerText("#thermal-panel pre"),/1 x Water/);
+  await page.click('[data-tp="close"]');
   assert(await page.isVisible("#staffKitchenDisplayFreshness"));
   assert(await page.isHidden("#staffKdsLastUpdated"));
 });
@@ -914,7 +976,8 @@ test("statements switch locally, paginate, and export every row to A4, XLSX and 
       if (view==="orders") {assert(csv.includes("F-2026-401") && csv.includes("F-2026-464"));assert(xlsx.includes("F-2026-464"))}
       if (view==="items") assert(csv.includes("'  =Example()"));
       if(type==="combined" && view==="daily"){
-        assert.match(csv,/"Total","20145","37800","57945","18885","30000","48885"/);
+        assert.match(csv,/"Date","Food","Rooms","Services","Revenue","Food receipts","Hotel receipts","Net receipts"/);
+        assert.match(csv,/"Total","20145","37800","0","57945","18885","30000","48885"/);
         assert.match(await page.locator("#staffReportsContent tfoot").innerText(),/48,885.00/);
       }
       const [preview]=await Promise.all([page.waitForEvent("popup"),page.click("#staffReportsPrintBtn")]);
