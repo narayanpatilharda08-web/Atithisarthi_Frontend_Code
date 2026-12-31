@@ -530,3 +530,11 @@ dialog .scope-strip{overflow-wrap:anywhere}
 .founder-trend small{position:absolute;top:100%;padding-top:7px}
 @media(max-width:1150px){.founder-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.founder-metrics{gap:8px}.founder-metrics>div{padding:11px}.founder-metrics strong{font-size:1rem}.founder-trend small{font-size:.6rem}.founder-trend{gap:2px}.founder-actions>.button{flex-grow:1}}
+
+.gst-identity{display:grid;gap:7px;overflow-wrap:anywhere}
+.gst-identity .badge{justify-self:start}
+.gst-form .field[hidden]{display:none}
+.gst-form input[name=gstin],.gst-form input[name=series]{text-transform:uppercase}
+.gst-form .scope-strip,.gst-form .gate-note{margin:0}
+.gst-form textarea{min-height:82px}
+.gst-form .field-hint{font-weight:400}

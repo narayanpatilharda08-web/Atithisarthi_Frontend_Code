@@ -3,7 +3,7 @@
   const NAV = Object.freeze([
     ["overview", "Overview", "◈"], ["tenants", "Businesses", "▦"], ["onboarding", "Onboarding", "↗"],
     ["permissions", "Business permissions", "⊞"], ["goLive", "Business Go Live", "◉"], ["website", "Website & promotions", "◫"],
-    ["plans", "Plans & pricing", "▤"], ["subscriptions", "Subscriptions", "◷"], ["domains", "Domains", "◎"],
+    ["plans", "Plans & pricing", "▤"], ["subscriptions", "Subscriptions", "◷"], ["billing", "Billing & GST", "▤"], ["domains", "Domains", "◎"],
     ["revenue", "Revenue", "↗"], ["usage", "Usage", "▥"], ["support", "Support access", "◇"], ["audit", "Audit history", "≡"], ["security", "Account security", "◇"]
   ]);
   const SENSITIVE = new Set(["lifecycle.transition", "owner.assign", "plans.create", "plans.retire", "subscriptions.assign", "subscriptions.change", "subscriptions.cancel", "trials.extend", "invoices.credit", "payments.record", "domains.verify", "support.grant", "support.revoke"]);
@@ -65,6 +65,15 @@
       roomReports:reports && rooms,combinedReports:reports && combined};
   }
   function safeError(error) {
+    const billing={
+      TASK8_GST_NUMBER:"Check the GSTIN, including its state and final check character.",
+      TASK8_GST_CONFLICT:"Someone changed this profile. Close the form, refresh and review it again.",
+      TASK8_GST_SUPPLIER:"Set up the registered supplier in Billing & GST before recording a taxed subscription.",
+      TASK8_GST_RECIPIENT:"Review the client's billing details and place of supply in Billing & GST.",
+      TASK8_GST_RATE:"Choose a priced, tax-reviewed plan matching the supplier rate. Review Billing & GST.",
+      TASK8_GST_SERIES:"The invoice series is full. Stop billing and contact the platform administrator."
+    };
+    if(Object.hasOwn(billing,error?.code))return billing[error.code];
     if (error?.code === "TASK8_WEBSITE_MENU_EMPTY") return "Guests cannot see any dishes. In Business permissions, allow Categories. The owner can then select Website for an active category with an available dish under Menu & gallery → Categories. Or turn off website orders in Release settings.";
     if (error?.code === "TASK8_PLATFORM_NAME") return "Choose a different subdomain. This name is reserved or invalid.";
     if (error?.code === "TASK8_DOMAIN_CONFLICT") return "This address is reserved or belongs to another property. Choose another subdomain.";

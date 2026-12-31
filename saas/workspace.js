@@ -21,6 +21,7 @@
     node.type = "button"; node.addEventListener("click", action); return node;
   }
   const paths = {
+    billing:"M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2V3zm4 4h6m-6 4h6m-6 4h3",
     revenue:"M3 3v18h18M7 16l4-5 3 2 6-8m-5 0h5v5",
     security:"M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5L12 2zm-4 9 3 3 5-5",
     overview:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
@@ -231,7 +232,7 @@
     const generation = state.navigationGeneration;
     if (state.scopedTabs) {
       const scope = state.selectedId ? {tenantId:state.selectedId} : {};
-      const {listing, detail, prices, additional} = await request("/scope", {view:["goLive","website","permissions"].includes(state.view) ? "onboarding" : state.view, ...scope});
+      const {listing, detail, prices, additional} = await request("/scope", {view:["goLive","website","permissions"].includes(state.view) ? "onboarding" : state.view==="billing"?"subscriptions":state.view, ...scope});
       const tenants = C.rows(listing, "tenants");
       const tenantId = state.selectedId || tenants[0]?.tenantId;
       if (generation !== state.navigationGeneration || (detail?.tenant?.tenantId || null) !== (tenantId || null)) {
@@ -972,14 +973,14 @@
   async function plans() {
     setHeading("Commercial terms with a clear history.", "Versioned prices and access terms preserve every accepted contract."); await loadPlans();
     const section = panel("Plan versions", "Retiring a plan preserves existing subscriptions and invoice history.", button("+ Create plan version", createPlan, ""));
-    section.body.replaceWith(table(["Plan", "Price", "Trial", "State", ""], state.plans, plan => [nameCell(plan.name || plan.code, plan.planVersionId), `${C.currency(plan.amountMinor, plan.currency)} / ${C.label(plan.interval || "month")}`, `${plan.trialDays || 0} days`, badge(plan.retiredAt ? "retired" : "available"), button("Retire", () => actionForm("Retire plan", [reason], async values => { const result = await mutation("plans.retire", { planVersionId: plan.planVersionId, reason: values.reason }, "Retire plan version"); if (result) await navigate("plans"); }), "secondary small")])); content.replaceChildren(section.node);
+    section.body.replaceWith(table(["Plan", "Price", "GST", "Trial", "State", "Version", ""], state.plans, plan => [nameCell(plan.name || plan.code, plan.planVersionId), `${C.currency(plan.amountMinor, plan.currency)} / ${C.label(plan.interval || "month")}`, plan.taxReviewed?plan.taxBps/100+"%":"Unreviewed", `${plan.trialDays || 0} days`, badge(plan.retiredAt ? "retired" : "available"), button("Copy to new version",()=>createPlan(plan),"secondary small"), button("Retire", () => actionForm("Retire plan", [reason], async values => { const result = await mutation("plans.retire", { planVersionId: plan.planVersionId, reason: values.reason }, "Retire plan version"); if (result) await navigate("plans"); }), "secondary small")])); content.replaceChildren(section.node);
   }
-  function createPlan() {
-    const fields = [{ name: "code", label: "Stable plan code", required: true }, { name: "name", label: "Plan name", required: true }, { name: "amountMinor", label: "Price in paise", type: "number", max: 1000000000000, required: true, hint: "100 paise = ₹1. Commercial prices need separate approval." }, { name: "interval", label: "Billing interval", options: [["month", "Monthly"], ["year", "Annual"]] }, { name: "trialDays", label: "Trial days", type: "number", default: 0, max: 366 }, { name: "graceDays", label: "Grace days", type: "number", default: 0, max: 90 }, { name: "taxBps", label: "SaaS tax in basis points", type: "number", default: 0, max: 10000, hint: "100 basis points = 1%. This is separate from hotel guest GST." }, { name: "taxReviewed", label: "SaaS tax policy reviewed", type: "checkbox" }, ...["pms", "pos", "qr_ordering", "reporting", "website"].map(name => ({ name, label: C.label(name), type: "checkbox" })), ...["properties", "rooms", "outlets", "staff"].map(name => ({ name, label: `${C.label(name)} limit`, type: "number", min: ["properties", "staff"].includes(name) ? 1 : 0, default: ["properties", "staff"].includes(name) ? 1 : 0, max: name === "outlets" ? 1 : 100000 }))];
+  function createPlan(source) {
+    const fields = [{ name: "code", label: "Stable plan code", required: true }, { name: "name", label: "Plan name", required: true }, { name: "amountMinor", label: "Price in paise", type: "number", max: 1000000000000, required: true, hint: "100 paise = ₹1. Commercial prices need separate approval." }, { name: "interval", label: "Billing interval", options: [["month", "Monthly"], ["year", "Annual"]] }, { name: "trialDays", label: "Trial days", type: "number", default: 0, max: 366 }, { name: "graceDays", label: "Grace days", type: "number", default: 0, max: 90 }, { name: "taxBps", label: "GST rate in basis points", type: "number", default: 0, max: 10000, hint: "100 basis points = 1%. Match the verified supplier rate in Billing & GST." }, { name: "taxReviewed", label: "SaaS tax policy reviewed", type: "checkbox" }, ...["pms", "pos", "qr_ordering", "reporting", "website"].map(name => ({ name, label: C.label(name), type: "checkbox" })), ...["properties", "rooms", "outlets", "staff"].map(name => ({ name, label: `${C.label(name)} limit`, type: "number", min: ["properties", "staff"].includes(name) ? 1 : 0, default: ["properties", "staff"].includes(name) ? 1 : 0, max: name === "outlets" ? 1 : 100000 }))];
     actionForm("Create immutable plan version", fields, async values => {
       const capabilities = {}, limits = {}; for (const key of ["pms", "pos", "qr_ordering", "reporting", "website"]) { capabilities[key] = values[key]; delete values[key]; } for (const key of ["properties", "rooms", "outlets", "staff"]) { limits[key] = values[key]; delete values[key]; }
       const result = await mutation("plans.create", { ...values, currency: "INR", capabilities, limits }, "Create plan version"); if (result) { message("Plan version saved. Collection remains disabled."); await navigate("plans"); }
-    }, { submit: "Review plan version", note: "The plan records commercial access for supported product features. It does not enable billing collection, engineering rollouts or operational modules." });
+    }, { values:source?.planVersionId?{...source,...source.capabilities,...source.limits,taxReviewed:false}:undefined,submit: "Review plan version", note: "The plan records commercial access for supported product features. It does not enable billing collection, engineering rollouts or operational modules." });
   }
   function privateRenewal(tenant,subscription,section,actions) {
     const end=new Date(subscription.periodEndsAt);
@@ -1039,15 +1040,24 @@
       {name:"reference",label:"Unique receipt reference",required:true,maxLength:64,hint:"6–64 characters. No account or card details."},
       {name:"amount",label:"Received amount (₹)",required:true,placeholder:"0.00"},reason,
       {name:"confirmed",type:"checkbox",label:"I verified the exact payment in our records.",required:true,wide:true}
-    ],async values=>{
+    ],async (values,form)=>{
       const plan=eligible.find(p=>p.planVersionId===values.planVersionId);
       if(!plan||!/^\d{1,11}(\.\d{1,2})?$/.test(values.amount)||Math.round(Number(values.amount)*100)!==total(plan))
         throw Error("Enter the exact tax-inclusive amount received.");
       if(!/^[A-Za-z0-9][A-Za-z0-9._/-]{5,63}$/.test(values.reference)||values.reason.length<8)
         throw Error("Check the receipt reference and provide a reason of at least 8 characters.");
+      const profile=await request("/billing?tenantId="+encodeURIComponent(tenant.tenantId),undefined,true,()=>current()&&form.isConnected&&dialog.open);
+      const {supplier,recipient}=profile;
+      let review="Zero-tax receipt";
+      if(supplier?.mode==="regular"){
+        if(!recipient||supplier.gstin===recipient.gstin)throw Error("Review this client's legal address and GSTIN under Billing & GST.");
+        if(supplier.rateBps!==plan.taxBps)throw Error("Choose a plan matching the supplier's GST rate in Billing & GST. No payment was recorded.");
+        review="Tax invoice · "+supplier.name+" ("+supplier.gstin+") → "+recipient.name+" ("+(recipient.gstin||"Unregistered")+
+          ") · "+profile.states[recipient.state]+" · GST "+supplier.rateBps/100+"% · "+C.currency(total(plan)-plan.amountMinor);
+      }else if(plan.taxBps>0)throw Error("Configure a registered supplier in Billing & GST before recording tax.");
       const {amount,...entry}=values;
       const result=await mutation("subscriptions.change",{...entry,tenantId:tenant.tenantId,contractId:subscription.contractId,
-        mode:"offline",amountMinor:total(plan)},tenant.displayName+" · "+plan.name+" · "+plan.interval+" · "+C.currency(total(plan),"INR"));
+        mode:"offline",amountMinor:total(plan)},tenant.displayName+" · "+plan.name+" · "+plan.interval+" · "+C.currency(total(plan),"INR")+" · "+review);
       if(result){await navigate("subscriptions");message("Recorded "+result.number+". Term ends "+new Date(result.periodEndsAt).toLocaleDateString()+".");}
     },{note:tenant.displayName+" · Record funds already received. No money moves. Unused days are preserved. A suspended business stays suspended.",submit:"Review payment"}),""));
   }
@@ -1057,6 +1067,7 @@
     content.replaceChildren(clientPortfolio(),scopeSelector(() => navigate("subscriptions")), section.node);
     if (!tenant) { section.body.append(empty("Choose a business", "Select a business to review its commercial contract.")); return; }
     if (tenant.managed === false) { preservedBusiness(); return; }
+    section.body.append(button("Billing & GST",()=>navigate("billing"),"secondary small"));
     const subscription = state.selected.subscription;
     if (subscription) { const dl = el("dl"), contract = subscription.contract || {}, projection = { status: subscription.status, contractId: subscription.contractId, plan: contract.name || contract.code, price: C.currency(contract.amountMinor, contract.currency), trialEndsAt: subscription.trialEndsAt, periodEndsAt: subscription.periodEndsAt, graceEndsAt: subscription.graceEndsAt }; for (const [key, value] of Object.entries(projection)) if (value !== undefined && value !== null) { const row = el("div", null, "key-value"); row.append(el("dt", C.label(key)), el("dd", value)); dl.append(row); } section.body.append(dl); }
     else section.body.append(empty("No contract assigned", "Assign a reviewed plan or configurable trial to this business."));
@@ -1404,8 +1415,135 @@
     ]));
     content.replaceChildren(factor.node,devices.node);
   }
-  function pdfButton(tenant,invoice){
-    const caption=invoice?"Invoice PDF":"Handover PDF";
+  function editBilling(action,profile,tenant){
+    const seller=action==="supplier", prior=profile[action]||{};
+    const form=el("form",null,"founder-action gst-form"), grid=el("div",null,"form-grid");
+    const title=seller?"Supplier details":"Client billing details";
+    form.append(el("p",seller?"Platform-wide · Applies to future paid subscriptions for every business.":tenant.displayName+" · Use the address of the service recipient in India.","scope-strip"),grid);
+    const add=(name,label,extra={},value=prior[name])=>field(grid,{name,label,required:true,...extra},value);
+    const mode=add("mode",seller?"Supplier registration":"Client registration",{wide:true,options:[
+      ["","Choose registration"],["regular","Regular GST registration"],["unregistered",seller?"Unregistered · receipts only":"Unregistered client"]
+    ]});
+    const company=add("name","Legal name",{maxLength:100,wide:true});
+    const address=add("address","Full billing address, including city",{type:"textarea",maxLength:160,wide:true});
+    const options=Object.entries(profile.states).sort(([a],[b])=>a.localeCompare(b)).map(([code,name])=>[code,code+" · "+name]);
+    const stateField=add("state",seller?"Supplier state or UT":"Place of supply · state or UT",{options:[["","Choose state or UT"],...options]});
+    const pin=add("pin","Postal PIN code",{maxLength:6});
+    pin.inputMode="numeric";pin.pattern="[1-9][0-9]{5}";
+    const email=add("email","Billing email",{type:"email",maxLength:100,wide:true,required:false});
+    const gstin=add("gstin","GSTIN",{wide:true,maxLength:15,hint:"Check the registration on the GST portal. This form validates format, state and checksum."});
+    const gstOnly=[gstin];
+    let sac,rate,signatory,series,standard;
+    if(seller){
+      sac=add("sac","Service code (SAC)",{maxLength:6,hint:"Six digits starting with 99"});
+      sac.pattern="99[0-9]{4}";sac.inputMode="numeric";
+      rate=add("rate","Reviewed GST rate (%)",{maxLength:6,hint:"Must match the selected plan."},prior.rateBps?String(prior.rateBps/100):"");
+      rate.inputMode="decimal";
+      series=add("series","Invoice prefix",{maxLength:4,hint:"Reserve a unique 1–4 character series. Numbering restarts in April."});
+      signatory=add("signatory","Authorised signatory",{maxLength:70,hint:"Sign the printed copy before delivery."});
+      standard=add("standard","I verified regular domestic forward-charge billing. No IRN, special declaration or mandatory QR applies. I will handle exceptions separately.",
+        {type:"checkbox",wide:true},false);
+      gstOnly.push(sac,rate,series,signatory,standard);
+    }
+    const info=el("p","","gate-note");form.append(info);
+    function toggle(){
+      const active=mode.value==="regular";
+      for(const input of gstOnly){input.disabled=!active;input.required=active;input.parentElement.hidden=!active;}
+      info.textContent=active?(seller?"GST starts on new verified paid terms. Missing client details or a mismatched tax rate will block recording. Existing plans and invoices stay unchanged.":
+        "The registration state must match the place of supply. Use this form for domestic clients outside SEZ arrangements."):
+        seller?"Unregistered suppliers can only record zero-tax receipts.":"The client's recorded address determines the place of supply.";
+    }
+    mode.onchange=toggle;toggle();
+    const checked=field(form,{type:"checkbox",label:seller?"I verified the supplier details and the effect on all businesses.":"I verified this domestic client’s name, registration and service address. No special tax treatment applies.",name:"confirmed",required:true});
+    const password=field(form,{name:"password",type:"password",label:"Administrator password",required:true});
+    password.autocomplete="current-password";
+    const actions=el("div",null,"button-row"),submit=el("button",seller?"Save supplier":"Save client","button");
+    submit.type="submit";actions.append(submit,button("Cancel",()=>dialog.close()));form.append(actions);
+    const current=()=>form.isConnected&&dialog.open&&state.selectedId===tenant.tenantId;
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      if(submit.disabled||!form.reportValidity()||!current())return;
+      submit.disabled=true;
+      try{
+        const details={name:company.value.trim(),address:address.value.trim().replace(/\s+/g," "),state:stateField.value,pin:pin.value.trim(),mode:mode.value};
+        if(email.value.trim())details.email=email.value.trim();
+        if(mode.value==="regular"){
+          details.gstin=gstin.value.trim().toUpperCase();
+          if(seller){
+            if(!/^\d{1,3}(\.\d{1,2})?$/.test(rate.value.trim())||Number(rate.value)<=0||Number(rate.value)>100)
+              throw Error("Enter a positive percentage with up to two decimal places.");
+            Object.assign(details,{sac:sac.value.trim(),rateBps:Math.round(Number(rate.value)*100),
+              series:series.value.trim().toUpperCase(),signatory:signatory.value.trim(),standard:standard.checked});
+          }
+        }
+        const body={action,tenantId:tenant.tenantId,version:profile[action+"Version"],details,confirmed:checked.checked,password:password.value};
+        password.value="";
+        await request("/billing",body,false,current);
+        if(!current())return;
+        dialog.close();await navigate("billing");
+        message(seller?"Supplier profile saved for future subscription billing.":"Saved billing details for "+tenant.displayName+".");
+      }catch(error){
+        if(current())errorBox(form,error.status?C.safeError(error):error.message);
+      }finally{password.value="";submit.disabled=false;}
+    };
+    openDialog(title,form);
+  }
+
+  async function billing(){
+    setHeading("Billing & GST","Manage ServeHotels subscription invoices. Hotel and restaurant guest bills stay separate.");
+    content.replaceChildren(el("p","Loading billing details…","section-copy"));
+    const hint=state.selectedId||state.tenants[0]?.tenantId;
+    const get=id=>request("/billing?tenantId="+encodeURIComponent(id));
+    const [,data]=await Promise.all([loadScope({plans:true}),hint?get(hint).catch(e=>({error:e})):null]);
+    const t=state.selected?.tenant;
+    const choose=scopeSelector(()=>navigate("billing"));
+    content.replaceChildren(choose);
+    if(!t||t.managed===false){content.append(empty("Select a managed business","Choose a business with a recorded enrollment."));return;}
+    const profile=hint===t.tenantId?data:await get(t.tenantId);
+    if(profile?.error){content.append(empty("Billing unavailable",C.safeError(profile.error)));return;}
+    const {supplier,recipient}=profile;
+    function card(action,heading,note){
+      const d=profile[action];
+      const box=panel(heading,note,button(action==="supplier"?"Edit supplier":"Edit client",()=>editBilling(action,profile,t),"secondary small"));
+      if(!d){box.body.append(el("span","Not configured","badge amber"));return box.node;}
+      box.body.classList.add("gst-identity");
+      box.body.append(el("strong",d.name),el("span",d.address),el("span",d.state+" · "+profile.states[d.state]+" "+d.pin),
+        el("span",d.gstin?"GSTIN "+d.gstin:"Unregistered","badge "+(d.gstin?"green":"")));
+      if(d.email)box.body.append(el("span",d.email));
+      if(d.sac)box.body.append(el("span","SAC "+d.sac+" · "+d.rateBps/100+"% GST · Series "+d.series),el("span","Signatory · "+d.signatory));
+      return box.node;
+    }
+    const pair=el("div",null,"grid-two");
+    pair.append(card("supplier","Supplier","One legal profile for ServeHotels."),card("recipient","Bill to",t.displayName));
+    const eligible=state.plans.filter(p=>supplier?.mode==="regular"&&p.taxReviewed&&p.taxBps===supplier.rateBps&&p.currency==="INR"&&!p.retiredAt&&p.amountMinor>0);
+    const review=panel("Invoice readiness","Review your next subscription before recording a payment.",pdfButton(t,null,{preview:true}));
+    const notice=!supplier?"Start by entering the supplier’s legal details.":supplier.mode!=="regular"?"Receipts only. GST invoices require a registered supplier.":
+      !recipient?"Add billing details for this business.":supplier.gstin===recipient.gstin?"The supplier and recipient have the same GSTIN. Check the client.":
+      !eligible.length?"No priced plan matches "+supplier.rateBps/100+"% GST. Create a reviewed plan version in Plans & pricing.":null;
+    if(notice)review.body.append(el("p",notice,"gate-note"));
+    else{
+      const local=supplier.state===recipient.state;
+      const type=local?"CGST + "+(["04","26","31","35","38"].includes(supplier.state)?"UTGST":"SGST"):"IGST";
+      review.body.append(el("p",type+" · Place of supply "+profile.states[recipient.state]+" · Reverse charge No","gate-note"));
+      review.body.append(table(["Plan","Taxable value","GST","Total","Preview"],eligible,p=>{
+        const tax=Number((BigInt(p.amountMinor)*BigInt(p.taxBps)+5000n)/10000n);
+        return [p.name+" · "+C.label(p.interval),C.currency(p.amountMinor),C.currency(tax),C.currency(Number(p.amountMinor)+tax),
+          pdfButton(t,null,{preview:true,planVersionId:p.planVersionId})];
+      }));
+    }
+    const links=el("div",null,"button-row");
+    links.append(button("Plans & pricing",()=>navigate("plans")),button("Subscriptions",()=>navigate("subscriptions"),""));
+    review.body.append(links,el("p","Use Subscriptions to record a verified offline payment or renewal. Sign issued copies before delivery. Previews and TEST receipts never consume a GST number.","section-copy"));
+    const history=panel("GST invoice register","Original amounts and identities are preserved. Use the supplier copy for your own records.");
+    if(profile.issued.length)history.body.replaceWith(table(["Number","Date (IST)","GST","Total","Recipient","Supplier"],profile.issued,i=>{
+      const item={invoiceId:i.id,number:i.number};
+      return [i.number,new Date(i.issued).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"}),C.currency(i.tax),C.currency(i.total),pdfButton(t,item),pdfButton(t,item,{duplicate:true})];
+    }));
+    else history.body.append(el("p","No GST invoices issued for this business.","section-copy"));
+    content.append(pair,review.node,history.node);
+  }
+  function pdfButton(tenant,invoice,options={}){
+    const caption=options.preview?(options.planVersionId?"Preview PDF":"Sample PDF"):options.duplicate?"Supplier copy":invoice?"Invoice PDF":"Handover PDF";
     const trigger=button(caption,async()=>{
       if(trigger.disabled)return;
       const generation=state.navigationGeneration;
@@ -1414,9 +1552,11 @@
       try{
         const payload={tenantId:tenant.tenantId,kind:invoice?"invoice":"handover"};
         if(invoice)payload.invoiceId=invoice.invoiceId;
+        if(options.preview){payload.kind="preview";if(options.planVersionId)payload.planVersionId=options.planVersionId;}
+        if(options.duplicate)payload.copy="supplier";
         const data=await request("/document",payload,true,current);
         const file=new File([Uint8Array.from(atob(data.pdf),c=>c.charCodeAt(0))],
-          ("ServeHotels-"+payload.kind+"-"+(invoice?.number||tenant.propertySlug||"client")).replace(/[^a-z0-9_-]/gi,"-")+".pdf",
+          ("ServeHotels-"+payload.kind+"-"+(options.duplicate?"supplier-":"")+(data.serial||invoice?.number||tenant.propertySlug||"client")).replace(/[^a-z0-9_-]/gi,"-")+".pdf",
           {type:"application/pdf"});
         const url=URL.createObjectURL(file);
         const box=el("div",null,"founder-action"),links=el("div",null,"founder-actions");
@@ -1428,7 +1568,8 @@
           try{await navigator.share({files:[file],title:caption});}
           catch(e){if(e.name!=="AbortError")errorBox(box,"Sharing unavailable. Download the file instead.");}
         }));
-        box.append(el("strong",tenant.displayName),el("p",invoice?invoice.number:"Check business details before sharing this owner copy.","section-copy"),links);
+        box.append(el("strong",options.preview&&!options.planVersionId?"Fictional sample":tenant.displayName),
+          el("p",options.preview?"Preview only. No payment, issued invoice or series number.":data.serial?data.serial+" · Sign before delivery.":invoice?invoice.number:"Check business details before sharing this owner copy.","section-copy"),links);
         if(navigator.pdfViewerEnabled){
           const preview=el("iframe");preview.title=caption;preview.src=url;preview.className="founder-preview";box.append(preview);
         }
@@ -2339,7 +2480,7 @@
     for (const item of document.querySelectorAll(".nav-item")) { item.disabled = true; if (item.dataset.view === view) item.setAttribute("aria-current", "page"); else item.removeAttribute("aria-current"); }
     document.getElementById("refresh").disabled = true;
     try {
-      await ({ overview, tenants, onboarding, goLive, website, permissions, plans, subscriptions, domains, revenue, usage, support, audit, security }[view] || overview)(detailOnly);
+      await ({ overview, tenants, onboarding, goLive, website, permissions, plans, subscriptions, domains, billing, revenue, usage, support, audit, security }[view] || overview)(detailOnly);
       if (notice.textContent === "Loading platform workspace…" || notice.hidden) message("Public access is managed per business.");
       const alerts = document.getElementById("workspace-alerts");
       if (alerts) {
