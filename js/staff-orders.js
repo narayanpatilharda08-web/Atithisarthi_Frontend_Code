@@ -12019,7 +12019,10 @@ function getStaffSelectedTableOrderRenderSignature(order = null) {
 function staffConflictMessage(error) {
   const code = error?.responseData?.code;
   if (code === "ORDER_BILLING_SNAPSHOT_UNAVAILABLE") {
-    return "This older order lacks the original billing snapshot. No invoice was issued. Ask the owner to review it.";
+    return "The billing snapshot could not be verified. No invoice was issued. Ask the owner to review the order totals.";
+  }
+  if (code === "ORDER_BILLING_APPROVAL_MISMATCH") {
+    return "The order no longer matches its approved adjustment. Review the order and approval before billing.";
   }
   if (code === "ORDER_STATE_FINALITY_CONFLICT") {
     return "This change is not allowed. Check the current kitchen stage, payment and billing status.";

@@ -41,6 +41,7 @@ test("Owner sees only valid next steps including Ready, never cancellation after
 test("Selected table reloads on 409 with the actual reason, without blaming another user",async()=>{
   const ctx=workspace();
   for(const [code,text] of [["ORDER_STATE_FINALITY_CONFLICT",/kitchen stage/],["ORDER_BILLING_SNAPSHOT_UNAVAILABLE",/billing snapshot/],
+    ["ORDER_BILLING_APPROVAL_MISMATCH",/approved adjustment/],
       ["ORDER_VERSION_CONFLICT",/order changed/],["BILLING_LOCKED",/Already billed/]]) {
     await ctx.loadSelectedStaffTableOrder({conflict:{status:409,responseData:{code,message:"Already billed"}}});
     assert.match(ctx.detail,text);
