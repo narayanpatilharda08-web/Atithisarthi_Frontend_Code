@@ -70,7 +70,7 @@
       html+=`<details class="wd-screen"><summary>Set rates & weekly off</summary>
         <p>Effective from this month until changed. Regular pay is prorated by minutes. Time beyond normal hours and work on the weekly off use the overtime rate.</p>${
         form("terms",amount("daily","Daily rate",t?.daily)+field("hours","Normal hours",t?.hours||8,"number",'min="1" max="24"')+
-          amount("overtime","Overtime per hour",t?.overtime,true)+select("off","Weekly off",[[-1,"None"],...days.map((n,i)=>[i,n])],t?.off??-1),"Save rates")}</details>
+          amount("overtime","Overtime per hour",t?.overtime,true)+select("off","Weekly off",[[-1,"None"],...days.map((n,i)=>[i,n])],t?.off??-1),"Save rates")}${t?button("clearTerms","Stop rates from this month"):""}</details>
         <details class="wd-screen"><summary>Correct attendance</summary>${
         form("adjust",field("date","Date",current?today:month+"-01","date",'min="'+month+'-01" max="'+(current?today:new Date(Date.UTC(+month.slice(0,4),+month.slice(-2),0)).toISOString().slice(0,10))+'"')+
           field("minutes","Total minutes","","number",'min="0" max="1440"')+field("note","Reason"),"Save correction")}</details>`;
@@ -154,6 +154,7 @@
   }
   function save(fields,id=crypto.randomUUID()){
     if(!confirm("Confirm "+({in:"clock in",out:"clock out",policy:"owner controls",closePunch:"corrected clock out",terms:"new pay rates",adjust:"attendance correction",
+      clearTerms:"stop pay rates from "+month+" until the next rate change",
       paid:"payment already made",advance:"advance already paid",voidAdvance:"advance reversal",finalize:"salary lock for "+month,
       request:labels[fields.request?.kind]+(fields.request?.order?" #"+fields.request.order:""),decide:fields.decision+" decision"}[fields.action])+
       (fields.amount||fields.request?.amount?" · "+money(fields.amount||fields.request.amount):"")+"?"))return;
@@ -197,7 +198,7 @@
     if(op==="tab"){tab=id;box.scrollTop=0;body.innerHTML="";}
     if(["tab","refresh","period"].includes(op))return void load();
     if(op==="back"||op==="review"){decision=id;return render();}
-    if(op==="finalize")return save({action:op,...period(),stamp:data.pay.stamp});
+    if(op==="finalize"||op==="clearTerms")return save({action:op,...period(),stamp:data.pay.stamp});
     if(op==="in"||op==="out")return save({action:op});
   });
   box.oncancel=e=>{if(busy)e.preventDefault();};
