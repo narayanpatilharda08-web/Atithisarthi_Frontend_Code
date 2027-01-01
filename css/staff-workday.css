@@ -72,6 +72,8 @@
   #workday section {padding:12px}
 }
 @media print {
+  /* Receipt styles hide body descendants. Expose only the open workday sheet. */
+  #workday[open],#workday[open] * {visibility:visible!important}
   body:has(#workday[open]) > :not(#workday) {display:none!important}
   body:has(#workday[open]),html:has(#workday[open]),#workday[open] {
     display:block!important;position:static!important;overflow:visible!important;
