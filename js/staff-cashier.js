@@ -92,6 +92,18 @@
         return;
       }
       const receipt=crypto.randomUUID();
+      if(q.complimentary){
+        return show('<form><h3>Complimentary order</h3><p>₹0.00 due. Close the billed order without a payment.</p>'+
+          '<footer>'+action("cancel","Cancel")+submit("Close at ₹0.00")+'</footer></form>',clear,()=>{
+          if(!confirm("Close complimentary order #"+id+" with no collection?"))return;
+          run(()=>api("/orders/"+encodeURIComponent(id)+"/"+actionName,{receipt,stamp:q.stamp,complimentary:true}),result=>{
+            applyStaffOrderMutationResult(result,id);
+            STAFF_STATE.businessReportLoaded=false;
+            setStaffOrdersActionStatus("Complimentary order closed. No payment collected.","success");
+            clear();
+          },true);
+        });
+      }
       const intro=`<section class="cd-banner"><small>Amount due</small><strong>${money(q.total)}</strong>
           <p>${q.due.map(o=>"#"+esc(o.id)+" · "+money(o.amount)).join(" &nbsp; + &nbsp; ")}</p></section>
         <p>${q.shift?"Opening cash and collections are tracked in your active shift.":"No open shift. This receipt will appear outside a shift. To start one, close this panel and open Cashier shifts."}</p>`;

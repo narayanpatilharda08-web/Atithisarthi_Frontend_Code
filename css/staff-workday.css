@@ -1,0 +1,83 @@
+#workday {
+  --wd-accent:#99452e; --wd-line:#e7d8ca;
+  width:min(850px,96vw); max-width:none; max-height:92dvh; margin:auto;
+  border:none; border-radius:20px; box-sizing:border-box; overflow:auto; overscroll-behavior:contain;
+  padding:clamp(14px,3vw,28px); background:#fcf8f3; color:#30231e; font:inherit;
+  box-shadow:0 28px 80px #30190f42; font-size:14px; line-height:1.5;
+}
+#workday::backdrop {background:#2b1b1566;backdrop-filter:blur(3px)}
+#workday * {box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+#workday header,#workday nav,#workday .wd-line {
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:9px;
+}
+#workday header {margin-bottom:16px}
+#workday h2,#workday h3 {margin:0;letter-spacing:-.025em;line-height:1.25}
+#workday h2 {font-size:clamp(20px,4vw,28px)}
+#workday h3 {font-size:17px}
+#workday small,#workday p {color:#705c52;font-size:13px}
+#workday p {margin:6px 0}
+#wdEyebrow {letter-spacing:.08em;font-size:11px;color:var(--wd-accent);font-weight:750}
+#workday button,#workday input,#workday select {
+  appearance:auto;min-height:42px;height:auto;max-width:100%;border:1px solid #dbc7b7;
+  background:white;box-shadow:none;border-radius:10px;padding:9px 12px;
+  color:inherit;font:inherit;line-height:1.35;margin:0;
+}
+#workday button,#workday summary {width:auto;font-size:14px;font-weight:650;cursor:pointer}
+#workday button:hover {border-color:var(--wd-accent);color:var(--wd-accent)}
+#workday button.wd-primary {color:white;background:var(--wd-accent);border-color:transparent}
+#workday button.wd-primary:hover {background:#77331f}
+#workday [data-wd="close"] {margin-left:auto}
+#workday :focus-visible {outline:3px solid #b65e37;outline-offset:2px}
+#workday[aria-busy="true"] :is(button,input,select) {opacity:.6;pointer-events:none}
+#workday nav {justify-content:flex-start;border-bottom:1px solid var(--wd-line);padding-bottom:14px}
+#workday nav button:last-child {margin-left:auto}
+#wdMessage {font-weight:600;color:#28624a;position:sticky;top:0;background:#fcf8f3;z-index:2}
+#wdMessage:not(:empty) {padding:10px 0}
+#wdMessage.wd-error {color:#a4251c}
+#wdBody {display:grid;gap:14px;margin-top:16px;grid-template-columns:minmax(0,1fr)}
+#workday section,#workday details,#workday .wd-grid>div {
+  border:1px solid var(--wd-line);border-radius:14px;background:#fff;padding:16px;align-self:start;
+}
+#workday summary {color:var(--wd-accent)}
+#workday article {margin-top:10px;padding-top:10px;border-top:1px solid var(--wd-line)}
+#workday form,#workday .wd-grid {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));
+  align-items:end;gap:12px;margin:12px 0 4px;
+}
+#workday .wd-grid {margin:0}
+#workday .wd-grid>div {align-self:stretch}
+#workday .wd-grid strong {display:block;font-size:20px;font-variant-numeric:tabular-nums}
+#workday label {display:grid;gap:5px;font-weight:600;font-size:13px}
+#workday .wd-line label {flex:1 1 160px}
+#workday .wd-line:has(label) {align-items:end}
+#workday input,#workday select {width:100%;font-weight:400;font-size:16px}
+#workday form[data-form="policy"] {grid-template-columns:1fr 1fr;margin:0}
+#workday form section {display:grid;gap:8px;align-self:stretch}
+#workday label.wd-switch {display:flex;gap:10px;align-items:center;min-height:40px;cursor:pointer}
+#workday .wd-switch input {width:20px;flex:none;min-height:20px;accent-color:#99452e}
+#workday .wd-switch:has(:disabled) {color:#766960}
+#staffProfileMenuButton[data-wd-count] {position:relative}
+#staffProfileMenuButton[data-wd-count]::after {
+  content:attr(data-wd-count);position:absolute;right:0;top:-5px;font-size:11px;
+  color:white;background:#a13f28;padding:2px 6px;border-radius:14px;
+}
+#staffProfileMenu {max-height:calc(100dvh - 100px);overflow:auto;overscroll-behavior:contain}
+@media(max-width:620px) {
+  #workday {max-height:96dvh;border-radius:15px}
+  #workday nav button {flex:1 1 42%;font-size:13px;padding:8px}
+  #workday form[data-form="policy"] {grid-template-columns:1fr}
+  #workday .wd-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  #workday .wd-grid>div {padding:10px}
+  #workday .wd-grid strong {font-size:16px}
+  #workday section {padding:12px}
+}
+@media print {
+  body:has(#workday[open]) > :not(#workday) {display:none!important}
+  body:has(#workday[open]),html:has(#workday[open]),#workday[open] {
+    display:block!important;position:static!important;overflow:visible!important;
+    width:100%!important;max-height:none!important;height:auto!important;background:white!important;box-shadow:none!important;
+  }
+  #workday::backdrop {background:none}
+  #workday :is(button,nav,details,form,.wd-screen,#wdMessage){display:none!important}
+  #workday article,#workday .wd-grid {break-inside:avoid}
+}

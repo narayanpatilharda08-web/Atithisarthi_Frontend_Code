@@ -10746,6 +10746,7 @@ body.is-kds-display-mode .staff-kds-card:focus-within {
   <link rel="stylesheet" href="css/owner-settings.css">
   <link rel="stylesheet" href="css/staff-cashier.css">
   <link rel="stylesheet" href="css/staff-operations.css">
+  <link rel="stylesheet" href="css/staff-workday.css">
   <link rel="stylesheet" href="css/staff-responsive.css">
   <link id="staffReportStyle" rel="stylesheet" href="css/staff-reports.css">
 </head>
@@ -11099,6 +11100,7 @@ Streamline operations, delight customers, and grow your business with confidence
               <div id="staffProfileMenu" class="staff-reference-profile-menu" role="menu" hidden>
                 <span class="staff-reference-profile-menu-label">Signed in to</span>
                 <strong id="staffWorkspaceHotelBadge">Hotel: this hotel</strong>
+                <button id="workdayOpen" type="button" role="menuitem" aria-haspopup="dialog">Workday <span id="workdayCount"></span></button>
                 <button type="button" role="menuitem" data-desk="shift" hidden>Cashier shifts</button>
                 <button type="button" role="menuitem" data-ops="books" hidden>Stock &amp; accounts</button>
                 <button type="button" role="menuitem" data-desk="day" hidden>Daily reconciliation</button>
@@ -12931,6 +12933,14 @@ Streamline operations, delight customers, and grow your business with confidence
     <div id="opsMessage" role="status" aria-live="polite"></div>
     <div id="opsContent"></div>
   </dialog>
+  <dialog id="workday" aria-labelledby="wdHeading">
+    <header><div><small id="wdEyebrow">WORKDAY</small><h2 id="wdHeading">Workday</h2></div>
+      <button type="button" data-wd="close" aria-label="Close workday">Close</button></header>
+    <nav id="wdNav" aria-label="Workday sections"></nav>
+    <div id="wdMessage" role="status" aria-live="polite"></div>
+    <div id="wdBody"></div>
+  </dialog>
+  <script src="js/staff-workday.js" defer></script>
   <script src="js/staff-operations.js" defer></script>
   <dialog id="stayDesk" aria-labelledby="stayTitle">
     <header><h2 id="stayTitle">Groups &amp; folios</h2><button type="button" data-do="refresh">Refresh</button><button type="button" aria-label="Close" data-do="exit">×</button></header>

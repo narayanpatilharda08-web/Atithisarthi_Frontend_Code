@@ -12371,7 +12371,8 @@ function estimateStaffRoundGst(order, subtotal) {
   const rate = getStaffOrderTotals(order).gstPercent;
   if (rate == null || rate === "" || !Number.isFinite(Number(rate))) return null;
   const current = getStaffOrderTotals(order);
-  const base = Math.round(Number(current.subtotal || 0) * 100) + Math.round(subtotal * 100);
+  const base = Math.round(Number(current.subtotal || 0) * 100) + Math.round(subtotal * 100)
+    - (current.approvalId ? Math.round(Number(current.discount || 0) * 100) : 0);
   const unit = current.gstPrecision === 2 ? 1 : 100;
   const nextTax = Math.round(base * Math.round(Number(rate) * 10000) / (1000000 * unit)) * unit;
   return (nextTax - Math.round(Number(current.gst || 0) * 100)) / 100;
@@ -12896,6 +12897,7 @@ function setStaffOrdersLoading(message = "") {
 function showStaffLoginView(message = "") {
   window.OfflinePOS?.stop();
   window.cashierDesk?.clear();
+  window.workdayDesk?.clear();
   window.operationsDesk?.clear();
   window.stayDesk?.clear();
   staffWorkspaceToken = "";
