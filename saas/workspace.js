@@ -1058,18 +1058,26 @@
     const choices=eligible.map(p=>[p.planVersionId,p.name+" · "+p.interval+" · "+C.currency(total(p),"INR")]);
     const current=()=>state.view==="subscriptions" && state.selected?.tenant?.tenantId===tenant.tenantId &&
       state.selected.subscription?.contractId===subscription.contractId;
+    const qaReceipt=tenant.privateClient===true && tenant.legacyEnrolled===false &&
+      tenant.commercialActivation===false && tenant.isPubliclyActive===false && tenant.state==="approved_for_test" &&
+      /^qa-/.test(tenant.propertySlug) && /\bQA\b/i.test(tenant.displayName) &&
+      subscription.status==="trialing" && subscription.contract?.taxBps===0 &&
+      !state.selected.invoices?.length && !state.selected.domains?.length;
     if(!tenant.legacyEnrolled) actions.append(button("Preview two terms",()=>actionForm("Preview subscription and renewal",[
       {name:"planVersionId",label:"Plan including tax",required:true,wide:true,options:choices,default:choices[0][0]},
       {name:"includePrivateReview",type:"checkbox",label:"Also rehearse suspension, reactivation and website review with a temporary hostname. No public access or DNS changes.",wide:true},
+      ...(qaReceipt?[{name:"includeQaReceipt",type:"checkbox",label:"Prepare a void receipt PDF for this zero-tax QA trial. Run separately from website review.",wide:true}]:[]),
       {name:"password",label:"Administrator password",type:"password",required:true}
     ],async(values,form)=>{
       const plan=eligible.find(p=>p.planVersionId===values.planVersionId);
       if(!plan||!current())throw Error("Select the business and plan again.");
+      if(values.includeQaReceipt && values.includePrivateReview)throw Error("Run the receipt and website checks separately.");
       values.password=form.elements.password.value;
       form.elements.password.value="";
       try{
         const preview=await request("/preview-terms",{tenantId:tenant.tenantId,contractId:subscription.contractId,
           planVersionId:plan.planVersionId,amountMinor:total(plan),password:values.password,
+          ...(values.includeQaReceipt?{includeQaReceipt:true}:{}),
           ...(values.includePrivateReview?{includePrivateReview:true}:{})},false,current);
         if(!form.isConnected||!current())return;
         if(!preview.rolledBack||!preview.duplicateBlocked||preview.customerCharged!==false||preview.terms?.length!==2)
@@ -1078,6 +1086,16 @@
         list.append(el("p",tenant.displayName+" · "+plan.name,"scope-strip"));
         preview.terms.forEach((t,n)=>list.append(el("p",(n?"Renewal":"Next term")+" · "+
           C.currency(t.totalMinor,"INR")+" · "+new Date(t.periodStart).toLocaleDateString()+" – "+new Date(t.periodEndsAt).toLocaleDateString())));
+        if(values.includeQaReceipt){
+          const receipt=preview.qaReceipt;
+          if(!receipt?.pdf || receipt.tax!==0 || receipt.total!==total(plan))
+            throw Error("The QA receipt could not be verified. Refresh the trial before retrying.");
+          const file=new Blob([Uint8Array.from(atob(receipt.pdf),ch=>ch.charCodeAt(0))],{type:"application/pdf"});
+          const url=URL.createObjectURL(file),link=el("a","Download QA receipt PDF","button secondary");
+          link.href=url;link.download="ServeHotels-"+tenant.propertySlug+"-VOID.pdf";
+          dialog.addEventListener("close",()=>URL.revokeObjectURL(url),{once:true});
+          list.append(el("p","QA only · No money received. This receipt is void.","gate-note"),link);
+        }
         if(preview.privateReview?.suspended && preview.privateReview.resumed)
           list.append(el("p","Private suspension and reactivation passed."+
             (preview.privateReview.reviewWithdrawn?" Website settings, review and withdrawal passed.":"")));

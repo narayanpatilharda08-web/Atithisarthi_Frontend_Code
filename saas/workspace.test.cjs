@@ -694,6 +694,27 @@ test("website readiness explains staff-only dishes without changing category vis
   assert.equal(result.writes.length,0);
 });
 
+test("void receipt option only appears in a new, private, zero-tax QA trial",async()=>{
+  for(const [slug,rate,expected] of [["qa-dining",0,true],["dining",0,false],["qa-dining",1800,false]]){
+    const tenant={...uiTenant(UI_TENANT),state:"approved_for_test",privateClient:true,legacyEnrolled:false,displayName:"Dining QA",propertySlug:slug,commercialActivation:false,isPubliclyActive:false};
+    const plan={planVersionId:UI_OTHER,currency:"INR",interval:"month",amountMinor:99900,taxReviewed:true,taxBps:rate,name:"Monthly",capabilities:{pms:true,pos:true}};
+    const result=await runWorkspace((url,options)=>{
+      if(url.endsWith("/command")){
+        const c=JSON.parse(options.body);
+        if(c.operation==="plans.list")return uiData({plans:[plan]});
+        if(c.operation==="tenants.get")return uiData({tenant,operations:{privateClient:true},
+          subscription:{recordedStatus:"trialing",contract:plan,status:"trialing",contractId:UI_OTHER_DOMAIN,
+            periodEndsAt:new Date(Date.now()+7*86400000).toISOString(),graceEndsAt:new Date(Date.now()+10*86400000).toISOString()},
+          invoices:[],domains:[],release:{publicEnabled:false}});
+      }
+      return uiResponse(url,options);
+    });
+    await uiNavigate(result,"subscriptions");
+    uiWalk(result.ids.content).find(n=>n.tagName==="button"&&n.textContent==="Preview two terms").listeners.click();
+    assert.equal(uiWalk(result.ids["dialog-body"]).some(el=>el.name==="includeQaReceipt"),expected);
+  }
+});
+
 test("private client displays tax-inclusive offline renewal, no mock conversion and no publish permission",async()=>{
   const tenant={...uiTenant(UI_TENANT),state:"approved_for_test",privateClient:true};
   const plan={planVersionId:UI_OTHER,currency:"INR",interval:"month",amountMinor:10000,taxReviewed:true,taxBps:1800,name:"Monthly",capabilities:{pms:true,pos:true}};
