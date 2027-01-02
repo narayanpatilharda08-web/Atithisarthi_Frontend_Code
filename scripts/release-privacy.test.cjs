@@ -36,9 +36,15 @@ test("Cloudflare releases exclude private files and reject embedded server setti
   assert.equal(fs.readdirSync(path.join(root, outputPath, "saas")).some(file => file.startsWith("staging-signin.")), false);
   const config = JSON.parse(fs.readFileSync(path.join(root, configPath), "utf8"));
   const pages = fs.readdirSync(root).filter(file => file.endsWith(".html")).concat("saas/index.html");
+  const retired = ["css/admin.css", "css/admin-login-branding.css", "js/admin.js", "js/admin-login-branding.js"];
+  for (const asset of retired) {
+    assert.equal(fs.existsSync(path.join(root, outputPath, asset)), false, asset);
+  }
   for (const page of pages) {
     const raw = fs.readFileSync(path.join(root, page), "utf8");
     const served = fs.readFileSync(path.join(root, outputPath, page), "utf8");
+    if (page === "admin.html") assert.match(served, /http-equiv="refresh" content="0; url=\/saas\/"/);
+    for (const asset of retired) assert.equal(served.includes(asset), false, page + " references " + asset);
     for (const [key, url] of [["backend", config.backendBaseUrl], ["api", config.apiBaseUrl]]) {
       const tag = '<meta name="app-' + key + '-base-url" content="';
       assert.ok(raw.includes(tag + '"'), page);

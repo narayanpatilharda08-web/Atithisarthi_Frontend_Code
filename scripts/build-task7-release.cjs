@@ -4,6 +4,8 @@
 const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto"),{isIP}=require("node:net");
 const OWN_SOURCE=path.resolve(__dirname,".."),PROJECT_ROOT=fs.existsSync(path.join(OWN_SOURCE,"../backend"))?path.dirname(OWN_SOURCE):OWN_SOURCE,SCHEMA="TASK7_FRONTEND_RELEASE_CONFIG_V1",PAGE_SCHEMA="TASK7_FRONTEND_RELEASE_CONFIG_V2",MANIFEST="_release-manifest.json";
 const PAGES=["admin.html","index.html","kitchen-display.html","menu.html","order-tracking.html","qr-order-status.html","rooms.html","staff-orders.html"];
+// admin.html redirects to /saas/. Legacy verification scripts still read these locally.
+const RETIRED_ADMIN_ASSETS=new Set(["css/admin.css","css/admin-login-branding.css","js/admin.js","js/admin-login-branding.js"]);
 const POLICY_PAGES=new Set(["index.html","menu.html","admin.html","staff-orders.html","order-tracking.html"]);
 const ASSET_DIRS=["css","data","img","js","vendor","saas"];
 const POLICY_KEYS=["allowOrderWhatsAppFallbackOnSaveFailure","openWhatsAppAfterVerifiedOnlinePayment","roomCombinedCheckoutFrontendEnabled"];
@@ -171,7 +173,7 @@ function sourceFiles(root){
     if(fs.lstatSync(absolute).isSymbolicLink())throw fail("TASK7_RELEASE_SYMLINK_DENIED");
     if(privateName(entry.name))continue;
     const assetPath=relative.replaceAll("\\","/");
-    if (/^saas\/staging-signin\.(?:js|css)$/i.test(assetPath)) continue;
+    if (RETIRED_ADMIN_ASSETS.has(assetPath) || /^saas\/staging-signin\.(?:js|css)$/i.test(assetPath)) continue;
     const scanner=/^vendor\/menu-scan-v1\/(?:pdf(?:\.worker)?\.min\.mjs|(?:eng|hin)\.traineddata\.gz|(?:jbig2|openjpeg|qcms_bg)\.wasm|Foxit[A-Za-z]+\.pfb)$/.test(assetPath);
     const station=assetPath==="vendor/ServeHotels-Print-Station.zip";
     if(entry.isDirectory())visit(relative);else if(entry.isFile()&&(publicExtension(entry.name)||scanner||station))files.push(assetPath);

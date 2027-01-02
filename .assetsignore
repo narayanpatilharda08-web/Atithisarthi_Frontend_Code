@@ -1,6 +1,10 @@
 node_modules/
 scripts/
 saas/staging-signin.*
+css/admin.css
+css/admin-login-branding.css
+js/admin.js
+js/admin-login-branding.js
 .git/
 .wrangler/
 .cache/
